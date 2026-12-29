@@ -1,0 +1,77 @@
+#!/bin/bash
+# User-level diagnostic. Writes one new local report. No network transmissions.
+set -u
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH LANG=en_US.UTF-8
+umask 077
+cd "$(dirname "$0")" || exit 1
+home=$(pwd -P)
+[ -d "$HOME/Desktop" ] || { echo '请在 macOS 用户桌面运行。';exit 1; }
+folder=$(/usr/bin/mktemp -d "$HOME/Desktop/Navi24-Check-XXXXXXXX") || exit 1
+report="$folder/Result.txt"
+probe="$folder/N24Probe"
+if /bin/cp -X "$home/N24/N24Probe" "$probe" && /usr/bin/cmp "$home/N24/N24Probe" "$probe" && [ -f "$home/N24/Probe.sha" ]; then
+    actual=$(/usr/bin/shasum -a 256 "$probe" | /usr/bin/awk '{print $1}')
+    if [ -n "$actual" ] && [ "$actual" = "$(/bin/cat "$home/N24/Probe.sha")" ]; then
+        /bin/chmod 700 "$probe" || probe=""
+    else
+        printf '诊断程序摘要不一致，跳过 GPU 和视频测试。\n'; probe=""
+    fi
+else
+    probe=""
+fi
+printf '本次会测试 GPU、显示与视频解码。请先保存工作，实验显卡驱动可能导致黑屏或重启。\n'
+printf '报告仅写到本机桌面，不收集设备序列号、Wi-Fi 名称、配对设备名或 MAC 地址。\n'
+runprobe() {
+    printf '\n--- %s ---\n' "$1"
+    if [ ! -x "$probe" ]; then printf '未能执行原生工具。请检查介质完整性和文件系统的执行权限。\n';return;fi
+    "$probe" "$1"
+    printf 'ProbeExit_%s=%s\n' "$1" "$?"
+}
+{
+    printf 'Navi24 Lab   /   macOS 检查   /   无自动上传\n'
+    /bin/date -u '+%Y-%m-%d %H:%M:%S UTC'
+    /usr/bin/sw_vers
+    printf 'Machine arch     '; /usr/bin/uname -m
+    for k in hw.physicalcpu hw.logicalcpu kern.osrelease; do /usr/sbin/sysctl "$k" 2>/dev/null; done
+    printf '\n已加载的相关扩展（不显示内存地址）\n'
+    /usr/bin/kmutil showloaded 2>/dev/null | /usr/bin/awk '{
+      for(i=1;i<=NF;i++) if($i~/[.](Lilu|VirtualSMC|WhateverGreen|AppleALC|LucyRTL8125Ethernet|HackbookRadeon|AirportRTW|RealtekBTPatcher|RealtekBluetoothFirmware|BlueToolFixup|AMDRadeonX6000[^ ]*|B550Ports|AppleHDA|AppleAHCIPort|IONVMeFamily)$/)print $i,$(i+1)
+    }'
+    printf '\nHackbookRadeon 设备服务\n'
+    /usr/sbin/ioreg -r -c HackbookRadeon -l -d 1 2>/dev/null | /usr/bin/grep -E '"(Card|Card number|Library|Graphics|Display|Board check)" =' | /usr/bin/cut -c1-170
+    printf '\n显示与音频（设备名不含在外设清单中）\n'
+    LC_ALL=C /usr/sbin/system_profiler SPDisplaysDataType 2>/dev/null | /usr/bin/grep -Ei 'Chipset Model:|Metal (Family|Support):|VRAM|Resolution:|Main Display:|Device ID:|Revision ID:|Vendor:' | /usr/bin/cut -c1-130
+    printf '音频引擎数    '; /usr/sbin/ioreg -r -c IOAudioEngine -d 1 | /usr/bin/grep -c 'class '
+    printf 'USB 设备节点数    '; /usr/sbin/ioreg -p IOUSB -w0 | /usr/bin/grep -c '<class IOUSBHostDevice'
+    printf '内置蓝牙或无线控制器    \n'
+    /usr/sbin/ioreg -r -c IOUSBHostDevice -l -d 1 2>/dev/null | /usr/bin/awk '
+        function emit(){if((v==3034&&(p==35106||p==55586||p==55587))||(v==5075&&(p==13846||p==13847))||(v==1161&&p==57648))printf "USB %04X:%04X\n",v,p}
+        /<class IOUSBHostDevice/{emit();v=0;p=0}
+        /"idVendor" =/{v=$NF+0}
+        /"idProduct" =/{p=$NF+0}
+        END{emit()}'
+    LC_ALL=C /usr/sbin/system_profiler SPBluetoothDataType 2>/dev/null | /usr/bin/grep -Ei '^[[:space:]]+(State:|Chipset:|Transport:|Firmware Version:|Vendor ID:|Product ID:)' | /usr/bin/head -n 8
+    printf '\n网络接口与链路（不主动联网）\n'
+    /usr/sbin/networksetup -listallhardwareports 2>/dev/null | /usr/bin/awk '
+      /^Hardware Port:/ {kind=($0~/Wi-Fi/?"Wi-Fi":($0~/Ethernet/?"Ethernet":"other"))}
+      /^Device: en[0-9]+/ {print kind,$2}'
+    /sbin/ifconfig -a 2>/dev/null | /usr/bin/awk '/^[a-zA-Z0-9]+: / {n=$1} /^[[:space:]]+status: / && n~/^en[0-9]+:$/ {print n,$2}'
+    printf 'IO NVMe controllers='
+    /usr/sbin/ioreg -r -c IONVMeController -d 1 2>/dev/null | /usr/bin/awk '/<class / {n++} END{print n+0}'
+    printf '\n存储与睡眠（不记录卷名或序列号）\n'
+    LC_ALL=C /usr/sbin/system_profiler SPSerialATADataType SPNVMeDataType 2>/dev/null | /usr/bin/awk '
+      /870 EVO|MZ-77E1T0/ {s=1}
+      /PM9A1|MZVL2/ {n=1}
+      END{print "870_EVO_pattern=" (s?"seen":"unknown"), "PM9A1_pattern=" (n?"seen":"not_observed")}'
+    /usr/bin/pmset -g custom | /usr/bin/awk '$1~/^(hibernatemode|sleep|displaysleep|powernap|womp)$/ {print $1,$2}'
+    /usr/bin/pmset -g log 2>/dev/null | /usr/bin/awk '/Entering Sleep state/ {s++} /Wake from/ {w++} END{print "历史事件数 sleep=" s+0, "wake=" w+0}'
+    printf '\n下列测试只证明本次调用，不替代冷启动、鼠标键盘实测及目视检查。\n'
+    runprobe metal
+    runprobe h264
+    runprobe hevc
+    printf '\n采集结束。未加载、未观察到与测试失败须分别记录。PCI 743F 由多种卡共享，请比对 Windows 报告、显存及实物。\n'
+} 2>/dev/null | /usr/bin/tee "$report"
+/bin/cp "$home/N24/Checklist.txt" "$folder/Checklist.txt" 2>/dev/null || :
+/usr/bin/awk -f "$home/N24/Summary.awk" "$report" | /usr/bin/tee "$folder/Summary.txt"
+printf '\n报告写到桌面上的 %s。请按 Checklist.txt 补记本次启动方式、实际输出和功能表现。\n' "$(/usr/bin/basename "$folder")"

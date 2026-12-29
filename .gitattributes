@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.efi binary
+*.exe binary
+*.ico binary
+*.png binary
+mac/N24/N24Probe binary
+mac/N24/Windows.app/Contents/MacOS/ToWindows binary
+*.command text eol=lf
+*.sh text eol=lf
+*.awk text eol=lf

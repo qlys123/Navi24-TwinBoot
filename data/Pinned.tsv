@@ -1,0 +1,48 @@
+G	OpenCorePkg	10544084	2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b	https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-RELEASE.zip	https://api.github.com/repos/acidanthera/OpenCorePkg/releases/assets/593875506	zip
+F	EFI/BOOT/BOOTx64.efi	d0163dfbe5d2ea46aececd7d7349acfa5b75dfed2993e8489816f3dda71914c8	X64/EFI/BOOT/BOOTx64.efi
+F	EFI/OC/Drivers/OpenHfsPlus.efi	ebc5d139ecfae078dcd618e72e7b2e229de5d60cca3d5edfef995e2f43b7ed31	X64/EFI/OC/Drivers/OpenHfsPlus.efi
+F	EFI/OC/Drivers/OpenRuntime.efi	c67be56660047237360df5eb7f080a2b13129d68e829bee9ad0230e45d516be8	X64/EFI/OC/Drivers/OpenRuntime.efi
+F	EFI/OC/OpenCore.efi	9ef21f9d846a992c030fa5858736a6d9efa70a3b4ad88b8d747338bb457b14d4	X64/EFI/OC/OpenCore.efi
+F	Sample.plist	a58ca93ee0e2ac199469b696606ba96bfaafb0a7902e57de6d557548a0c96a58	Docs/Sample.plist
+F	macserial.exe	efec1b85ecc107bf442ecf96aacfd0000e7f918eebdec3368d690c27619180f5	Utilities/macserial/macserial.exe
+F	ocvalidate.exe	f459053cefdf1b2ff8c1d74d61d9dc5bb30ce72a4fcbf15bb29333e77d8d045f	Utilities/ocvalidate/ocvalidate.exe
+G	Lilu	781360	53967d7dcfaab01023a33df2e969a89522f13d6654a6a56ac4711b62dabf3ab8	https://github.com/acidanthera/Lilu/releases/download/1.7.2/Lilu-1.7.2-RELEASE.zip	https://api.github.com/repos/acidanthera/Lilu/releases/assets/377952879	zip
+F	Kexts/Lilu.kext/Contents/Info.plist	b7798755a2dda3006783341efa5837444ceda21c7a743651276e1accbb8d4dd3	Lilu.kext/Contents/Info.plist
+F	Kexts/Lilu.kext/Contents/MacOS/Lilu	ff98508b40a1eb5fb477029db8886412520f8e39965279ea331c99e3d2e3b274	Lilu.kext/Contents/MacOS/Lilu
+G	VirtualSMC	1400933	2e29a8aaf91b4eb0bcdf5913ed17e70f5cf76531122acd4132eff7813a54de8b	https://github.com/acidanthera/VirtualSMC/releases/download/1.3.8/VirtualSMC-1.3.8-RELEASE.zip	https://api.github.com/repos/acidanthera/VirtualSMC/releases/assets/593862436	zip
+F	Kexts/VirtualSMC.kext/Contents/Info.plist	6d3cf2e1ee61a428b3477cb332fbd285eba715ecfceb12a05cc7b3fda2b95f89	Kexts/VirtualSMC.kext/Contents/Info.plist
+F	Kexts/VirtualSMC.kext/Contents/MacOS/VirtualSMC	b55cd581b0127fe1a0ac050a69129ba5012b4547f6a9d1abfa3ad41849a2a246	Kexts/VirtualSMC.kext/Contents/MacOS/VirtualSMC
+G	AppleALC	3780656	d4d36cd2da7863cf7cbfcb0892d45c08457f4f4ddd065a073dd010e46bd63bcb	https://github.com/acidanthera/AppleALC/releases/download/1.9.8/AppleALC-1.9.8-RELEASE.zip	https://api.github.com/repos/acidanthera/AppleALC/releases/assets/593882851	zip
+F	Kexts/AppleALC.kext/Contents/Info.plist	55a7b8ff8868f7eba08acda3d7926a28f0a797780fdd73b0e155f157e122b185	AppleALC.kext/Contents/Info.plist
+F	Kexts/AppleALC.kext/Contents/MacOS/AppleALC	690b96189491b9d6f64aa552da6684714d80ade4ad4ec9027251c3257a2d16e8	AppleALC.kext/Contents/MacOS/AppleALC
+G	WhateverGreen	567275	1bfdd2d40290ecce237606db121cbc01d7041179f03394bd59660a2ed52e5c95	https://github.com/acidanthera/WhateverGreen/releases/download/1.7.1/WhateverGreen-1.7.1-RELEASE.zip	https://api.github.com/repos/acidanthera/WhateverGreen/releases/assets/593877363	zip
+F	Kexts/WhateverGreen.kext/Contents/Info.plist	6e973a3dc47f4b707828cb8f790f3a4cc4e32d9b01accfcb6c2433f8e6cffb45	WhateverGreen.kext/Contents/Info.plist
+F	Kexts/WhateverGreen.kext/Contents/MacOS/WhateverGreen	17944705056d6d929661da2b60dd859e753228aad3ea96a3e8d0d803bc30bd45	WhateverGreen.kext/Contents/MacOS/WhateverGreen
+G	LucyRTL8125Ethernet	116397	f1e9069537c109c1f75d47fe66f3f295192e3c5a060eea7e4dd7e5195c751aa7	https://github.com/Mieze/LucyRTL8125Ethernet/releases/download/v1.2.5/LucyRTL8125Ethernet-V1.2.5.zip	https://api.github.com/repos/Mieze/LucyRTL8125Ethernet/releases/assets/941651404	zip
+F	Kexts/LucyRTL8125Ethernet.kext/Contents/Info.plist	4dd6e36d6dbcd09ad922fb32166912ece9840b2b92230515d34d660a635a07d4	LucyRTL8125Ethernet-V1.2.5/Release/LucyRTL8125Ethernet.kext/Contents/Info.plist
+F	Kexts/LucyRTL8125Ethernet.kext/Contents/MacOS/LucyRTL8125Ethernet	e2accc156f5f10c5558f5a4f3cf461bdcc3d1c0dedf92574ca5c043b54baeb1e	LucyRTL8125Ethernet-V1.2.5/Release/LucyRTL8125Ethernet.kext/Contents/MacOS/LucyRTL8125Ethernet
+F	Kexts/LucyRTL8125Ethernet.kext/Contents/_CodeSignature/CodeResources	6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b	LucyRTL8125Ethernet-V1.2.5/Release/LucyRTL8125Ethernet.kext/Contents/_CodeSignature/CodeResources
+G	HackbookRadeon	738891	23f1d55b5dfd2a2c5db7a29a01b2d574dae15916a2a10681757fa03ecd61c2f4	https://github.com/aalmamunsikder/hackbook-radeon/releases/download/v0.2.2/HackbookRadeon-0.2.2-RELEASE.zip	https://api.github.com/repos/aalmamunsikder/hackbook-radeon/releases/assets/962054152	zip
+F	Kexts/HackbookRadeon.kext/Contents/Info.plist	10e4948fd1522a43a2cd00f23cd9ee576f34d50b078dcc96a0328c86a58ad162	HackbookRadeon.kext/Contents/Info.plist
+F	Kexts/HackbookRadeon.kext/Contents/MacOS/HackbookRadeon	f629656beae2e4cd555edbb6fa6a1010b0d35772651763f47488d65c05edc58d	HackbookRadeon.kext/Contents/MacOS/HackbookRadeon
+F	Kexts/HackbookRadeon.kext/Contents/Resources/LICENSE	cce8587d54b22332c3d1150c43813e88171d8aae905436e58d38707cd94404cd	HackbookRadeon.kext/Contents/Resources/LICENSE
+F	Kexts/HackbookRadeon.kext/Contents/Resources/LICENSE-AMD.txt	95944ca788030e856a8f425e7f2de78354897a01c52964e045d07af944ec7b63	HackbookRadeon.kext/Contents/Resources/LICENSE-AMD.txt
+G	RealtekBluetoothFirmware	824909	c738f1772eacf5c8bd0053f6065fdeab939c14820944e591063e95d017c870b3	https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/download/1.0.2/RealtekBluetoothFirmware-1.0.2-RELEASE.zip	https://api.github.com/repos/Nguyen12345tt/RealtekBluetoothFirmware/releases/assets/938022004	zip
+F	Kexts/RealtekBTPatcher.kext/Contents/Info.plist	d648f938e2db487782a1421dfce8645e70885e83f0972ceff752db1f5c04fdc2	RealtekBTPatcher.kext/Contents/Info.plist
+F	Kexts/RealtekBTPatcher.kext/Contents/MacOS/RealtekBTPatcher	0dc88f1eb5c4d5e2a9fb678216970deca894c02591ec07c402d55247df4fce9d	RealtekBTPatcher.kext/Contents/MacOS/RealtekBTPatcher
+F	Kexts/RealtekBluetoothFirmware.kext/Contents/Info.plist	2383067d9a68920d134e18bc71329af7bf2526c5fd54b3d0e889865415d2f5f2	RealtekBluetoothFirmware.kext/Contents/Info.plist
+F	Kexts/RealtekBluetoothFirmware.kext/Contents/MacOS/RealtekBluetoothFirmware	a9bdd0a17586697cab7e5f940a2dd21f6de84021cf9115b62eefab6631dc9d35	RealtekBluetoothFirmware.kext/Contents/MacOS/RealtekBluetoothFirmware
+G	BrcmPatchRAM	5422378	e1c1c55347526d031a8ae2fdd1f52efa3019161e497fb38e1cfa809752f8af21	https://github.com/acidanthera/BrcmPatchRAM/releases/download/2.7.2/BrcmPatchRAM-2.7.2-RELEASE.zip	https://api.github.com/repos/acidanthera/BrcmPatchRAM/releases/assets/377958503	zip
+F	Kexts/BlueToolFixup.kext/Contents/Info.plist	a0fcdb909add9c5201f1b188f0a8a70ded80a29f29b9b8a74960cc2aff8ed85a	BlueToolFixup.kext/Contents/Info.plist
+F	Kexts/BlueToolFixup.kext/Contents/MacOS/BlueToolFixup	f3244382a43866138ff449b14f1e54fb069ad3e4b14cbc753858650efdbbce52	BlueToolFixup.kext/Contents/MacOS/BlueToolFixup
+G	AirportRTW	20181030	c34945ff6558bfa226be5398a4e97b8677e4280a9351b65fbcebc355f1521099	https://github.com/souissiak1-maker/AirportRTW/releases/download/V2.3.3/AirportRTW-Sequoia-Release.zip	https://api.github.com/repos/souissiak1-maker/AirportRTW/releases/assets/750584608	zip
+F	Kexts/AirportRTW.kext/Contents/Info.plist	d305aff56332dfbf6c317acad6d508f6a4ea9a6ed7b91f4996ae749b8ba9517f	AirportRTW.kext/Contents/Info.plist
+F	Kexts/AirportRTW.kext/Contents/MacOS/AirportRTW	a7a9a938ce6be98ec7a7e0c7eb1d54f3411464a81ad1e5f8f954ab482135a549	AirportRTW.kext/Contents/MacOS/AirportRTW
+F	Kexts/AirportRTW.kext/Contents/Resources/LICENCE.rtlwifi_firmware.txt	f0f60e6d425b98fc1cb25eaf0668e3a3aa972c1b6b13d8cd1d365cd52d0c71d3	AirportRTW.kext/Contents/Resources/LICENCE.rtlwifi_firmware.txt
+F	Kexts/AirportRTW.kext/Contents/Resources/NOTICE.txt	1a11e369362156a5c4206645d6ce5fe4ed7f7d98b0cb755a9433c249bf08c15e	AirportRTW.kext/Contents/Resources/NOTICE.txt
+G	AMD_Vanilla	19661	4bc820109b3d020c3c547fa23c49e0098e4f4a2c625ed6184dd54e390e84e1ab	https://raw.githubusercontent.com/AMD-OSX/AMD_Vanilla/eaf52ef292abf4ebec899df6d48626569ba50cc6/patches.plist	https://api.github.com/repos/AMD-OSX/AMD_Vanilla/contents/patches.plist?ref=eaf52ef292abf4ebec899df6d48626569ba50cc6	raw
+F	AMD.plist	4bc820109b3d020c3c547fa23c49e0098e4f4a2c625ed6184dd54e390e84e1ab	-
+G	SSDT-CPUR	1952	edc447852d26c95e5888a8517c78cc8b9dfc5160de9297db971fcae2acb6ff8d	https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/60029d4fff6d56e210e5f682f6dd6508c4bb3343/extra-files/compiled/SSDT-CPUR.aml	https://api.github.com/repos/dortania/Getting-Started-With-ACPI/git/blobs/a0b8e62c22e14fc6a7d61cd690b6888f2484f859	raw
+F	EFI/OC/ACPI/SSDT-CPUR.aml	edc447852d26c95e5888a8517c78cc8b9dfc5160de9297db971fcae2acb6ff8d	-
+G	SSDT-EC-USBX-DESKTOP	7341	1cf941a6767fc95d2aa5c265e82fc0c94f05885a67ba6f9a34fe643b2f12dd2e	https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/60029d4fff6d56e210e5f682f6dd6508c4bb3343/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml	https://api.github.com/repos/dortania/Getting-Started-With-ACPI/git/blobs/fc27e3a3b380d75eea917fde35a364422ff4f096	raw
+F	EFI/OC/ACPI/SSDT-EC-USBX-DESKTOP.aml	1cf941a6767fc95d2aa5c265e82fc0c94f05885a67ba6f9a34fe643b2f12dd2e	-

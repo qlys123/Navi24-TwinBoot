@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>ToWindows</string>
+<key>CFBundleIdentifier</key><string>org.navi24lab.ToWindows</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleName</key><string>进入Windows</string>
+<key>CFBundleDisplayName</key><string>进入 Windows</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>通过系统事件请求常规重启，让电脑回到固件默认的 Windows 系统。保留保存文稿的提示。</string>
+</dict></plist>

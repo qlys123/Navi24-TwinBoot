@@ -1,0 +1,113 @@
+# 构建和复现
+
+建议在非系统盘的短路径检出源码。以下示例用 PowerShell 7、Windows 10/11 x64、.NET Framework 4.8。按需替换路径。项目不需要安装 Python 才能制作镜像。请不要把本地生成的 EFI、完整安装包、测试 KC、机器标识或日志推回仓库。
+
+## Windows 程序
+
+在仓库根目录执行。输出目录与仓库并列。
+
+```powershell
+$work = [IO.Path]::GetFullPath((Join-Path $PWD '..\lab'))
+$bin = Join-Path $work 'release'
+$env:TEMP = Join-Path $work 'tmp'
+$env:TMP = $env:TEMP
+New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+.\build.ps1 -Out $bin -PublicBuild -Dev
+& "$bin\Tests.exe" $work safety
+& "$bin\Tests.exe" (Join-Path $work 'views') render
+& "$bin\Tests.exe" $work drivers
+```
+
+- 构建使用系统自带的 Framework64 v4 csc，C# 5 语法。输出 TwinBoot.exe、Collect.exe 和 进入macos.exe。-Dev 额外编译测试程序。-TestOnly 跳过主窗口 EXE。
+- 公开版从官方源下载依赖。发布前必须用 -PublicBuild。缺少 data/AMD.plist 时构建脚本自动走公开版。离线工作副本有本地依赖，省略该开关可在本机打包，不得直接公开这份构建。
+- drivers 从锁定 URL 获取 13 组依赖，验证存档、选定文件和依赖关系，使用同版 ocvalidate 校验配置。生成的临时配置有新身份字段，禁止分享。
+- 程序资源中包括自制菜单、解包与验收工具、公开验证参数及固定分段校验值。ApplePublicModulus.txt 是检验公开签名所需的公开参数，不含私钥。数据清单和主程序包都固定 SHA-256。
+
+## 原生部分
+
+仓库带有可直接构建主程序的自制原生组件。要从源码重新生成它们，使用 Zig 0.13.0，执行以下命令后再运行 build.ps1。macOS 工具为 x86_64，运行时解析系统框架。它不需要在目标机安装 Xcode。
+
+```powershell
+$env:ZIG_GLOBAL_CACHE_DIR = Join-Path $work 'zig-global'
+$env:ZIG_LOCAL_CACHE_DIR = Join-Path $work 'zig-local'
+.\build-menu.ps1 -Zig zig
+.\build-assistant.ps1 -Zig zig
+.\build-probe.ps1 -Zig zig
+& "$bin\Tests.exe" .\resources\app.ico icon
+```
+
+编译器时间戳和程序集 ID 可能变化。核对已发行文件应使用 Release 中配套的摘要，不能用另一轮本地构建的二进制摘要替代。
+
+## 启动器
+
+```powershell
+.\build-launcher.ps1 -Out $bin -Pack
+```
+
+- 首次打包在空输出位置生成 Navi24-Runtime-1.0.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
+- 为现有 Release 重建启动器时，请把正式运行包原件放进 $bin，或传入 -Runtime 加绝对路径。下面从公开 Release 读取该包的数值资产 ID，并与 GitHub 返回的大小和 SHA-256 核对。
+
+```powershell
+$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.0.0'
+$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.0.0.zip'
+$archive = Join-Path $bin $asset.name
+if ((Get-Item -LiteralPath $archive).Length -ne $asset.size) { throw 'size' }
+if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -ne $asset.digest) { throw 'digest' }
+.\build-launcher.ps1 -Out $bin -Runtime $archive -AssetId $asset.id -Test
+& "$bin\LauncherTests.exe" (Join-Path $work 'check') install
+& "$bin\LauncherTests.exe" $work negative
+```
+
+本地重新打包的版本若与正式原件不同，仅用于本地测试。在单独的目录内使用自己的包和 -Test 测试程序，勿声称与正式包一致。准备新 Release 时，先固定新版本并上传公开运行包草稿，再把草稿中实际分配的资产 ID 交给 build-launcher.ps1。不要向程序传递 GitHub 令牌。将 LauncherTests.exe 单独放在无同名 ZIP 的空目录，在全新工作目录执行 install，能测试匿名联网下载、解包和回读。该测试不会执行解包得到的程序。
+
+## 仅使用文件的镜像测试
+
+使用有权使用的原始 Apple 文件，放在 $apple 所指定的普通本地目录中。需要 Python 3.11 以上运行独立审计。测试不需要物理 U 盘，不调用启动切换器。
+
+```powershell
+$apple = Join-Path $work 'Apple-24H350'
+& "$bin\Tests.exe" $work safety $apple
+& "$bin\Tests.exe" $work image $apple 2
+$image = Get-ChildItem -LiteralPath $work -Recurse -File -Filter 'Navi24-Sequoia-24H350.img' | Sort-Object LastWriteTime | Select-Object -Last 1
+python -B .\tests\verify_image.py $image.FullName
+$index = (Get-FileHash -LiteralPath (Join-Path $image.DirectoryName 'Media.tsv')).Hash.ToLowerInvariant()
+& "$bin\Tests.exe" $work media $image.DirectoryName $index
+```
+
+- 模式 2 使用 BaseSystem.dmg、BaseSystem.chunklist 和 InstallAssistant.pkg。模式 1 只需前两个文件。模式 0 只建引导。正式程序含本地解包助手，tests/prepare_cpio.py 是独立参考实现。
+- media 在测试工作目录新建普通子目录并复制、回读全部文件，需要额外约 16 GiB 空间。它不会查找物理写入目标。发行程序只信任编译时固定的本地成品清单，不接收命令行外部清单覆盖。
+- 隔离引导测试需要 QEMU Windows x64、share/edk2-x86_64-code.fd 和 share/edk2-i386-vars.fd。测试会复制变量模板到独立目录。使用版本匹配的固件，勿使用真实硬盘路径。调用 python -B .\tests\qemu_menu.py QEMU目录 镜像路径 新输出目录 b，分别把 b 换为 a、r、w、t、f。检查 menu.png 和 picker.png。该测试只到固件菜单与 OpenCore 选择器，不尝试安装。不同宿主机速度可能需要调整截图时机。
+
+## 驱动离线复现
+
+对照实验采用测试夹具。所有临时文件均必须私下保存。HBR 测试仅验证选定驱动源码与固定系统集合的匹配情况，系统服务被模拟，不运行 Apple 内核代码。
+
+```powershell
+$env:N24_LAB = Join-Path $work 'private-inputs'
+& "$bin\Tests.exe" $work kit $env:N24_LAB
+python -B .\tests\fetch_test_sources.py
+python -B .\tests\verify_radio.py
+python -B .\tests\metal_reference.py
+$kc = Join-Path $work 'collections'
+python -B .\tests\extractkc.py (Join-Path $apple 'InstallAssistant.pkg') $kc
+7z e -aos "-o$kc" (Join-Path $apple 'BaseSystem.dmg') 'macOS Base System\System\Library\KernelCollections\BaseSystemKernelExtensions.kc' 'macOS Base System\System\Library\KernelCollections\BootKernelExtensions.kc'
+python -B .\tests\inspect_storage.py $kc
+python -B .\tests\check_kc_symbols.py $kc
+$fixture = Join-Path $work 'hbr-fixture'
+python -B .\tests\prepare_hbr.py $fixture "$kc\BaseSystemKernelExtensions.kc" "$kc\OS-SystemKernelExtensions.kc"
+Push-Location $fixture
+try {
+    zig c++ -target x86_64-windows-gnu -std=c++17 -O1 -Itest -I. HbrReadOnly.cpp -o HbrTest.exe
+    .\HbrTest.exe recovery
+    .\HbrTest.exe system
+    .\HbrTest.exe system unknown
+    .\HbrTest.exe system mixed
+    .\HbrTest.exe recovery missing
+    .\HbrTest.exe system missing
+    .\HbrTest.exe system route
+} finally { Pop-Location }
+```
+
+使用空白目录。kit 导出已验证的 kext 供测试，其目录不能已有同名文件。fetch_test_sources.py 只在本机保存指定源码存档，校验版本与摘要。测试脚本需要启用 Python 的常规断言，不使用 -O。7z 仅用于离线研究，不是制盘依赖。示例命令逐项运行，失败请停下检查，不要跳过摘要错误。
+
+用 Bash 运行 tests/report_fixture.sh 可检查摘要判定。调用 bash tests/guard_fixture.sh 空白目录 非空目录 检查模拟 SATA 属性。两个路径均应传入 POSIX 绝对路径。检查不会运行 diskutil。tests/video_sample.py 接受 FFmpeg 可执行文件路径，生成本项目的合成色条测试头文件。

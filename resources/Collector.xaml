@@ -1,0 +1,24 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="硬件采集   ·   Navi 24" Width="876" Height="705" MinWidth="640" MinHeight="480" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" Background="#F3F6F9" Foreground="#182E44" FontFamily="Microsoft YaHei UI" FontSize="14">
+ <Grid Background="#F3F6F9">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border Background="#112739" Padding="25,18">
+   <DockPanel><TextBlock DockPanel.Dock="Right" Text="NAVI 24   /   WINDOWS" FontWeight="Bold" Foreground="#5CE2C5" VerticalAlignment="Center"/><TextBlock Foreground="White" FontSize="21" Text="目标机硬件采集" FontWeight="SemiBold"/></DockPanel>
+  </Border>
+  <StackPanel Grid.Row="1" Margin="25,16,25,10">
+   <TextBlock Text="请在目标电脑上运行。报告仅保存在本地，包含设备型号、硬件 ID 和分区摘要，主板修订号与显卡厂商按实物填写，勿输入序列号。" TextWrapping="Wrap" LineHeight="23" Foreground="#4F6276"/>
+   <WrapPanel Margin="0,12,0,0">
+     <TextBlock Text="显卡输出" VerticalAlignment="Center"/><ComboBox Name="Cable" Width="135" Padding="7" Margin="10,0,24,0" AutomationProperties.Name="显卡输出"/>
+     <TextBlock Text="主板 REV" VerticalAlignment="Center"/><TextBox Name="Revision" Width="147" Padding="7" BorderBrush="#ADC4D5" Margin="10,0,10,0" MaxLength="40" AutomationProperties.Name="主板修订号"/>
+     <TextBlock Text="显卡厂商" VerticalAlignment="Center" Margin="10,0,0,0"/><TextBox Name="GpuMaker" Width="134" BorderBrush="#ADC4D5" Padding="7" Margin="10,0,0,0" MaxLength="24" AutomationProperties.Name="显卡厂商" ToolTip="仅填实物品牌，请勿填写序列号"/>
+   </WrapPanel>
+  </StackPanel>
+  <TextBox Grid.Row="2" Name="Report" Margin="25,5,25,0" BorderBrush="#CBD9E2" Background="White" Padding="14" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" FontSize="13" TextBlock.LineHeight="24" AutomationProperties.Name="设备检测结果"/>
+  <StackPanel Grid.Row="3" Margin="25,12,25,17">
+    <TextBlock Name="State" TextWrapping="Wrap" Foreground="#076B68" Margin="0,0,0,12"/>
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Name="Refresh" Background="White" BorderBrush="#BAC9D4" Padding="17,9" Content="再次采集"/><Button Name="Export" Margin="10,0,0,0" Background="#146F70" BorderBrush="#146F70" Foreground="White" Padding="17,9" Content="保存本地报告"/></StackPanel>
+     <TextBlock Foreground="#52677C" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="21" Margin="0,0,12,0" Text="每个插座都要试 USB 2 与 USB 3 设备。导入后可调整接口类型，保留内置蓝牙。"/>
+    </DockPanel>
+  </StackPanel>
+ </Grid>
+</Window>

@@ -1,0 +1,50 @@
+# 适配依据与实测范围
+
+2026 年 12 月 29 日，1.0.0。下列通过项均针对明示的测试环境。没有目标机冷启动、安装完成、显示器实拍或真实 Metal 运行记录。虚拟机只做了菜单级验证。
+
+## 为什么选择 Sequoia
+
+当前目标是裸机 AMD 六核和 Navi 24 独显。所选显卡试验驱动只在 Darwin 24 范围启用。选用 Apple 完整包 15.8.5（24H350）与可核对的 Intel 恢复环境 15.6.1（24G90）。这一组合的恢复环境和完整系统都已做相应文件匹配实验。恢复环境版本不决定 Apple 联网重装实际下发的系统版本。不要把这套配置直接用在其他大版本上。
+
+- [AMD Ryzen 5 5600XT](https://www.amd.com/en/products/processors/desktops/ryzen/5000-series/amd-ryzen-5-5600xt.html) 是这里的处理器。对照 [Dortania Zen 指南](https://dortania.github.io/OpenCore-Install-Guide/AMD/zen.html) 与 [AMD Vanilla](https://github.com/AMD-OSX/AMD_Vanilla/tree/eaf52ef292abf4ebec899df6d48626569ba50cc6)，固定四处核心数替换为 06。模板使用 MacPro7,1、SSDT-CPUR 与 SSDT-EC-USBX-DESKTOP。禁用 AppleIntelMCEReporter。平台身份在目标工作目录生成，不随程序预发。
+- [技嘉规格](https://www.gigabyte.com/Motherboard/B550M-X-AORUS-ELITE-WIFI7/sp) 与 [蓝牙驱动 INF 存档](https://download.gigabyte.cn/FileList/Driver/mb_driver_3702_realtek8922_18.4032.2510.0901.zip) 用于筛选候选芯片。不同 REV、替换的 M.2 模块、主板同名变种及接口类型均须复核。
+- [三星 870 EVO 1 TB](https://www.samsung.com/ie/memory-storage/sata-ssd/870-evo-1tb-sata-3-2-5-ssd-mz-77e1t0b-eu/) 与 PM9A1 分盘。OpenCore 限制扫描设备类型，启动菜单自身用 .contentVisibility 排除，避免恢复入口前出现自循环选项。依据 [OpenCore 1.0.8 配置说明](https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/Docs/Configuration.pdf)，Darwin 24 请求停用 com.apple.iokit.IONVMeFamily 的启动例程。不会修改 Apple 原文件，不能代替物理隔离。
+- [UEFI BootNext 语义](https://uefi.org/specs/UEFI/2.10_A/03_Boot_Manager.html) 用于一次性启动。Windows 端只接受固件中已经存在的匹配入口。UEFI 实现、固件策略与磁盘连接方式都可能影响切换。
+
+## RX 6500 XT
+
+[Dortania 显卡兼容参考](https://dortania.github.io/GPU-Buyers-Guide/modern-gpus/amd-gpu.html)、[NootRX 关于 Navi 24 的讨论](https://github.com/ChefKissInc/NootRX/issues/45) 与[维护仓库](https://git.chefkiss.dev/AppleHax/NootRX)不能证明 743F 原生可用。检视的 NootRX 版本没有提供可据此验收的 743F 路径。[同型号用户报告](https://forum.amd-osx.com/threads/i-cant-access-the-setting-screen.5642/)也提示进安装器前后可能出现显示问题。未找到能证明这台 6500 XT 在此组合下完成裸机 Metal 测试的可核验记录。
+
+实际使用 [HackbookRadeon 0.2.2](https://github.com/aalmamunsikder/hackbook-radeon/releases/tag/v0.2.2) 与 [固定提交](https://github.com/aalmamunsikder/hackbook-radeon/tree/2e3ee15a991ca1a829f873405604401ff1d8591a)。上游明确征集实卡测试。该路径针对 Navi 24 的 GC 10.3.5、单 SDMA、DCN 3.0.3 和显示管线做处理。视频 VCN 路径停用。本版没有再伪造显卡 ID，没有在实验显卡入口混入 WhateverGreen。基础显示入口使用 WhateverGreen 与 -radvesa。
+
+只读实验读取两份 Apple 内核集合，使用已发布 kext 中的固件内容、对应版本源码和模拟 I/O 服务，在内存副本中执行匹配检查。正式系统中 HWLibs、图形与显示分别匹配 27、3、12 处，恢复环境的显示路径匹配 12 处。5 组未知设备、混用及缺少符号的反例均被拒绝。不存在“补丁命中即硬件可用”的推论。没有在硬件上测试固件上传、显存初始化、硬件队列、显示信号、ABI 或睡眠唤醒。AMD 6400 系列名称可能由上游标注同一 743F 家族，不能凭名称判断具体产品。
+
+## 功能验收表
+
+| 功能 | 已完成的程序或离线验证 | 实机通过条件与状态 |
+| --- | --- | --- |
+| 冷启动与安装 | GPT、FAT32、恢复路径、六套配置、引导选择器 | 待实机验证。三次冷启动，安装、重启、拔 U 盘再启动 |
+| 显示 | 分开的实验与基础显示入口 | 待实机验证。HDMI 和 DP 分别直连，桌面操作至少 30 分钟 |
+| Metal | 原生 x86_64 程序匹配 1002:743F、唯一 GPU、活动显示和虚拟化提示，计算并逐个比对 | 待实机验证。8 轮共 8,388,608 个结果，零差异，参考和 0040009472239a00，另核对实卡 |
+| 视频 | 合成 1280×720 色条，H.264 和 HEVC 分别请求硬解与软解，检查回调、7 处亮度及硬件解码属性 | 待实机验证。预期以软解为主，不承诺硬解或编码，另测连续播放及拖动 |
+| 有线 | LucyRTL8125Ethernet，筛选 10EC:8125 | 待实机验证。网线插拔、DHCP、访问与大文件传输 |
+| 无线 | [AirportRTW 2.3.3](https://github.com/souissiak1-maker/AirportRTW/releases/tag/V2.3.3) 的 Sequoia 版本，核对 10EC:8922 与 892B 及固件内容 | 待实机验证。系统可能拒绝加载。按扫描、关联、传输、唤醒重连分别验收，不承诺 Wi-Fi 7 或 AirDrop |
+| 蓝牙 | [RealtekBluetoothFirmware 1.0.2](https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/tag/1.0.2)、BlueToolFixup、RealtekBTPatcher | 待实机验证。冷启动可开关，鼠标键盘配对，耳机连续播放及唤醒重连 |
+| 音频 | AppleALC，ALC1220 系列布局候选 1、2、3、5、7、11 | 待实机验证。前后面板、麦克风录放、HDMI 与 DP 分测 |
+| USB | 逐插座采集和合并，按控制器筛选至多 15 个逻辑口，内部蓝牙保留 255 | 待实机验证。前后 USB 2 与 3 分别测试，重复控制器 ID 停止自动套用 |
+| 存储 | 两个系统的 Boot KC 都有独立 GenericAHCI 路径。四份 KC 的预链接表没有声明依赖 IONVMeFamily 的其他驱动 | 待实机验证。只在 SATA 安装，PM9A1 由 Windows 管理，macOS 不挂载该盘 |
+| 睡眠与回切 | 记录睡眠与唤醒计数，合成测试检查 BootNext、启动顺序、分区 GUID 和盘号 | 待实机验证。三轮唤醒后复查显示、键鼠、声音与网络，两个方向都实际切换 |
+
+蓝牙比对使用技嘉 INF 和上游 USB 表的交集。候选为 0BDA:8922、0BDA:D922、0BDA:D923、13D3:3616、13D3:3617、0489:E130。核对了 71,360 字节蓝牙固件、6 字节配置与 1,849,226 字节 WLAN 固件。若主板实际模块不是这一系列，检测版会省略不匹配的入口。系统完整性保护保留，不为 Wi-Fi 注入 AMFIPass，未开启全局端口数补丁。
+
+## 开发验证
+
+- Windows 自带 .NET 编译器编译了 GUI、启动器、采集器、单次启动程序和测试程序。检查了五页中文界面、窄窗口与启动器渲染。启动器验证运行包、按白名单提取文件、保护同名文件，并拒绝系统卷与损坏 ZIP。
+- 上游 13 组组件从空缓存获取并校验。PNG 中的引导画面来自 QEMU 11.2 / TCG 断网快照，UEFI 菜单的六个按键均到达 OpenCore 的外置 (dmg) 入口。此测试没有安装或进入 macOS。QEMU 使用随包的 x64 代码和来自 QEMU v10.2.0 的空白变量模板副本。
+- 恢复镜像通过 CNKL 签名、85 段数据和整件摘要。完整包通过 XAR 目录签名、证书指纹、1,493 段摘要及整包 SHA-256。整包字节数 15,653,327,810，SHA-256 为 545eaf52ee93ba09f5a6be082736d8f92ee6cd65062fd7a471e1e4434125e4ad。
+- Windows 解包工具与独立 Python 参考实现提取的安装器归档均为 58,429,952 字节，SHA-256 为 2ba4b9e0b649bc2791c726006fd694753dfa5d528ba924df46d1671bb5595f40。安装阶段没有在真实恢复环境中执行。
+- 自制 FAT32 写入器和独立审计脚本检查主备 GPT、CRC、目录、长文件名、分配链、双 FAT、各文件数据及四段重组。六入口完整镜像共 164 个文件，另有 158 个文件的恢复镜像测试。使用普通文件夹模拟 USB 文件复制与回读。未格式化、重分区或实际写 U 盘。
+- 79 个 Windows 文件与合成设备保护案例、17 个 SATA 策略夹具检查和 9 个诊断摘要夹具检查。没有在开发机调用写固件、改启动项或重启操作。
+- Metal 的确定性整数参考值和 FFmpeg 软件参考帧已独立核验。以符号表对照系统集合时，HackbookRadeon 的 342 个引用与 AirportRTW 的 961 个引用均找到对应名字。若干其他扩展有保留 ABI 槽位未匹配。名字存在不能证明可见性、加载成功或实际行为。
+
+所有实机结果都应按 [随盘记录表](../mac/N24/Checklist.txt) 逐项填写。请向维护者只提供已复核的必要信息。
