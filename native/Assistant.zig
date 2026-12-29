@@ -14,7 +14,9 @@ pub fn main() !void {
     if (argv.len != 3) return error.InvalidArguments;
     const f = try std.fs.openFileAbsolute(argv[1], .{});
     defer f.close();
-    if (try f.getEndPos() != 15653327810) return error.BadSize;
+    const size = try f.getEndPos();
+    // The verified first FAT32 piece contains the complete PBZX region.
+    if (size != 15653327810 and size != 4000000000) return error.BadSize;
     try f.seekTo(54948);
     const data = try a.alloc(u8, 15133480);
     defer a.free(data);

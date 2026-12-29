@@ -47,6 +47,8 @@ ac=disk6 reject "unrelated APFS"
 storetest=disk4 reject "invalid store"
 unit=disk7 reject "synthetic device"
 resolve_sata /
+[ "$store" = disk4s2 ] && [ "$physical" = disk4 ] || exit 15
+echo 'PASS verified physical store available to caller'
 prev="$target_key"
 vu=B resolve_sata /
 [ "$prev" != "$target_key" ] || exit 6

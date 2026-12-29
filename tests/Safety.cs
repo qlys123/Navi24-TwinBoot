@@ -55,7 +55,12 @@ namespace TwinBoot {
         lst[2]=Entry(m,"");Check(read().Mac.Id==2,"whole ESP fallback on exact GPT disk");
         lst[2]=b;b[0]=0;Reject(()=>read(),"inactive boot record");b[0]=1;
         m.Parts[0].Offset+=512;Reject(()=>read(),"partition geometry mismatch");m.Parts[0].Offset-=512;
-        m.Parts[1].Type="数据";Reject(()=>read(),"SATA lacks APFS");m.Parts[1].Type="APFS";
+        m.Parts[1].Type="数据";Reject(()=>read(),"SATA lacks APFS");
+        Reject(()=>SwitchPlan.Resolve(disks,seq,cur,next,key=>lst[key],d=>false),"no verified SATA receipt");
+        Check(SwitchPlan.Resolve(disks,seq,cur,next,key=>lst[key],d=>d==m).Mac.Id==2,"exact verified SATA preparation may boot before APFS");
+        Reject(()=>SwitchPlan.Resolve(disks,seq,cur,new byte[]{1,0},key=>lst[key],d=>d==m),"a prepared disk cannot override existing BootNext");
+        Reject(()=>SwitchPlan.Resolve(disks,seq,cur,next,key=>key==2?Entry(w,def):lst[key],d=>d==m),"verified preparation cannot replace an ESP match");
+        m.Parts[1].Type="APFS";
         m.Bytes=500107862016;Reject(()=>read(),"wrong capacity");m.Bytes=1000204886016;
         m.Bus="USB";Reject(()=>read(),"USB bridge cannot be the SATA system");m.Bus="SATA";
         m.Locked=true;Reject(()=>read(),"offline or locked disk");m.Locked=false;

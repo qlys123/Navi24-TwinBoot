@@ -74,7 +74,7 @@ namespace TwinBoot {
     public static bool On(this XElement d,string path){return d.At(path).Name=="true";}
  }
  internal sealed class Options {
-    public bool Experimental,UseNetwork=true,UseSound=true,Rebar,VirtualMap,Map,DebugGpu;
+    public bool Direct,Experimental,UseNetwork=true,UseSound=true,Rebar,VirtualMap,Map,DebugGpu;
     public bool WantBluetooth=true,WantWifi=true;
     public bool Wireless {get{return WantWifi&&(Hw==null||(Hw.Exact&&Hw.Wifi));}}
     public bool Radio {get{return WantBluetooth&&(Hw==null||(Hw.Exact&&Hw.Wifi&&Hw.Bt&&(!Map||Hw.Ports.Any(x=>x.Selected&&x.Kind==255&&Hardware.IsRadio(x.Device)))));}}
@@ -172,10 +172,10 @@ namespace TwinBoot {
         c.Set("Kernel/Patch",Zen(kit.Get("AMD.plist")));
         c.SetMany("Kernel/Quirks","ProvideCurrentCpuInfo",true,"PanicNoKextDump",true,"PowerTimeoutKernelPanic",true,"XhciPortLimit",false);
         c.At("Kernel/Block").Add(Pl.Dict("Arch","x86_64","Comment","Avoid Intel MCE reporter on AMD","Enabled",true,"Identifier","com.apple.driver.AppleIntelMCEReporter","MaxKernel","24.99.99","MinKernel","24.0.0","Strategy","Disable"));
-        c.SetMany("Misc/Boot","LauncherOption","Disabled","HideAuxiliary",false,"ShowPicker",true,"Timeout",8,"PickerMode","Builtin","PollAppleHotKeys",true);
+        c.SetMany("Misc/Boot","LauncherOption","Disabled","HideAuxiliary",o.Direct,"ShowPicker",true,"Timeout",o.Direct?6:8,"PickerMode","Builtin","PollAppleHotKeys",true);
         c.SetMany("Misc/Debug","AppleDebug",false,"ApplePanic",false,"DisableWatchDog",true,"Target",3,"SysReport",false);
         c.SetMany("Misc/Security","AllowSetDefault",false,"ScanPolicy",Scan,"Vault","Optional","DmgLoading","Signed","SecureBootModel","Default","ExposeSensitiveData",2);
-        // These four profiles never boot macOS from an NVMe drive. Do not remove any files.
+        // These profiles never boot macOS from an NVMe drive. Do not remove any files.
         c.At("Kernel/Block").Add(Pl.Dict("Arch","x86_64","Comment","SATA only - disable native NVMe attachment in macOS","Enabled",true,"Identifier","com.apple.iokit.IONVMeFamily","MaxKernel","24.99.99","MinKernel","24.0.0","Strategy","Disable"));
         string args="-v keepsyms=1 debug=0x100"+(o.UseSound?" alcid="+o.Layout:"")+(trial?(o.DebugGpu?" -radeondbg":""):" -radvesa");
         var boot=c.At("NVRAM/Add/"+Nv);
@@ -285,4 +285,3 @@ namespace TwinBoot {
     }
  }
 }
-

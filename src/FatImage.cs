@@ -44,9 +44,10 @@ namespace TwinBoot {
     }
  }
  // GPT and FAT32 serializer. All media creation here is file-only.
- internal sealed class FatImage {
+ internal sealed partial class FatImage {
     public const int Sector=512,First=2048,Reserved=32;
     public const string Label="NAVI24";
+    readonly string volumeLabel=Label;
     public static long Size(int mode){return (mode==2?16384L:mode==1?1152L:384L)*1048576+2L*First*Sector;}
     readonly int spc,cb,fatSectors,clusters,dataStart,partSectors;
     readonly long bytes;
@@ -99,7 +100,7 @@ namespace TwinBoot {
         W(b,24,63);W(b,26,255);D(b,28,First);D(b,32,partSectors);D(b,36,fatSectors);
         D(b,44,2);W(b,48,1);W(b,50,6);
         b[64]=128;b[66]=41;D(b,67,BitConverter.ToUInt32(disk.ToByteArray(),0)|1u);
-        S(b,71,Label.PadRight(11));S(b,82,"FAT32   ");b[90]=0xcd;b[91]=0x18;b[92]=0xeb;b[93]=0xfe;
+        S(b,71,volumeLabel.PadRight(11));S(b,82,"FAT32   ");b[90]=0xcd;b[91]=0x18;b[92]=0xeb;b[93]=0xfe;
         W(b,510,0xaa55);
         var i=new byte[Sector];D(i,0,0x41615252);D(i,484,0x61417272);
         D(i,488,clusters-next+2);D(i,492,next>=clusters+2?0xffffffff:next);W(i,510,0xaa55);
@@ -152,13 +153,13 @@ namespace TwinBoot {
             n.Count=(int)((n.File.Length+cb-1)/cb);n.Cluster=Alloc(n.Count);
             n.File.Offset=n.Count==0?0:Where(n.Cluster);return;
         }
-        var used=new HashSet<string>{Label.PadRight(11)};
+        var used=new HashSet<string>{volumeLabel.PadRight(11)};
         foreach(var k in n.Kids)k.Short=ShortName(k,used);
         int entries=(n==root?2:3)+n.Kids.Sum(k=>1+Slots(k));
         n.Count=(32*entries+cb-1)/cb;n.Cluster=Alloc(n.Count);
         foreach(Node k in n.Kids)Allocate(k);
         var table=new byte[n.Count*cb];int p=0;
-        if(n==root){S(table,p,Label.PadRight(11));table[p+11]=8;p+=32;}
+        if(n==root){S(table,p,volumeLabel.PadRight(11));table[p+11]=8;p+=32;}
         else{
             Record(table,p,".          ",n.Cluster,null);p+=32;
             Record(table,p,"..         ",n.Parent==root?0:n.Parent.Cluster,null);p+=32;

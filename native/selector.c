@@ -16,7 +16,8 @@ typedef struct {
 } Output;
 typedef struct {U sig;U32 rev,size,crc,pad;} Header;
 typedef struct {
- Header h; H slots[16]; U (*protocol)(H,Guid*,H*); H skip[5];
+ Header h; H slots[16]; U (*protocol)(H,Guid*,H*); H skip[2];
+ U (*locate)(U32,Guid*,H,U*,H*);H pad[2];
  U (*load)(B,H,H,H,U,H*); U (*start)(H,U*,W**);H more[4];U (*stall)(U);
 } BS;
 typedef struct {
@@ -24,7 +25,7 @@ typedef struct {
  H inputHandle; Input*in;H outputHandle; Output*out; H errHandle,err,runtime;BS*bs;
 } ST;
 typedef struct {U32 rev;H parent;ST*sys;H device,path;} Loaded;
-typedef struct {U rev; U (*open)(H,H*,const W*,U,U);U (*close)(H);} File;
+typedef struct {U rev; U (*open)(H,H*,const W*,U,U);U (*close)(H);H del;U (*read)(H,U*,H);} File;
 typedef struct {U rev; U (*root)(H,H*);} FS;
 static Guid loadedId={0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0,0xa0,0xc9,0x69,0x72,0x3b}};
 static Guid pathId={0x09576e91,0x6d3f,0x11d2,{0x8e,0x39,0,0xa0,0xc9,0x69,0x72,0x3b}};
@@ -40,6 +41,65 @@ static B has(File *root,const W*name) {
  File *f=0;
  if(!root || root->open(root,(H*)&f,name,1,0)!=0 || !f) return 0;
  f->close(f);return 1;
+}
+_Static_assert(__builtin_offsetof(BS,locate)==176,"LocateHandle");
+_Static_assert(__builtin_offsetof(File,read)==32,"File.Read");
+static H volumes[128];
+static B note[512],otherNote[512];
+static B same(const B*a,const B*b,U n){
+ for(U i=0;i<n;i++)if(a[i]!=b[i])return 0;
+ return 1;
+}
+static U get(File *root,const W*path,B *out,U cap) {
+ File *f=0;U size=cap;
+ if(!root || root->open(root,(H*)&f,path,1,0)!=0 || !f)return 0;
+ U rc=f->read(f,&size,out);f->close(f);
+ return rc||size>=cap?0:size;
+}
+static U word64(const B*p){
+ U v=0;for(int i=7;i>=0;i--)v=(v<<8)|p[i];return v;
+}
+// Reject short-form, expanded or non-GPT media descriptors. These are
+// fixed LBAs for the 512-byte direct layout, not physical disk numbers.
+static U geometry(const B*dp,U start,U size){
+ U n=0;
+ if(!dp)return 0;
+ while(n<4096){
+   const B*q=dp+n;
+   U len=q[2]+256U*q[3];
+   if(len<4||n+len>4096||q[0]==127)return 0;
+   if(q[0]==4){
+     if(q[1]!=1||len!=42||q[40]!=2||q[41]!=2||word64(q+8)!=start||word64(q+16)!=size)return 0;
+     if(q[42]!=127||q[43]!=255||q[44]!=4||q[45]!=0)return 0;
+     return n;
+   }
+   n+=len;
+ }
+ return 0;
+}
+static int preference(BS*bs,File *root,const B*dp,const B*present){
+ U prefix=geometry(dp,524288,1048576);
+ if(!prefix)return -1;
+ U len=get(root,L"\\N24DISK.TXT",note,sizeof(note));
+ if(len<160||!same(note,(const B*)"N24-SATA-11\n",12))return -1;
+ U size=sizeof(volumes);
+ if(bs->locate(2,&fsId,0,&size,volumes)||size>sizeof(volumes)||size%sizeof(H))return -1;
+ int pick=-1;
+ for(U i=0;i<size/sizeof(H);i++){
+   B *here=0;FS *fs=0;File *s=0;
+   if(bs->protocol(volumes[i],&pathId,(H*)&here)||geometry(here,1572864,50331648)!=prefix||!same(dp,here,prefix))continue;
+   if(bs->protocol(volumes[i],&fsId,(H*)&fs)||!fs||fs->root(fs,(H*)&s)||!s)continue;
+   B choice[16];
+   U nb=get(s,L"\\N24DISK.TXT",otherNote,sizeof(otherNote));
+   U count=(nb==len&&same(note,otherNote,len))?get(s,L"\\N24MODE.TXT",choice,sizeof(choice)):0;
+   s->close(s);
+   if(count!=10||!same(choice,(const B*)"N24MODE=",8)||choice[9]!='\n')continue;
+   for(int k=0;k<6;k++)if(present[k]&&choice[8]==keys[k]){
+     if(pick>=0)return -1;
+     pick=k;
+   }
+ }
+ return pick;
 }
 static U run(BS*bs,H self,const B*dp,int sel) {
  U n=0;
@@ -76,6 +136,8 @@ U efi_main(H self,ST*sys) {
         pick[9]=(W)keys[i];
         if(present[i]&&has(root,pick)){def=i;break;}
     }
+    int remembered=preference(bs,root,dp,present);
+    if(remembered>=0)def=remembered;
     root->close(root);
  }
  Output*o=sys->out; Input*in=sys->in;
@@ -114,6 +176,6 @@ U efi_main(H self,ST*sys) {
  o->color(o,7);o->cursor(o,1);
  o->print(o,L"\r\n   Loading  ");o->print(o,files[sel]);o->print(o,L"\r\n");
  U rc=run(bs,self,dp,sel);
- if(rc) {o->color(o,12);o->print(o,L"\r\n   Could not start OpenCore. Check the USB files and firmware.\r\n");bs->stall(6000000);o->color(o,7);}
+ if(rc) {o->color(o,12);o->print(o,L"\r\n   Could not start OpenCore. Check the boot media and firmware.\r\n");bs->stall(6000000);o->color(o,7);}
  return rc;
 }

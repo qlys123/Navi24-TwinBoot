@@ -44,12 +44,12 @@ $env:ZIG_LOCAL_CACHE_DIR = Join-Path $work 'zig-local'
 .\build-launcher.ps1 -Out $bin -Pack
 ```
 
-- 首次打包在空输出位置生成 Navi24-Runtime-1.0.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
+- 首次打包在空输出位置生成 Navi24-Runtime-1.1.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
 - 为现有 Release 重建启动器时，请把正式运行包原件放进 $bin，或传入 -Runtime 加绝对路径。下面从公开 Release 读取该包的数值资产 ID，并与 GitHub 返回的大小和 SHA-256 核对。
 
 ```powershell
-$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.0.0'
-$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.0.0.zip'
+$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.1.0'
+$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.1.0.zip'
 $archive = Join-Path $bin $asset.name
 if ((Get-Item -LiteralPath $archive).Length -ne $asset.size) { throw 'size' }
 if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -ne $asset.digest) { throw 'digest' }
@@ -59,6 +59,29 @@ if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -
 ```
 
 本地重新打包的版本若与正式原件不同，仅用于本地测试。在单独的目录内使用自己的包和 -Test 测试程序，勿声称与正式包一致。准备新 Release 时，先固定新版本并上传公开运行包草稿，再把草稿中实际分配的资产 ID 交给 build-launcher.ps1。不要向程序传递 GitHub 令牌。将 LauncherTests.exe 单独放在无同名 ZIP 的空目录，在全新工作目录执行 install，能测试匿名联网下载、解包和回读。该测试不会执行解包得到的程序。
+
+## 直装模式的文件测试
+
+运行下面的测试不需要管理员权限。分区提供程序只进入启动器及对应的测试构建，主程序和两个辅助 EXE 不包含 SataStorage。测试中的分区动作由 SataCases.Memory 模拟，真实磁盘的测试名 inventory 只读类定义、系统卷与设备关联。请勿用真实设备路径替代测试目录。
+
+```powershell
+& "$bin\LauncherTests.exe" (Join-Path $work 'launcher.png') render
+& "$bin\LauncherTests.exe" (Join-Path $work 'communication') probe
+& "$bin\LauncherTests.exe" $work inventory
+& "$bin\Tests.exe" satacases
+$apple = Join-Path $work 'Apple-24H350'
+& "$bin\Tests.exe" pieces $work $apple
+& "$bin\Tests.exe" satamedia $work $apple (Join-Path $work 'Components')
+$pair = (Get-ChildItem -LiteralPath $work -Directory -Filter 'Twin-*' | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+& "$bin\Tests.exe" satapins $pair
+& "$bin\Tests.exe" satamap $pair
+```
+
+- satamedia 使用上一步 drivers 的本地缓存和三份 Apple 原件，模拟硬件扫描和供给数据块。sataoffline 接受工作目录及配套 N24Offline 目录，使用正式离线读取路径。两者都只创建普通文件。清单意外中断测试只会在新生成的模拟目录内更名。
+- satapins 回读引导目录，在内存里逐项改动非动态摘要，验证发行版内置限制。satamap 生成包含虚拟分区布局和文件偏移的 SataTest.map。镜像测试消耗额外约 16 GiB。多项完整测试同时保留时请分别计算空间。
+- 在具有配套空白固件变量模板的 QEMU Windows x64 上，执行 `python -B .\tests\sata_vm.py $pair QEMU目录 build`。脚本构建约 1 TB 逻辑容量的独立 QCOW2、回读所有介质数据、使用断网的 Q35 SATA 快照启动。省略制作缓存和临时资料。最后一个参数替换成 a、b、r、t、w、f、ret，可复核不同菜单路径。没有在虚拟机里安装系统。
+- 用 Bash 运行 `tests/sata_fixture.sh`，参数为上述测试目录内 Installer 的 POSIX 绝对路径和一个全新的空测试目录。脚本替换所有 diskutil 调用，只把重试凭据和模拟用户目录写进第二个目录。另用一个空目录作为 `tests/profile_fixture.sh` 的参数，验证 A/B/R/T/W/F 偏好。二者均不将路径传递给物理设备。
+- 固件菜单仅允许读同一设备路径上位置、长度和本地凭据匹配的安装资料分区。要复现 W 偏好，在一份未建图的模拟 Installer 里以纯 ASCII 创建 N24MODE.TXT，内容为 N24MODE=W 加一个 LF。重新生成 satamap 和隔离镜像。截图应显示 Default W。使用新的独立目录，不修改已有设备。
 
 ## 仅使用文件的镜像测试
 

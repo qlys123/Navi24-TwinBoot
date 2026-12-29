@@ -216,14 +216,19 @@ namespace TwinBoot {
         long prior=File.Exists(partial)?new FileInfo(partial).Length:0;
         Util.Require(prior<=plan.Total,"缓存文件与当前版本不符。请更换工作目录。");
         Util.Space(file,plan.Total-prior+67108864);
-        object sync=new object();long done=0;var timer=System.Diagnostics.Stopwatch.StartNew();
         using(var dest=new FileStream(partial,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,131072,FileOptions.RandomAccess)){
             Util.RequirePrivate(dest);
+            Fill(dest,plan,c=>prior>=c.Start+c.Length,read,job,concurrency,()=>dest.Flush(true));
+        }
+        job.Poll();File.Move(partial,file);
+    }
+    static void Fill(Stream dest,Manifest plan,Func<Chunk,bool> present,Reader read,Job job,int concurrency,Action flush){
+        object sync=new object();long done=0;var timer=System.Diagnostics.Stopwatch.StartNew();
             var missing=new List<int>();
             byte[] check=new byte[plan.Chunks.Max(c=>c.Length)];
             for(int i=0;i<plan.Chunks.Count;i++){
                 job.Poll();Chunk c=plan.Chunks[i];
-                if(prior>=c.Start+c.Length){
+                if(present(c)){
                     dest.Position=c.Start;Util.ReadAll(dest,check,c.Length);
                     if(plan.Matches(i,check)){done+=c.Length;continue;}
                 }
@@ -256,9 +261,23 @@ namespace TwinBoot {
                     return buffer;
                 },b=>{});
             }catch(AggregateException ex){job.Poll();throw ex.Flatten().InnerExceptions[0];}
-            dest.Flush(true);plan.Verify(dest,job.Range(80,100));
-        }
-        File.Move(partial,file);
+            flush();plan.Verify(dest,job.Range(80,100));
+    }
+    internal static void FillPieces(PieceStream dest,Reader source,Job job,int workers){
+        Fill(dest,Package(),dest.Present,source,job,workers,dest.Sync);
+    }
+    internal static Reader OfficialReader(Job job){
+        string ck;
+        var integrity=Small(Request(PackageUrl+".integrityDataV1",null,35000),2000000,out ck,job);
+        Util.Require(Util.Sha(integrity)==ManifestSha256,"Apple 完整包清单已经变化，没有写入。");
+        var link=new Link(PackageUrl,null);
+        return (i,c,b,j)=>GetChunk(link,c,PackageBytes,b,j);
+    }
+    public static void AcquirePieces(PieceStream dest,Job job){
+        // No network is needed when all chunks already validate. The first missing
+        // chunk obtains the official integrity document, exactly once per attempt.
+        object gate=new object();Reader network=null;
+        FillPieces(dest,(i,c,b,j)=>{lock(gate){if(network==null)network=OfficialReader(j);}network(i,c,b,j);},job,5);
     }
     public static void Acquire(string root,bool full,Job job) {
         Util.CheckDir(root);Directory.CreateDirectory(root);

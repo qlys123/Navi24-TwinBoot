@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $Out=[IO.Path]::GetFullPath($Out)
-$version='1.0.0'
+$version='1.1.0'
 $name="Navi24-Runtime-$version.zip"
 $gen=Join-Path $Out 'obj'
 New-Item -ItemType Directory -Path $gen -Force | Out-Null
@@ -38,11 +38,11 @@ $pin='namespace TwinBoot { internal static class Pin { public const string Name=
 [IO.File]::WriteAllText("$gen\Pin.cs",$pin)
 $fw=Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler="$fw\csc.exe"
-$files=@("$root\src\Common.cs","$root\src\GitFetch.cs","$root\launcher\Launcher.cs","$gen\Pin.cs")
+$files=@("$root\src\Common.cs","$root\src\GitFetch.cs","$root\src\Hardware.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs","$root\src\SataStorage.cs","$root\launcher\SataDialog.cs","$root\launcher\LaunchSata.cs","$root\launcher\Launcher.cs","$gen\Pin.cs")
 $options=@('/nologo','/optimize+','/platform:x64','/codepage:65001','/utf8output','/warn:4',
-    '/reference:System.Core.dll','/reference:System.IO.Compression.dll','/reference:System.Windows.Forms.dll',
+    '/reference:System.Core.dll','/reference:System.Management.dll','/reference:System.Web.Extensions.dll','/reference:System.IO.Compression.dll','/reference:System.Windows.Forms.dll',
     "/reference:$fw\System.Xaml.dll","/reference:$fw\WPF\WindowsBase.dll","/reference:$fw\WPF\PresentationCore.dll","/reference:$fw\WPF\PresentationFramework.dll",
-    "/resource:$root\resources\Launcher.xaml,LauncherPage","/win32icon:$root\resources\app.ico","/win32manifest:$root\resources\app.manifest")
+    "/resource:$root\resources\Sata.xaml,SataPage","/resource:$root\data\selector.efi,Selector","/resource:$root\data\Pinned.tsv,Pins","/resource:$root\resources\Launcher.xaml,LauncherPage","/win32icon:$root\resources\app.ico","/win32manifest:$root\resources\app.manifest")
 & $compiler @options /target:winexe "/out:$Out\Navi24-Launcher.exe" /main:TwinBoot.Launcher @files
 if($LASTEXITCODE){throw 'Launcher build failed'}
 if($Test){

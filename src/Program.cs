@@ -16,13 +16,14 @@ namespace TwinBoot {
  internal static class Program {
     [STAThread] public static int Main(string[] args) {
         try {
-            var app=new Application();
-            var shell=new Wizard();
             string start=Environment.GetEnvironmentVariable("N24_START");
             Environment.SetEnvironmentVariable("N24_START",null);
+            if(args.Length>0&&(args[0]=="--sata"||args[0]=="--sata-probe"))return SataRuntime.Run(args,start);
+            var app=new Application();
+            var shell=new Wizard();
             if(!String.IsNullOrEmpty(start)&&args.Length==2&&args[0]=="--prepare" &&
                 String.Equals(Path.GetFullPath(args[1]).TrimEnd('\\'),Directory.GetParent(Wizard.Base.TrimEnd('\\')).FullName,StringComparison.OrdinalIgnoreCase) &&
-                start=="1.0.0") shell.Window.ContentRendered+=shell.Begin;
+                start=="1.1.0") shell.Window.ContentRendered+=shell.Begin;
             return app.Run(shell.Window);
         } catch(Exception ex) {
             MessageBox.Show(Util.SafeError(ex),"双盘引导助手",MessageBoxButton.OK,MessageBoxImage.Error);

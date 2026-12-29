@@ -43,3 +43,21 @@ Result.txt
 Media.tsv
 config.plist
 .DS_Store
+# Per-machine direct installation state and isolated SATA fixtures.
+N24Kit/
+N24Offline/
+N24FULL/
+com.apple.recovery.boot/
+N24DISK.TXT
+N24READY.TXT
+N24MENU.TXT
+N24MODE.TXT
+N24TMP-*/
+Twin-*/
+*.qcow2
+*.map
+*.fd
+*.ppm
+*.pkg.[0-9]
+EFI.SHA256
+*.local.json

@@ -6,6 +6,12 @@ namespace TwinBoot {
     [STAThread]
     public static int Main(string[] args) {
         try{
+            if(args.Length==2&&args[0]=="satapins")return SataMedia.CheckFiles(Path.GetFullPath(args[1]));
+            if(args.Length==3&&args[0]=="sataoffline")return SataMedia.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]),null,Path.GetFullPath(args[2]));
+            if(args.Length==2&&args[0]=="satamap")return FatImage.SataMap(Path.GetFullPath(args[1]));
+            if((args.Length==3||args.Length==4)&&args[0]=="satamedia")return SataMedia.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]),args.Length==4?Path.GetFullPath(args[3]):null);
+            if(args.Length==3&&args[0]=="pieces")return PieceCases.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]));
+            if(args.Length==1&&args[0]=="satacases")return SataCases.Run();
             if(args.Length>=2&&args[1]=="safety")return Safety.Run(args[0],args.Length>2?args[2]:null);
             if(args.Length==4&&args[1]=="media")return Safety.Media(args[0],args[2],args[3]);
             if(args.Length==2&&args[1]=="render")return Views.Run(args[0]);

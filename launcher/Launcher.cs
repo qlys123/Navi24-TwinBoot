@@ -59,7 +59,11 @@ namespace TwinBoot {
             return result;
         }
     }
-    public static string Install(string root,Job job,bool start,bool automatic){
+    public static string Install(string root,Job job,bool start,bool automatic,SataPlan direct=null,Action<string> verified=null){
+        if(direct!=null){
+            Util.Require(!start&&!automatic&&verified!=null&&root==SataBind.StageFolder(direct),"直装工作目录不匹配。");
+            job.Poll();SataBind.Reopen(direct.LayoutKey);
+        }
         root=Location(root,automatic);
         Directory.CreateDirectory(root);Util.CheckDir(root);
         string source=Path.Combine(root,Pin.Name);
@@ -70,7 +74,7 @@ namespace TwinBoot {
         }
         job.Say(85,"验证发行版与文件清单…");
         var files=Unpack(source);
-        string alias=Path.Combine(root,Switch);Util.NoLink(alias);
+        string alias=Path.Combine(direct==null?root:direct.StageRoot,Switch);Util.NoLink(alias);
         bool exists=File.Exists(alias);
         Util.Require(!Directory.Exists(alias)&&(!exists||Same(alias,files[Switch])),"该目录已有其他版本的进入macos.exe，无法覆盖。请选新的工作目录。");
         job.Poll();
@@ -83,6 +87,13 @@ namespace TwinBoot {
         job.Say(95,"保存 Windows 端的单次启动工具…");
         if(!exists)Util.Save(alias,files[Switch]);
         Util.Require(Same(alias,files[Switch]),"单次启动程序校验失败。");
+        if(verified!=null){
+            string tool=Path.Combine(dir,Tool);
+            using(var file=Util.Read(tool)){
+                Util.Require(Same(tool,files[Tool]),"主程序已发生变化，停止启动。");job.Poll();
+                verified(tool);
+            }
+        }
         if(start){
             string app=Path.Combine(dir,Tool);
             var si=new ProcessStartInfo{FileName=app,WorkingDirectory=dir,UseShellExecute=false};
@@ -105,19 +116,31 @@ namespace TwinBoot {
  internal sealed class Launcher {
     internal readonly Window Window;
     CancellationTokenSource cancel;
+    bool directBusy;
     T Get<T>(string id) where T:FrameworkElement{return (T)Window.FindName(id);}
     TextBox Field{get{return Get<TextBox>("Path");}}
     TextBlock Status{get{return Get<TextBlock>("Status");}}
     Button Go{get{return Get<Button>("Go");}}
     bool Auto{get{return Get<CheckBox>("Auto").IsChecked==true;}}
-    [STAThread] public static int Main(){
-        try{var app=new Application();return app.Run(new Launcher().Window);}
+    [STAThread] public static int Main(string[] args){
+        try{
+            var app=new Application();
+            if(args.Length!=0){
+                app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+                if(args.Length==1&&args[0]=="--sata-layout")return SataDialog.Layout();
+                if(args.Length==3&&args[0]=="--sata-finish")return LaunchSata.Finish(args[1],args[2]);
+                return 1;
+            }
+            return app.Run(new Launcher().Window);
+        }
         catch(Exception ex){MessageBox.Show(Util.SafeError(ex),"Navi 24",MessageBoxButton.OK,MessageBoxImage.Error);return 1;}
     }
     internal Launcher(){
         Window=(Window)XamlReader.Parse(Util.Utf8.GetString(Util.Resource("LauncherPage")));
         Window.MinHeight=Math.Min(Window.MinHeight,SystemParameters.WorkArea.Height);
         Window.Height=Math.Min(Window.Height,SystemParameters.WorkArea.Height);Window.Width=Math.Min(Window.Width,SystemParameters.WorkArea.Width);
+        if(Directory.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"N24Offline")))
+            Get<TextBlock>("Source").Text="已发现 N24Offline   ·   使用本地整包和驱动   ·   逐段校验";
         Get<Button>("Choose").Click+=delegate{
             using(var d=new Forms.FolderBrowserDialog{Description="选择非 Windows 系统盘的工作目录",ShowNewFolderButton=true}){
                 if(Directory.Exists(Field.Text))d.SelectedPath=Field.Text;
@@ -128,11 +151,18 @@ namespace TwinBoot {
         Get<CheckBox>("Auto").Click+=delegate{Get<CheckBox>("Agree").IsChecked=false;Update();};
         Get<CheckBox>("Agree").Click+=delegate{Update();};
         Go.Click+=async delegate{await Install();};
-        Window.Closing+=(s,e)=>{if(cancel!=null){e.Cancel=true;cancel.Cancel();Status.Text="正在暂停…";}};
+        Get<Expander>("Alternative").Expanded+=delegate{
+            Window.Dispatcher.InvokeAsync(delegate{Get<ScrollViewer>("Body").ScrollToEnd();},System.Windows.Threading.DispatcherPriority.Loaded);
+        };
+        Get<Button>("Direct").Click+=async delegate{await DirectInstall();};
+        Window.Closing+=(s,e)=>{if(directBusy){e.Cancel=true;return;}if(cancel!=null){e.Cancel=true;cancel.Cancel();Status.Text="正在暂停…";}};
         Update();
     }
     void Update(){
-        bool busy=cancel!=null;bool ready=false;
+        bool busy=cancel!=null||directBusy;bool ready=false;
+        Get<Button>("Direct").IsEnabled=!busy;
+        Get<Expander>("Alternative").IsEnabled=!directBusy;
+        if(directBusy){Go.IsEnabled=false;return;}
         Get<Button>("Choose").IsEnabled=Get<CheckBox>("Auto").IsEnabled=Get<CheckBox>("Agree").IsEnabled=Field.IsEnabled=!busy;
         var room=Get<TextBlock>("Room");
         room.Foreground=new SolidColorBrush(Color.FromRgb(67,102,124));
@@ -145,6 +175,37 @@ namespace TwinBoot {
         }catch(Exception e){room.Text=Util.SafeError(e);room.Foreground=new SolidColorBrush(Color.FromRgb(158,70,15));}
         Go.IsEnabled=busy||(ready&&Get<CheckBox>("Agree").IsChecked==true);
         Go.Content=busy?"暂停下载":Auto?"下载并制作   →":"下载工具   →";
+    }
+    async Task DirectInstall(){
+        if(directBusy||cancel!=null)return;
+        bool done=false;
+        try{
+            directBusy=true;Update();
+            Status.Text="请核对管理员窗口里的磁盘信息。取消可返回。";
+            using(var single=new Mutex(false,@"Local\N24_11_SataSession")){
+                bool got=false;
+                try{
+                    try{got=single.WaitOne(0);}catch(AbandonedMutexException){got=true;}
+                    Util.Require(got,"另一窗口正在准备 SATA 安装盘。");
+                    int rc=await Task.Run(()=>LaunchSata.Elevate("--sata-layout"));
+                    Status.Text="已返回。若已完成分区，可再次选择 SATA 继续准备。";
+                    if(rc==0||rc==1)return;
+                    bool rebar=rc>=128;
+                    int ch=rc-(rebar?128:0);
+                    Util.Require(ch>=65&&ch<=90,"未收到有效的安装分区确认。");
+                    Status.Text="复核分区凭据与挂载关系…";
+                    var plan=await Task.Run(()=>{
+                        var p=SataBind.Current();Util.Require(p.Complete&&!p.Activated&&p.StageRoot[0]==ch,"分区信息有变化，停止。");
+                        return SataBind.Reopen(p.LayoutKey);
+                    });
+                    done=new SataDialog().Start(Window,plan,rebar);
+                }finally{if(got)single.ReleaseMutex();}
+            }
+        }catch(Exception ex){
+            Status.Text=Util.SafeError(ex);
+            MessageBox.Show(Window,Status.Text,"SATA 直装",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }finally{directBusy=false;Update();}
+        if(done)Window.Close();
     }
     async Task Install(){
         if(cancel!=null){cancel.Cancel();Go.IsEnabled=false;Status.Text="正在暂停…";return;}

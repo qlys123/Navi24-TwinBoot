@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Force -Path $gen | Out-Null
 if(Test-Path -LiteralPath "$root\resources\app.manifest"){$common+="/win32manifest:$root\resources\app.manifest"}
 $base=@("$root\src\Common.cs","$root\src\Hardware.cs")
 if(Test-Path -LiteralPath "$root\src\Switcher.cs"){
-  $switchArgs=$common+@('/target:winexe',"/out:$Out\$([char]0x8FDB)$([char]0x5165)macos.exe",'/main:TwinBoot.Switcher')+$base+@("$root\src\Switcher.cs")
+  $switchArgs=$common+@('/target:winexe',"/out:$Out\$([char]0x8FDB)$([char]0x5165)macos.exe",'/main:TwinBoot.Switcher')+$base+@("$root\src\Switcher.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs")
   if(Test-Path -LiteralPath "$root\resources\app.ico"){$switchArgs+="/win32icon:$root\resources\app.ico"}
   & $compiler @switchArgs
   if($LASTEXITCODE){throw 'Switcher build failed'}
@@ -58,7 +58,7 @@ $common+=@("/resource:$archive,Components","/resource:$root\data\ApplePublicModu
 if (Test-Path -LiteralPath "$root\resources\app.ico"){$common+="/win32icon:$root\resources\app.ico"}
 
 if (Test-Path -LiteralPath "$root\resources\Main.xaml"){$common+="/resource:$root\resources\Main.xaml,MainPage"}
-$files=@(Get-ChildItem -LiteralPath "$root\src" -File -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })+@("$gen\Version.cs")
+$files=@(Get-ChildItem -LiteralPath "$root\src" -File -Filter '*.cs' | Where-Object { $_.Name -ne 'SataStorage.cs' } | Sort-Object Name | ForEach-Object { $_.FullName })+@("$gen\Version.cs")
 if(-not $TestOnly) {
   $mainArgs=$common+@('/target:winexe',"/out:$Out\TwinBoot.exe",'/main:TwinBoot.Program')+$files
   & $compiler @mainArgs
@@ -70,4 +70,3 @@ if($TestOnly -or $Dev) {
   if($LASTEXITCODE){throw 'Test build failed'}
 }
 Get-ChildItem -LiteralPath $Out -File -Filter '*.exe' | ForEach-Object {Write-Output ($_.Name+'  '+$_.Length+'  '+(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)}
-

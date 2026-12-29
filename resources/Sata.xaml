@@ -1,0 +1,85 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Navi 24   ·   SATA 直装" Width="740" Height="720" MinWidth="566" MinHeight="500" WindowStartupLocation="CenterScreen"
+ FontSize="14" FontFamily="Microsoft YaHei UI" Foreground="#183347" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" Background="#F4F7FA">
+ <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="17,10"/><Setter Property="Background" Value="#E5EFF4"/><Setter Property="Foreground" Value="#18425A"/><Setter Property="BorderBrush" Value="#C5D9E5"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="7" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
+         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="bg" Property="BorderBrush" Value="#2096B1"/></Trigger>
+         <Trigger Property="IsPressed" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.67"/></Trigger>
+         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bg" Property="Opacity" Value="0.45"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Sub" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="#536D81"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="21"/></Style>
+ </Window.Resources>
+ <Grid Background="#F4F7FA">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border Background="#112739" Padding="25,19">
+    <StackPanel>
+      <DockPanel>
+       <TextBlock DockPanel.Dock="Right" Text="NAVI 24   /   1.1.0" FontFamily="Segoe UI" Foreground="#8DDFCA" FontWeight="SemiBold" VerticalAlignment="Center"/>
+       <TextBlock Name="TitleText" FontWeight="SemiBold" Text="核对目标电脑" Foreground="White" FontSize="21"/>
+      </DockPanel>
+      <TextBlock Name="Hint" Text="读取实际硬件与分区表。此时不会写入磁盘。" Foreground="#C0D8E6" Margin="0,8,0,0" TextWrapping="Wrap"/>
+    </StackPanel>
+  </Border>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Name="Body">
+   <StackPanel Margin="24,17,24,14">
+    <Border Name="Summary" CornerRadius="11" BorderThickness="1" BorderBrush="#CCDFE8" Background="White" Padding="17,14" Visibility="Collapsed">
+     <StackPanel>
+      <TextBlock Text="Windows 保护盘" Foreground="#556D80" FontWeight="SemiBold" FontSize="13"/>
+      <TextBlock Name="Protect" Margin="0,3,0,13" TextWrapping="Wrap"/>
+      <Border Background="#E2EAF0" Height="1"/>
+      <TextBlock Text="SATA 目标盘" Foreground="#006D60" FontWeight="SemiBold" FontSize="13" Margin="0,13,0,5"/>
+      <ComboBox Name="Device" FontSize="14" Padding="10,7" AutomationProperties.Name="选择唯一符合要求的三星 SATA 物理盘"/>
+      <TextBlock Name="Description" TextWrapping="Wrap" FontSize="13" Margin="0,7,0,0" Foreground="#4B6475"/>
+      <Grid Margin="0,13,0,0">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="1.02*"/><ColumnDefinition Width="1.12*"/><ColumnDefinition Width="1.6*"/></Grid.ColumnDefinitions>
+       <Border Background="#D9F5EF" Padding="10,9" Margin="0,0,4,0" CornerRadius="6"><StackPanel>
+        <TextBlock Text="独立引导" Foreground="#026458" FontSize="13"/><TextBlock Text="512 MiB" FontFamily="Segoe UI" FontWeight="SemiBold" Margin="0,2,0,0"/>
+       </StackPanel></Border>
+       <Border Grid.Column="1" Background="#DFEEF7" Padding="10,9" Margin="4,0" CornerRadius="6"><StackPanel>
+        <TextBlock Text="安装资料" Foreground="#215A7E" FontSize="13"/><TextBlock Text="24 GiB" FontFamily="Segoe UI" FontWeight="SemiBold" Margin="0,2,0,0"/>
+       </StackPanel></Border>
+       <Border Grid.Column="2" Background="#E9EEF6" Padding="10,9" Margin="4,0,0,0" CornerRadius="6"><StackPanel>
+        <TextBlock Text="MacLab 系统预留" Foreground="#3F576C" FontSize="13"/><TextBlock Name="Capacity" FontFamily="Segoe UI" FontWeight="SemiBold" Margin="0,2,0,0"/>
+       </StackPanel></Border>
+      </Grid>
+      <TextBlock Name="Devices" Style="{StaticResource Sub}" Margin="0,11,0,0"/>
+     </StackPanel>
+    </Border>
+    <StackPanel Name="Choice" Visibility="Collapsed">
+     <CheckBox Name="Rebar" VerticalContentAlignment="Center" Margin="2,14,0,0"><TextBlock TextWrapping="Wrap" Text="BIOS 已启用 Resizable BAR（只在确认启用时勾选）"/></CheckBox>
+     <Border CornerRadius="8" Padding="13,9" Background="#FFF2DB" Margin="0,13,0,11">
+      <TextBlock Name="Notice" Style="{StaticResource Sub}" Foreground="#85430F"/>
+     </Border>
+     <CheckBox Name="Consent" VerticalContentAlignment="Center" Margin="2,0,0,0"><TextBlock TextWrapping="Wrap" Text="我已核对铭牌和备份，了解风险、授权要求及需手动完成的步骤。"/></CheckBox>
+     <DockPanel Margin="0,13,0,0" Name="ConfirmPanel">
+      <TextBox Name="Phrase" DockPanel.Dock="Right" Width="183" Padding="8,6" FontSize="16" MaxLength="22" FontFamily="Consolas" BorderBrush="#B8CBD9" AutomationProperties.Name="按左边的确认短语输入，包含空格"/>
+      <TextBlock Name="Challenge" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"/>
+     </DockPanel>
+    </StackPanel>
+    <Border Name="Instructions" Background="#E3F3F1" CornerRadius="8" Padding="14,11" Margin="0,14,0,0" Visibility="Collapsed">
+     <TextBlock Name="Steps" Style="{StaticResource Sub}" Foreground="#0D524C" TextWrapping="Wrap" LineHeight="23" FontSize="14"/>
+    </Border>
+   </StackPanel>
+  </ScrollViewer>
+  <Border Grid.Row="2" Background="White" BorderBrush="#D9E4EB" BorderThickness="0,1,0,0" Padding="24,14">
+   <StackPanel>
+    <ProgressBar Name="Bar" Maximum="100" Height="6" BorderThickness="0" Background="#DFEAEF" Foreground="#11918B" Margin="0,0,0,12"/>
+    <DockPanel>
+     <Button Name="Next" Content="确认并继续" Foreground="White" Background="#0D7071" BorderBrush="#0D7071" DockPanel.Dock="Right" Margin="11,0,0,0" IsEnabled="False"/>
+     <Button Name="Stop" Content="取消" DockPanel.Dock="Right" Margin="12,0,0,0"/>
+     <TextBlock Name="State" Style="{StaticResource Sub}" VerticalAlignment="Center" Text="正在检查…"/>
+    </DockPanel>
+   </StackPanel>
+  </Border>
+ </Grid>
+</Window>

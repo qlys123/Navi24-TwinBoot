@@ -112,7 +112,7 @@ namespace TwinBoot {
             p.Add(name,File.ReadAllBytes(src));
         }
     }
-    static void MakeBoot(Product p,Options o,Assets assets,Job j) {
+    internal static void MakeBoot(Product p,Options o,Assets assets,Job j) {
         string dest=p.Folder;
         var boot=new BootKit(assets,dest);
         string prof=Path.Combine(dest,"Profiles");
@@ -156,7 +156,7 @@ namespace TwinBoot {
         p.Add("EFI.SHA256",Util.Utf8.GetBytes(sums));
         foreach(string k in assets.Keys.Where(n=>n.StartsWith("mac/")).OrderBy(n=>n,StringComparer.Ordinal)){
             var name=k.Substring(4);
-            if(k=="mac/START.command"&&o.Mode!=2)continue;
+            if((k=="mac/START.command"||k=="mac/GO"||k=="mac/N24/sata.sh")&&o.Mode!=2)continue;
             p.Add(name,assets.Get(k));
         }
         p.Add("N24/Probe.sha",Encoding.ASCII.GetBytes(Util.Sha(assets.Get("mac/N24/N24Probe"))+"\n"));
@@ -182,9 +182,9 @@ namespace TwinBoot {
             j.Say(94,"已核对 Apple 安装器归档，可在恢复环境本地展开。");
         }
         p.Add("N24-Readme.txt",Util.Utf8.GetBytes("双盘引导助手  •  "+Names[o.Mode]+"  "+Builds[o.Mode]+"\r\n"+
-          "F12 选 UEFI U 盘。A 基础显示。B 实验驱动。直连 6500 XT 的单台显示器。按实际生成的菜单选择，R 与 W 基于 B，T 与 F 基于 A。\r\n"+
+          "F12 选 870 EVO 的 UEFI 项（U 盘模式选 U 盘）。A 基础显示。B 实验驱动。直连 6500 XT 的单台显示器。按实际生成的菜单选择，R 与 W 基于 B，T 与 F 基于 A。\r\n"+
           "仅使用已核实的独立 1 TB 870 EVO SATA。保留 PM9A1 与所有 Windows 分区。请先读随附中文指南。\r\n"+
-          (o.Mode==2?"完整包在 N24FULL 中。进入恢复环境后，在终端运行 bash /Volumes/NAVI24/START.command，实际卷名以核对结果为准。\r\n":"")+
+          (o.Mode==2?"完整包在 N24FULL 中。进入恢复环境后，在终端运行 bash /Volumes/NAVI24/GO，实际卷名以核对结果为准。\r\n":"")+
           "未经目标实机验证。仅在符合 Apple 软件许可的设备与授权范围内使用。\r\n"));
         foreach(var entry in p.Files.Where(f=>f.Data!=null)){
             var output=Path.Combine(dest,"Boot",entry.Name);

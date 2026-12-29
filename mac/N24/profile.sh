@@ -1,0 +1,29 @@
+#!/bin/bash
+# Save a single hotkey, never an executable path. No EFI mount or firmware calls.
+choose_profile(){
+    local allowed key old tmp data
+    [ -f "$media/N24MENU.TXT" ] && [ ! -L "$media/N24MENU.TXT" ] || return 0
+    IFS= read -r allowed < "$media/N24MENU.TXT" || return 1
+    case "$allowed" in AB|ABRT|ABWF|ABRTWF) :;; *) printf '本机配置清单异常。\n';return 1;; esac
+    data="$media/N24MODE.TXT"
+    old=B
+    if [ -e "$data" ] || [ -L "$data" ]; then
+        [ -f "$data" ] && [ ! -L "$data" ] || return 1
+        IFS= read -r old < "$data" || return 1
+        [[ "$old" =~ ^N24MODE=[ABRTWF]$ ]] && [ "$(/usr/bin/wc -c < "$data")" -eq 10 ] || return 1
+        old=$(printf '%s\n' "$old" | /usr/bin/cut -c 9)
+    fi
+    printf '\n当前默认配置 %s。只有实测能正常进入桌面、关机重启后再保存。\n' "$old"
+    printf 'A 基础显示    B 实验显卡\n'
+    case "$allowed" in *RT*) printf 'R 实验显卡与蓝牙    T 基础显示与蓝牙\n';; esac
+    case "$allowed" in *WF*) printf 'W 实验显卡与无线    F 基础显示与无线（同时启用已匹配的蓝牙）\n';; esac
+    printf '输入上面的大写字母并回车保存，直接回车保留当前项    '
+    IFS= read -r key || return 0
+    [ -n "$key" ] && [ "$key" != "$old" ] || return 0
+    [[ "$key" =~ ^[ABRTWF]$ && "$allowed" == *"$key"* ]] || { printf '未保存，不支持这个选项。\n';return 1; }
+    tmp=$(/usr/bin/mktemp "$media/N24-mode-XXXXXXXX") || return 1
+    printf 'N24MODE=%s\n' "$key" > "$tmp" || return 1
+    /bin/mv -f "$tmp" "$data" || return 1
+    [ "$(/bin/cat "$data")" = "N24MODE=$key" ] || return 1
+    printf '已在 NAVI24 上保存 %s。只影响这块盘的选择器，不改主板顺序。需要回退时在第一个菜单按 A。\n' "$key"
+}

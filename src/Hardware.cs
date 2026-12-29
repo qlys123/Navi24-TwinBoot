@@ -16,6 +16,7 @@ namespace TwinBoot {
     public string Type {get;set;}
     public bool Protected {get;set;}
     [ScriptIgnore] public string Letter,Fs;
+    [ScriptIgnore] public string GptType;
     [ScriptIgnore] public long Offset;
     [ScriptIgnore] public Guid GptId;
  }
@@ -31,6 +32,9 @@ namespace TwinBoot {
     public List<Part> Parts {get;set;}
     [ScriptIgnore] public string Key;
     [ScriptIgnore] public int Sector;
+    [ScriptIgnore] public int Style=-1;
+    [ScriptIgnore] public Guid DiskId;
+    [ScriptIgnore] public bool Provisionable;
     public Disk(){ Parts=new List<Part>();Model=Bus=""; }
     [ScriptIgnore] public bool IsWindows {get{return Boot||System||Parts.Any(p=>p.Protected);}}
     [ScriptIgnore] public bool IsPm {get{return Regex.IsMatch(Model??"", @"PM\s*9A1|MZVL2|MZVL21|MZVL22",RegexOptions.IgnoreCase);}}
@@ -172,22 +176,26 @@ namespace TwinBoot {
         var list=new List<Disk>();
         string ns=@"root\Microsoft\Windows\Storage";
         try{
-            Wmi(ns,"SELECT Number,FriendlyName,Size,IsBoot,IsSystem,IsOffline,IsReadOnly,BusType,NumberOfPartitions,UniqueId,Path,LogicalSectorSize FROM MSFT_Disk",d=>{
+            Wmi(ns,"SELECT Number,FriendlyName,Size,IsBoot,IsSystem,IsOffline,IsReadOnly,BusType,NumberOfPartitions,UniqueId,Path,LogicalSectorSize,Guid,PartitionStyle,HealthStatus,IsClustered FROM MSFT_Disk",d=>{
                 int bn=(int)Num(d,"BusType");
                 var row=new Disk{Sector=(int)Num(d,"LogicalSectorSize"),Number=(int)Num(d,"Number"),Model=Util.Clean(Str(d,"FriendlyName"),80),Bytes=Num(d,"Size"),Boot=Yes(d,"IsBoot"),System=Yes(d,"IsSystem"),Locked=Yes(d,"IsOffline")||Yes(d,"IsReadOnly"),
                     Bus=bn==17?"NVMe":bn==11?"SATA":bn==7?"USB":bn==8?"RAID":bn==3?"ATA":bn==14||bn==15?"虚拟":"其他"};
+                Guid.TryParse(Str(d,"Guid"),out row.DiskId);
+                if(Str(d,"PartitionStyle")!="")row.Style=(int)Num(d,"PartitionStyle");
+                row.Provisionable=Str(d,"HealthStatus")=="0" && Str(d,"IsClustered").Equals("False",StringComparison.OrdinalIgnoreCase);
                 bool fields=new[]{"Number","Size","BusType","IsBoot","IsSystem","IsReadOnly","IsOffline","NumberOfPartitions"}.All(k=>Str(d,k)!="");
                 if(Str(d,"UniqueId")!="" && Str(d,"Path")!="")row.Key=Util.Sha(Util.Utf8.GetBytes(Str(d,"Path")+"\n"+Str(d,"UniqueId")));
                 Wmi(ns,"SELECT PartitionNumber,Offset,Size,IsBoot,IsSystem,IsReadOnly,IsHidden,GptType,MbrType,DriveLetter,Guid FROM MSFT_Partition WHERE DiskNumber="+row.Number,p=>{
                     string g=Str(p,"GptType").Trim('{','}').ToLowerInvariant(),letter=Str(p,"DriveLetter").Trim('\0');
+                    int ch;if(int.TryParse(letter,out ch)&&ch>=65&&ch<=90)letter=((char)ch).ToString();
                     if(!Regex.IsMatch(letter,"^[A-Z]$"))letter="";
                     long m=Num(p,"MbrType");
                     string type=g.StartsWith("c12a7328")||m==239?"EFI":g.StartsWith("e3c9e316")?"MSR":g.StartsWith("de94bba4")?"恢复":g=="7c3457ef-0000-11aa-aa11-00306543ecac"?"APFS":g.StartsWith("ebd0a0a2")||new long[]{6,7,11,12,14}.Contains(m)?"数据":"其他";
-                    var x=new Part{Number=(int)Num(p,"PartitionNumber"),Bytes=Num(p,"Size"),Offset=Num(p,"Offset"),Type=type,Letter=letter,
+                    var x=new Part{Number=(int)Num(p,"PartitionNumber"),Bytes=Num(p,"Size"),Offset=Num(p,"Offset"),Type=type,Letter=letter,GptType=g,
                         Protected=Yes(p,"IsBoot")||Yes(p,"IsSystem")||Yes(p,"IsReadOnly")||Yes(p,"IsHidden")||letter==Path.GetPathRoot(Environment.SystemDirectory).Substring(0,1)};
                     Guid.TryParse(Str(p,"Guid"),out x.GptId);
                     if(Str(p,"IsBoot")==""||Str(p,"IsSystem")==""||x.Number<1||x.Bytes<1)fields=false;
-                    if(letter!="" && bn==7){try{ x.Fs=new DriveInfo(letter).DriveFormat;}catch{x.Fs="";}}
+                    if(letter!="" && (bn==7||bn==11)){try{ x.Fs=new DriveInfo(letter).DriveFormat;}catch{x.Fs="";}}
                     row.Parts.Add(x);
                 });
                 row.Checked=fields && row.Bytes>0 && row.Parts.Count==Num(d,"NumberOfPartitions");

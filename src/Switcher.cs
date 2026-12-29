@@ -61,11 +61,11 @@ namespace TwinBoot {
         public BootRecord Mac,Win;
         public Disk Sata,Windows;
         public bool Pending;
-        public static SwitchPlan Resolve(List<Disk> disks,byte[] order,byte[] current,byte[] next,Func<ushort,byte[]> get){
+        public static SwitchPlan Resolve(List<Disk> disks,byte[] order,byte[] current,byte[] next,Func<ushort,byte[]> get,Func<Disk,bool> prepared=null){
             Util.Require(order!=null && order.Length>=4 && order.Length<=512 && order.Length%2==0 && current!=null && current.Length==2,"缺少可验证的 UEFI 启动顺序或当前启动记录。");
-            var sata=disks.Where(d=>d.Checked&&d.Bus=="SATA"&&d.IsEvo&&d.Is1T&&!d.IsPm&&!d.Boot&&!d.System&&!d.Locked&&d.Parts.Any(p=>p.Type=="APFS")).ToList();
+            var sata=disks.Where(d=>d.Checked&&d.Bus=="SATA"&&d.IsEvo&&d.Is1T&&!d.IsPm&&!d.Boot&&!d.System&&!d.Locked&&(d.Parts.Any(p=>p.Type=="APFS")||(prepared!=null&&prepared(d)))).ToList();
             var pm=disks.Where(d=>d.Checked&&d.Bus=="NVMe"&&d.IsPm&&d.Boot&&d.System).ToList();
-            Util.Require(sata.Count==1&&pm.Count==1,"需要已经装好 macOS 的 1 TB 870 EVO SATA，以及当前启动的 PM9A1 Windows 盘。未改动启动设置。");
+            Util.Require(sata.Count==1&&pm.Count==1,"需要已装好 macOS 或已完成直装准备的 1 TB 870 EVO SATA，以及当前启动的 PM9A1 Windows 盘。未改动启动设置。");
             Util.Require(disks.SelectMany(d=>d.Parts).Where(p=>p.Type=="EFI"&&p.GptId!=Guid.Empty).GroupBy(p=>p.GptId).All(g=>g.Count()==1),"存在重复 EFI 分区标识，请先排查克隆盘。");
             var seen=new HashSet<ushort>();var matches=new List<BootRecord>();BootRecord win=null;
             for(int k=0;k<order.Length;k+=2) {
@@ -83,7 +83,7 @@ namespace TwinBoot {
             }
             var core=matches.Where(x=>x.Path==@"\EFI\BOOT\BOOTX64.EFI").ToList();
             if(core.Count==1)matches=core;
-            Util.Require(matches.Count==1,"没有找到唯一的 870 EVO 引导项。请先在 macOS 桌面完成独立引导，再用 F12 冷启动验证。");
+            Util.Require(matches.Count==1,"没有找到唯一的 870 EVO 引导项。请使用技嘉 F12 菜单，选择 870 EVO 的 UEFI 项。程序不创建或重排固件项。");
             Util.Require(next==null || (next.Length==2&&BitConverter.ToUInt16(next,0)==matches[0].Id),"已有其他一次性启动任务，保留原任务并停止。");
             return new SwitchPlan{Mac=matches[0],Win=win,Sata=sata[0],Windows=pm[0],Pending=next!=null};
         }
@@ -124,7 +124,13 @@ namespace TwinBoot {
             return raw.Take((int)n).ToArray();
         }
         static SwitchPlan Read(){
-            return SwitchPlan.Resolve(Inventory.Storage(),Get("BootOrder"),Get("BootCurrent"),Get("BootNext"),i=>Get("Boot"+i.ToString("X4")));
+            var disks=Inventory.Storage();
+            return SwitchPlan.Resolve(disks,Get("BootOrder"),Get("BootCurrent"),Get("BootNext"),i=>Get("Boot"+i.ToString("X4")),d=>{
+                var p=SataPlan.Read(disks);
+                if(d!=p.Target||!p.Complete||!p.Activated)return false;
+                SataBind.Preflight();SataReview.ActiveStamp(p);
+                return true;
+            });
         }
         static void Note(string s){MessageBox.Show(s,Title,MessageBoxButtons.OK,MessageBoxIcon.Information);}
         [STAThread]public static int Main(string[] args){
@@ -138,7 +144,7 @@ namespace TwinBoot {
                 }
                 FirmwareAccess();var p=Read();
                 string warning="当前系统    "+p.Windows.Title+"\n下次启动    "+p.Sata.Title+"\nUEFI    Boot"+p.Mac.Id.ToString("X4")+"   "+(p.Mac.Path==""?"UEFI OS 默认路径":p.Mac.Path)+"\n\n"+
-                  "请先保存文件、拔下安装 U 盘，确认该 SATA 盘已从 F12 独立启动过 macOS。请备妥 BitLocker 恢复密钥。\n\n"+
+                  "请先保存文件、拔下安装 U 盘，备妥 BitLocker 恢复密钥。首次启动请选择 NAVI24 (dmg)，已经安装的请选择 MacLab。\n\n"+
                   (p.Pending?"已存在相同的一次性选项，是否现在重启？":"是否仅为下一次重启选择此项，然后重新启动？")+
                   "\n默认保持 Windows。不会改动 Windows BCD 或长期启动顺序。";
                 if(MessageBox.Show(warning,Title,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 0;

@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("双盘引导助手 · Navi 24 实验版")]
 [assembly: AssemblyCompany("Navi24 Lab")]
 [assembly: AssemblyProduct("双盘引导助手")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace TwinBoot {
  internal static class Util {
@@ -119,7 +119,8 @@ namespace TwinBoot {
     public Action<int,string> Progress;
     public string LogPath;
     private Stopwatch sw=Stopwatch.StartNew();
-    public void Poll(){Token.ThrowIfCancellationRequested();}
+    public Action Guard;
+    public void Poll(){Token.ThrowIfCancellationRequested();if(Guard!=null)Guard();}
     public void Say(int percent,string msg) {
         Poll(); if(LogPath!=null) File.AppendAllText(LogPath,DateTime.Now.ToString("HH:mm:ss")+"  "+msg+Environment.NewLine,Util.Utf8);
         if(Progress!=null)Progress(Math.Min(100,Math.Max(0,percent)),msg);
@@ -129,7 +130,7 @@ namespace TwinBoot {
         if(Progress!=null)Progress(Math.Min(100,Math.Max(0,percent)),msg);
     }
     public Job Range(int a,int b) {
-        return new Job{Token=Token,LogPath=LogPath,Progress=(p,s)=>{if(Progress!=null)Progress(a+(b-a)*p/100,s);}};
+        return new Job{Token=Token,Guard=Guard,LogPath=LogPath,Progress=(p,s)=>{if(Progress!=null)Progress(a+(b-a)*p/100,s);}};
     }
  }
 }

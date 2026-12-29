@@ -1,0 +1,6 @@
+#!/bin/bash
+# Type bash /Volumes/NAVI24/GO in the Sequoia Recovery terminal.
+set -eu
+cd "$(dirname "$0")" || exit 1
+[ -f ./START.command ] && [ ! -L ./START.command ] || { echo '需要完整的安装资料区。'; exit 1; }
+exec /bin/bash ./START.command
