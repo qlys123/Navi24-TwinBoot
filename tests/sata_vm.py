@@ -38,6 +38,19 @@ def blocks(src,size):
         while b:=f.read(4194304):yield b
 def build(d):
     n,rows=recipe(d)
+    path=d/'SATA-blank-test.qcow2'
+    image=write_qcow(path,n,rows)
+    print('PASS two real FAT32 volumes in a standalone QCOW2 test file, guest bytes',n,'host bytes',path.stat().st_size,flush=True)
+    return image
+
+def write_qcow(path,n,rows):
+    """File-only writer shared with the synthetic NVMe control in dual_disk.py."""
+    assert path.suffix=='.qcow2' and not path.exists() and n>0 and n%512==0
+    d=path.parent
+    end=0
+    for start,size,*_ in sorted(rows,key=lambda row:row[0]):
+        assert start>=end and size>0 and start+size<=n
+        end=start+size
     indices=set()
     for where,size,*_ in rows:indices.update(range(where//B,(where+size-1)//B+1))
     groups=sorted(set(i//SPAN for i in indices))
@@ -47,8 +60,6 @@ def build(d):
     loc={v:(19+len(groups)+i)*B for i,v in enumerate(sorted(indices))}
     capacity=19+len(groups)+len(indices)
     assert capacity<=16*B//2 and shutil.disk_usage(d).free>capacity*B+1024**3
-    path=d/'SATA-blank-test.qcow2'
-    assert not path.exists()
     with path.open('xb+') as dst:
         dst.truncate(capacity*B)
         head=struct.pack('>IIQIIQIIQQIIQ',0x514649fb,2,0,0,16,n,0,count,B,2*B,1,0,0)
@@ -67,7 +78,6 @@ def build(d):
             for b in blocks(src,size):
                 h.update(b);dst.write(b)
             assert dst.tell()==here+size and h.digest()==digest
-    print('PASS two real FAT32 volumes in a standalone QCOW2 test file, guest bytes',n,'host bytes',path.stat().st_size,flush=True)
     return path
 def audit(d,path):
     n,rows=recipe(d)

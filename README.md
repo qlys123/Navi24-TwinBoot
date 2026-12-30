@@ -2,7 +2,7 @@
 
 **1.4.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
 
-[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.4.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.4.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.4.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md)
+[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.4.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.4.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.4.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md)
 
 已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.4.0/Navi24-Desk-1.4.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command`，保留已有 EFI 和系统分区。[查看桌面说明](docs/Desk.txt)
 
