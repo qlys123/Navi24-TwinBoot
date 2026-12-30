@@ -13,7 +13,21 @@ cat > "$media/N24/N24Probe" <<'FAKEPROBE'
 #!/bin/bash
 echo "$1" >> "$HOME/order"
 case "$1" in
-  metal) echo "MetalCompute=NO_DEVICE";exit 11;;
+  metal|draw)
+        if [ ! -e "$HOME/draw-test" ];then echo "MetalCompute=NO_DEVICE";exit 11;fi
+        echo 'HypervisorIndicator=none_detected CPUID=0 sysctl=0'
+        echo 'MetalDeviceCount=1'
+        echo 'MetalGPU 0 Fixture PCI=1002:743f SUBSYS=00000000 REV=00'
+        echo 'Display=1920x1080 active_target_gpu=yes'
+        if [ "$1" = metal ];then
+            echo 'MetalChecked=8388608 mismatches=0 checksum=0040009472239a00'
+            echo 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY'
+        else
+            echo 'RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400'
+            echo 'RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY'
+            if [ -f "$HOME/timeout" ];then exit 142;fi
+        fi
+        exit 0;;
   h264) echo 'Codec=H264 advertisedHardwareDecode=0.'
         echo 'H264 HW_REQUIRED result=NO_PROOF status=-1 callback=0 callback_status=0 ycbcr7=0 VideoToolboxHardware=-1'
         echo 'H264 SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=0'
@@ -108,8 +122,18 @@ grep -q 'H.264    硬解 59/60 未通过    /    软解 60/60 通过' "$HOME/loo
 grep -q 'HEVC     硬解 59/60 未通过' "$HOME/loop.txt"
 [ "$(tr '\n' ' ' < "$HOME/order")" = 'h264 hevc h264 hevc metal loop-h264 loop-hevc ' ]
 echo 'PASS repeated decoder test refuses 59/60 successes without discarding the software result'
+touch "$HOME/draw-test"
+/bin/bash "$entry" <<< 3 > "$HOME/graphics.txt"
+grep -q '8 轮计算通过' "$HOME"/Desktop/Navi24-Check-*/Before-Draw.txt
+grep -q '921600 个像素回读通过' "$HOME/graphics.txt"
+touch "$HOME/timeout"
+/bin/bash "$entry" <<< 3 > "$HOME/timeout.txt"
+grep -q '未取得完整绘制证明' "$HOME/timeout.txt"
+[ "$(find "$HOME/Desktop" -name Before-Draw.txt | wc -l)" = 2 ]
+[ "$(tail -n 8 "$HOME/order" | tr '\n' ' ')" = 'h264 hevc metal draw h264 hevc metal draw ' ]
+echo 'PASS separate raster evidence, earlier snapshots and refusal after timeout'
 printf 'changed\n' >> "$media/N24/Probe.sha"
 if /bin/bash "$entry" <<< 3 > "$HOME/rejected.txt" 2>&1;then exit 7;fi
 grep -q '请接好原始' "$HOME/rejected.txt"
-[ "$(find "$HOME/Desktop" -name Summary.txt | wc -l)" = 5 ]
+[ "$(find "$HOME/Desktop" -name Summary.txt | wc -l)" = 7 ]
 echo 'PASS previous entry preserved, changed media refused. Synthetic fixtures only.'

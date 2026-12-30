@@ -43,17 +43,49 @@ controller(){
         attrib_off) echo 'BT=off';;
     esac
 }
-# The only interface passed to networksetup is an observed, unique en-number.
-# This action reads the radio power. No service order or DHCP lease is changed.
+# Ask only for the one interface that the hardware list names as Wi-Fi.
+radio_name(){
+    printf '%s\n' "$1" | /usr/bin/awk '
+        /^Hardware Port:/ {ok=($0~/^Hardware Port: (Wi-Fi|AirPort)[[:space:]]*$/);if(ok)heads++;next}
+        /^Device:/ {
+            if($2~/^en[0-9]+$/ && length($2)<=6 && NF==2){
+                used[$2]++
+                if(ok){name=$2;count++}
+            }
+            ok=0
+        } END{if(heads==1 && count==1 && used[name]==1) print name}'
+}
 radio_power(){
     local radio
-    radio=$(printf '%s\n' "$1" | /usr/bin/awk '
-        /^Hardware Port:/ {ok=($0~/^Hardware Port: (Wi-Fi|AirPort)[[:space:]]*$/)}
-        /^Device:/ {
-            if(ok && $2~/^en[0-9]+$/ && length($2)<=6 && NF==2){name=$2;count++}
-            ok=0
-        } END{if(count==1) print name}')
+    radio=$(radio_name "$1") || return 1
     if [[ "$radio" =~ ^en[0-9]+$ ]];then /usr/sbin/networksetup -getairportpower "$radio";fi
+}
+get_radio(){
+    local list name state
+    list=$(/usr/sbin/networksetup -listallhardwareports 2>/dev/null) || return 1
+    name=$(radio_name "$list") || return 1
+    [[ "$name" =~ ^en[0-9]+$ ]] || return 1
+    state=$(/usr/sbin/networksetup -getairportpower "$name" 2>/dev/null) || return 1
+    case "$state" in
+        "Wi-Fi Power ($name): Off")echo "$name off";;
+        "Wi-Fi Power ($name): On")echo "$name on";;
+        *)return 1;;
+    esac
+}
+enable_radio(){
+    local first answer name
+    first=$(get_radio) || { echo '  无法确认唯一 Wi-Fi 接口和开关。可按 W 打开系统设置。';return 0; }
+    case "$first" in *" on")echo '  Wi-Fi 开关已经打开。按 W 选择网络。';return 0;;esac
+    name=$(printf '%s\n' "$first" | /usr/bin/awk '{print $1}')
+    [[ "$name" =~ ^en[0-9]+$ ]] && [ "$first" = "$name off" ] || return 1
+    echo '  当前 Wi-Fi 关闭。打开后系统可能自动加入已知网络。可在系统设置中再次关闭。'
+    printf '  输入 Y 打开 Wi-Fi，其他键取消    '
+    IFS= read -r answer || return 0
+    case "$answer" in y|Y) :;; *) echo '  已取消。';return 0;;esac
+    [ "$(get_radio)" = "$first" ] || { echo '  接口或开关已改变，已取消。';return 0; }
+    if /usr/sbin/networksetup -setairportpower "$name" on >/dev/null 2>&1 && [ "$(get_radio)" = "$name on" ];then
+        echo '  Wi-Fi 已打开并回读。按 W 选网络，再用 V 测试。'
+    else echo '  未能回读开启状态。按 W 在系统设置中确认。';fi
 }
 # Read the built-in flag on the actual en0 interface. Device names and other
 # IORegistry properties stay in this pipeline. Never join across two records.
@@ -198,23 +230,67 @@ display_info(){
     echo '  先试直连和显示器支持的标准模式。不会自动修改分辨率或刷新率。'
     pane d
 }
+net_view(){
+    local ports links route4 route6
+    ports=$(/usr/sbin/networksetup -listallhardwareports 2>/dev/null) || return 1
+    links=$(/sbin/ifconfig -a 2>/dev/null) || return 1
+    route4=$(/sbin/route -n get -inet default 2>/dev/null) || route4=""
+    route6=$(/sbin/route -n get -inet6 default 2>/dev/null) || route6=""
+    printf '#N24:ports\n%s\n#N24:links\n%s\n#N24:route4\n%s\n#N24:route6\n%s\n' "$ports" "$links" "$route4" "$route6"
+}
+web_path(){
+    printf '#N24:via %s\n%s\n' "$1" "$2" | /usr/bin/awk -v mode=web -f "$dir/Observe.awk"
+}
 check_web(){
-    local answer
+    local answer result before after start finish
     echo '  此项单独访问 https://www.apple.com/library/test/success.html。'
     echo '  Apple 可看到来源地址。可能使用手机流量。测试不发送设备报告或标识。'
     printf '  输入 Y 检查一次 HTTPS，其他键取消    '
     IFS= read -r answer || return 0
     case "$answer" in y|Y) :;; *) echo '  未发出请求。';return 0;;esac
-    if ( set -o pipefail
+    before=$(net_view) || before=""
+    if result=$( set -o pipefail
          /usr/bin/curl --disable --silent --proto '=https' --max-time 12 --connect-timeout 6 --max-filesize 4096 --fail \
-             --write-out '\nN24=%{http_code}\n' 'https://www.apple.com/library/test/success.html' 2>/dev/null |
+             --write-out '\nN24=%{http_code} %{local_ip}\n' 'https://www.apple.com/library/test/success.html' 2>/dev/null |
              /usr/bin/awk '
                 {if(NR>1)body=body prev;prev=$0}
                 END{gsub(/[[:space:]]/,"",body);body=tolower(body);
-                    exit !(prev=="N24=200" && (body=="success"||body=="<html><head><title>success</title></head><body>success</body></html>"))}'
+                    if(prev!~/^N24=200( [a-fA-F0-9.:]+)?$/||!(body=="success"||body=="<html><head><title>success</title></head><body>success</body></html>"))exit 1
+                    split(prev,a," ");if(length(a[2])<=39)print a[2]}'
        );then
-       echo '  已通过系统网络访问 Apple 测试页。结果只代表当前路径，不能单独证明无线可用。'
+       after=$(net_view) || after=""
+       start=$(web_path "$result" "$before") || start=""
+       finish=$(web_path "$result" "$after") || finish=""
+       echo '  已通过系统网络访问 Apple 测试页。'
+       [ "$start" = "$finish" ] || start=""
+       case "$start" in
+           wifi/en*)echo '  此次请求的本机地址和前后默认路由均对应 Wi-Fi。';;
+           phone/en*)echo '  此次请求的本机地址和前后默认路由均对应手机 USB。';;
+           lan/en*)echo '  此次请求的本机地址和前后默认路由均对应有线网。';;
+           *)echo '  未能确定实际接口。可能存在隧道、代理、地址重复或路由切换。';;
+       esac
     else echo '  未确认 Apple 测试页。请核对路由、时间、DNS 或网络登录页。本助手不会忽略证书错误。';fi
+}
+graphics(){
+    local answer result
+    echo '  将在独立进程中依次检查 Metal 计算和离屏绘制。实验显卡可能黑屏或重启，请先保存工作。'
+    printf '  输入 Y 运行，其他键取消    '
+    IFS= read -r answer || return 0
+    case "$answer" in y|Y) :;; *)return 0;;esac
+    echo '  正在检查单卡与活动显示的关联，计算 8 轮…'
+    if result=$("$dir/N24Probe" metal 2>/dev/null) &&
+       [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY')" = 1 ] &&
+       [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'MetalChecked=8388608 mismatches=0 checksum=0040009472239a00')" = 1 ];then
+        echo '  当前 743F 设备关联活动显示，8 轮计算已通过。正在绘制…'
+    else
+        echo '  计算或显示关联尚未通过，跳过绘制。请在体检中查看详细结果。'
+        return 0
+    fi
+    if result=$("$dir/N24Probe" draw 2>/dev/null) &&
+       [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY')" = 1 ] &&
+       [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400')" = 1 ];then
+        echo '  4 帧离屏绘制像素全部吻合。仍须实测桌面、视频、睡眠和冷启动。'
+    else echo '  未能确认绘制，不能据此认定桌面加速稳定。';fi
 }
 hold(){
     local t answer
@@ -229,7 +305,7 @@ hold(){
         /usr/bin/caffeinate -i -t "$((60*t))" && echo '  本次保持唤醒已结束。' || echo '  未完成定时任务。';;
     esac
 }
-printf '\n  NAVI 24    /    设备助手    1.4.0\n'
+printf '\n  NAVI 24    /    设备助手    1.5.0\n'
 echo '  本地检查不联网，不写入报告。联网测试及下载播放器另行确认。'
 while :; do
     printf '\n  1    设备与网络状态             2    唤醒和重连对照\n'
@@ -239,7 +315,8 @@ while :; do
     printf '  B    蓝牙设置                   T    临时保持唤醒\n'
     printf '  W    无线设置                   N    网络与手机热点\n'
     printf '  D    显示器                     F    减少动画与透明效果\n'
-    printf '  V    测试 Apple 连接\n'
+    printf '  V    测试 Apple 连接和出口      U    打开 Wi-Fi\n'
+    printf '  G    Metal 计算和绘制\n'
     printf '  Q    退出                       回车查看状态\n\n  输入选项    '
     IFS= read -r option || exit 0
     case "$option" in
@@ -258,6 +335,8 @@ while :; do
        d|D) display_info;;
        f|F) echo '  在辅助功能的显示中可手动开启减弱动态效果和降低透明度。可随时改回。';pane f;;
        v|V) check_web;;
+       u|U) enable_radio;;
+       g|G) graphics;;
        t|T) hold;;
        q|Q) exit 0;;
        *) echo '  没有执行操作，请选择菜单中的项目。';;

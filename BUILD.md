@@ -71,12 +71,12 @@ python -B .\tests\video_reference.py ffmpeg
 .\build-launcher.ps1 -Out $bin -Pack
 ```
 
-- 首次打包在空输出位置生成 Navi24-Runtime-1.4.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
+- 首次打包在空输出位置生成 Navi24-Runtime-1.5.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
 - 为现有 Release 重建启动器时，请把正式运行包原件放进 $bin，或传入 -Runtime 加绝对路径。下面从公开 Release 读取该包的数值资产 ID，并与 GitHub 返回的大小和 SHA-256 核对。
 
 ```powershell
-$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.4.0'
-$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.4.0.zip'
+$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.5.0'
+$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.5.0.zip'
 $archive = Join-Path $bin $asset.name
 if ((Get-Item -LiteralPath $archive).Length -ne $asset.size) { throw 'size' }
 if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -ne $asset.digest) { throw 'digest' }
@@ -87,7 +87,19 @@ if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -
 
 本地重新打包的版本若与正式原件不同，仅用于本地测试。在单独的目录内使用自己的包和 -Test 测试程序，勿声称与正式包一致。准备新 Release 时，先固定新版本并上传公开运行包草稿，再把草稿中实际分配的资产 ID 交给 build-launcher.ps1。不要向程序传递 GitHub 令牌。将 LauncherTests.exe 单独放在无同名 ZIP 的空目录，在全新工作目录执行 install，能测试匿名联网下载、解包和回读。该测试不会执行解包得到的程序。
 
-## 1.4.0 启动器复测
+## 独立的绘制验证和网络诊断
+
+```powershell
+python -B .\tests\draw_reference.py "$work\pixels.bin"
+zig cc -std=c11 -Wall -Wextra -Werror -O2 .\tests\DrawCases.c -o "$work\DrawCases.exe"
+& "$work\DrawCases.exe" "$work\pixels.bin"
+```
+
+请在空目录运行。Python 独立生成四帧 RGBA8 像素，C 读取原件并对边角、行末、首尾像素做 1,280 次单比特错误测试。这部分只验证比较器。Metal 着色器由目标机在运行时编译。实机检查须使用普通用户在 x86_64 Sequoia 桌面运行，保存工作后选设备助手 G 或体检 3。不要把 CPU 参考值写成 GPU 实测。
+
+`LauncherTests.exe 新目录 ranges` 包含长断线、重取会话的并发和取消测试，无联网。另行选择 `getrecovery` 会从 Apple 获取一份约 889 MB 的固定恢复镜像，按签名清单与整文件摘要验证。若要复核新旧安装资料的只读支持，向 `checkstage` 提供 1.1 至 1.5 相应版本的测试安装区根目录，保持原版脚本及匹配的切换程序。
+
+## 1.5.0 启动器复测
 
 启动器内只放版本锁、Apple 文件公开校验信息、脚本索引、菜单和界面。制作时从运行包读取切换程序的摘要，直接从 mac 目录生成当前脚本索引。旧版脚本摘要来自 data/Stage11.tsv、data/Stage12.tsv 和 data/Stage13.tsv。发布程序内没有制作机的硬件报告或生成的机器身份。
 
@@ -115,7 +127,7 @@ Copy-Item -LiteralPath "$case\release-tools\进入macos.exe" -Destination "$fixt
 ```
 
 - checkstage 只核对普通文件模拟的已完成安装区。切换工具须取自本次运行包。工具本身不会启动。真实部署由启动器把它放在 NAVI24 根目录。
-- 测试封装和续传时，使用新目录，提供 input/N24Offline 及 input/Navi24-Runtime-1.4.0.zip，运行 `LauncherTests.exe 测试目录 makepack`。output 下的文件可用于 stagesample。autokit 以测试程序所在位置为来源，可能下载整个安装器。
+- 测试封装和续传时，使用新目录，提供 input/N24Offline 及 input/Navi24-Runtime-1.5.0.zip，运行 `LauncherTests.exe 测试目录 makepack`。output 下的文件可用于 stagesample。autokit 以测试程序所在位置为来源，可能下载整个安装器。
 - 用 Git Bash 执行 `bash tests/diagnostic_fixture.sh 全新空目录`，用 POSIX 绝对路径。夹具只在自己的副本内替换系统命令，生成模拟桌面入口和五份本地报告，最后确认改动摘要会阻止启动。此测试不会运行原生程序。实机报告需要另行保存，不应提交到仓库。
 - 另给 devices_fixture.sh、player_fixture.sh、profile_fixture.sh 各一个新空目录。构造模拟的显示、声道、睡眠与唤醒、蓝牙开关和连接数、iPhone USB、下载、校验和播放结果，不调用真实播放器或网络。
 - `hardware` 使用模拟 USB 根集线器。单独可选的 `usbhost` 查询本机控制器和端口，日志只输出计数。板载蓝牙位置、前置面板接线和 USB-C 转向能力仍须实测。`boardmatrix` 用临时生成的一套身份和本地组件目录，调用 ocvalidate 校验 164 份组合，检查 22 个篡改样本。

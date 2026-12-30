@@ -35,7 +35,7 @@ case "$mode" in
  quick) printf '快速体检只读取设备状态，跳过原生解码和 GPU 计算。\n';;
  video) printf '本次将测试视频解码，跳过 Metal 计算。请先保存工作。\n';;
  loop) printf '每项最多重建 60 次解码会话，出现失败即结束该路径。固定色条样本，不测试帧率或实际影片。请先保存工作。\n';;
- full) printf '本次先检查硬件，再测解码，最后运行 Metal。请先保存工作，实验显卡驱动可能黑屏或重启。\n';;
+ full) printf '本次先检查硬件，再测解码、Metal 计算和离屏绘制。请先保存工作，实验显卡驱动可能黑屏或重启。\n';;
 esac
 printf '报告仅写到本机桌面，不收集设备序列号、Wi-Fi 名称、配对设备名或 MAC 地址。\n'
 runprobe() {
@@ -126,6 +126,10 @@ if [ "$mode" != quick ] && [ -x "$probe" ]; then
     if [ "$mode" = full ]; then
         summary > "$folder/Before-Metal.txt"
         runprobe metal 2>/dev/null | /usr/bin/tee -a "$report" || exit 1
+        if /usr/bin/grep -qx 'ProbeExit_metal=0' "$report" && /usr/bin/grep -qx 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY' "$report";then
+            summary > "$folder/Before-Draw.txt"
+            runprobe draw 2>/dev/null | /usr/bin/awk '{print "Draw." $0}' | /usr/bin/tee -a "$report" || exit 1
+        fi
     fi
 fi
 printf '\n采集结束。PCI 743F 由多种卡共享，请比对 Windows 报告、显存及实物。\n' | /usr/bin/tee -a "$report"

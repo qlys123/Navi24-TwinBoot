@@ -28,7 +28,7 @@ function fmt(p,k,   x){
 function isbt(s){return s=="bluetooth"||s=="ble"}
 function wireless(p,    a) {
     a=raw(p,"wifi")
-    if(raw(p,"radio")=="off")print "  Wi-Fi 已关闭。要使用时按 W 打开系统设置。"
+    if(raw(p,"radio")=="off")print "  Wi-Fi 已关闭。可按 U 确认打开，或按 W 查看系统设置。"
     else if(a=="?")print "  未确认 Wi-Fi 接口。先用网线。W / F 引导须匹配 RTL8922AE，系统仍可能拒绝驱动。"
     else if(a=="down")print "  Wi-Fi 尚未连通。按 W 在系统设置中选网络，密码只输入系统窗口。"
     else if(a=="link")print "  Wi-Fi 有链路但未确认地址。先等几秒或按 N 查看 TCP/IP 与 DHCP 设置。"

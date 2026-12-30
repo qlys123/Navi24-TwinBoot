@@ -35,6 +35,9 @@ function route_stat(k, family,   x) {
     part=substr($0,6);k=dev=""
     next
 }
+mode=="web" && NR==1 && $1=="#N24:via" && NF==2 {
+    src=tolower($2);family=v4(src)?4:v6(src)?6:0;next
+}
 part=="ports" {
     if(/^Hardware Port:/){
         k=""
@@ -55,6 +58,9 @@ part=="links" {
             dev=substr($1,1,length($1)-1)
             if(++block[dev]>1)dup[dev]=1
         }
+    }
+    if(mode=="web" && family && ($1=="inet"||$1=="inet6") && tolower($2)==src){
+        matched++;webdev=dev
     }
     if(!dev)next
     if($1=="status:" && $2~/^(active|inactive)$/){
@@ -95,6 +101,14 @@ part=="assert" {
 }
 function emitFlag(key,title){print title "=" (flagN[key]==1?flag[key]:"?")}
 END {
+    if(mode=="web"){
+        # Kept in the caller for a second comparison only. No address, network
+        # name, server-supplied string or arbitrary interface may pass through.
+        if(family && matched==1 && (webdev in port) && !(webdev in dup) &&
+           status[webdev]=="active" && ((family==4 && n4==1 && webdev==i4 && ip4[webdev]) ||
+           (family==6 && n6==1 && webdev==i6 && ip6[webdev])))print port[webdev] "/" webdev
+        exit
+    }
     for(d in port){
         k=port[d];total[k]++
         if((d in dup)||!(d in status)){unknown[k]=1;continue}

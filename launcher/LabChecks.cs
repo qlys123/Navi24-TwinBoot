@@ -148,7 +148,83 @@ namespace TwinBoot {
         string version=Directory.CreateDirectory(Path.Combine(root,Portable.Label)).FullName;
         No(()=>Portable.Build(version,root,"missing",new Job()),"refuse foreign unmarked directory");
     }
+    static void Renewal(){
+        var c=new Chunk{Start=14000000000L,Length=416789};
+        var correct=new byte[c.Length];new Random(213).NextBytes(correct);
+        var data=new byte[c.Length];
+        int calls=0,refreshes=0;var delays=new List<int>();
+        long total=c.Start+c.Length;
+        Apple.Transfer(c,total,1048576,data,new Job(),(offset,n,b,p)=>{
+            calls++;
+            if(calls>1&&refreshes==0)return 0;
+            if(offset!=c.Start+p||calls==7&&(p!=63713||n!=c.Length-63713))throw new Exception("lost position");
+            int len=calls==1?63713:n;Array.Copy(correct,p,b,p,len);return len;
+        },ms=>delays.Add(ms),()=>{refreshes++;return true;});
+        Yes(data.SequenceEqual(correct)&&calls==7&&refreshes==1,"revalidated connection resumes partial 64-bit range exactly");
+        Yes(delays.SequenceEqual(new[]{300,600,1200,2400,6000}),"renewal uses bounded backoff");
+        calls=0;refreshes=0;
+        Apple.RangeRead empty=(a,n,b,p)=>{calls++;return 0;};
+        Func<bool> again=()=>{refreshes++;return true;};
+        delays.Clear();No(()=>Apple.Transfer(c,total,1048576,data,new Job(),empty,ms=>delays.Add(ms),again),"persistent outage stops");
+        Yes(calls==14&&refreshes==2&&delays.Sum()==193000,"two renewals maximum, 193 seconds backoff for prolonged outage");
+        calls=0;refreshes=0;int waited=0;Array.Clear(data,0,data.Length);
+        var live=new Job{Progress=(v,m)=>{}};
+        Apple.Transfer(c,total,1048576,data,live,(a,n,b,p)=>{
+            calls++;
+            if(calls==1){Array.Copy(correct,b,31290);return 31290;}
+            if(waited<145000)return 0;
+            if(a!=c.Start+p)throw new Exception("misplaced range");
+            Array.Copy(correct,p,b,p,n);return n;
+        },ms=>{if(ms>1000)throw new Exception("slow cancel");waited+=ms;},again);
+        Yes(data.SequenceEqual(correct)&&refreshes==2&&waited==193000,"recover after 145 seconds of HTTP 206 headers with no further body");
+        using(var cts=new CancellationTokenSource()){
+            int elapsed=0;bool cancelled=false;
+            try{Apple.Transfer(c,total,1048576,data,new Job{Token=cts.Token,Progress=(v,m)=>{}},empty,ms=>{elapsed+=ms;if(elapsed>=82000)cts.Cancel();},again);}
+            catch(OperationCanceledException){cancelled=true;}
+            Yes(cancelled&&elapsed<83000,"cancellation during long countdown before another network request");
+        }
+        refreshes=0;
+        No(()=>Apple.Transfer(c,total,1048576,data,new Job(),(a,n,b,p)=>{Apple.CheckRange(a,n,total,206,"bytes 1-2/3",n);return n;},ms=>{},again),"invalid metadata after read");
+        Yes(refreshes==0,"no renewal on invalid Content-Range");
+        using(var cancel=new CancellationTokenSource()){
+            bool stopped=false;
+            try{Apple.Transfer(c,total,1048576,data,new Job{Token=cancel.Token},empty,ms=>{if(ms==6000)cancel.Cancel();},again);}
+            catch(OperationCanceledException){stopped=true;}
+            Yes(stopped&&refreshes==0,"cancel before refresh");
+        }
+        bool changed=false;
+        No(()=>Apple.Transfer(c,total,65536,data,new Job{Guard=()=>{if(changed)throw new InvalidDataException();}},empty,
+           ms=>{if(ms==6000)changed=true;},again),"disk changed before renewal");
+        Yes(changed&&refreshes==0,"disk guard has priority over renewal");
+        Yes(Enumerable.Range(100,500).Where(n=>Apple.RetryableStatus(n,null)).SequenceEqual(new[]{408,500,502,503,504}),"exhaustive HTTP status classification");
+        Yes(!Apple.RetryableStatus(503,"30")&&!Apple.RetryableStatus(503,"Wed, 30 Dec 2026 15:10:00 GMT")&&!Apple.RetryableStatus(429,""),"no retry against explicit backpressure");
+        var first=new object();var second=new object();var third=new object();int sessions=0;
+        var group=new Apple.Sessions<object>(first,j=>Interlocked.Increment(ref sessions)==1?second:third);
+        var j1=new Job();
+        for(int r=0;r<2;r++){
+            object start=group.Snapshot(),end=r==0?second:third;
+            System.Threading.Tasks.Parallel.For(0,48,k=>{
+                var seen=start;
+                if(!group.Renew(ref seen,j1)||seen!=end)throw new Exception("parallel refresh");
+            });
+            Yes(sessions==r+1&&group.Snapshot()==end,"48 simultaneous readers share generation "+(r+1));
+        }
+        object recent=third;
+        Yes(!group.Renew(ref recent,j1)&&sessions==2,"bounded session refresh count");
+        sessions=0;
+        var failed=new Apple.Sessions<object>(first,j=>{sessions++;throw new InvalidDataException("manifest mismatch");});
+        object initial=first;
+        No(()=>failed.Renew(ref initial,j1),"invalid second manifest stops first reader");
+        No(()=>failed.Renew(ref initial,j1),"invalid second manifest stops waiting reader");
+        No(()=>failed.Snapshot(),"failed generation never published");
+        Yes(sessions==1&&initial==first,"no second attempt on invalid manifest");
+        changed=false;
+        var guarded=new Apple.Sessions<object>(first,j=>{changed=true;return second;});
+        No(()=>guarded.Renew(ref initial,new Job{Guard=()=>{if(changed)throw new InvalidDataException();}}),"guard changed while obtaining metadata");
+        Yes(initial==first,"no new generation on identity failure");
+    }
     static void Ranges(){
+        Renewal();
         const int size=1835573;
         var c=new Chunk{Start=11990000000L,Length=size};
         long total=c.Start+size;
@@ -204,7 +280,7 @@ namespace TwinBoot {
         Yes(true,"172 seeded fragmentation patterns including tails above 4 GiB");
     }
     public static bool Handles(string action){
-        return new[]{"contract","classinfo","hardware","usbhost","gates","ranges","sources","checkpack","makepack","checkstage","probeapple","localstatus","autokit","stagesample"}.Contains(action);
+        return new[]{"contract","classinfo","hardware","usbhost","gates","ranges","sources","checkpack","makepack","checkstage","probeapple","getrecovery","localstatus","autokit","stagesample"}.Contains(action);
     }
     internal static int Run(string path,string action){
         int last=-10;
@@ -225,6 +301,11 @@ namespace TwinBoot {
             Yes(v.Roots.Any(m=>m.Count>0&&m.Count==m.Ports.Count),"system reported at least one complete xHCI root");
         }
         else if(action=="ranges")Ranges();
+        else if(action=="getrecovery"){
+            var folder=Util.Fresh(path,"Recovery");
+            Apple.Acquire(folder,false,job);
+            Yes(Util.ShaFile(Path.Combine(folder,Apple.DmgFile))==Apple.DmgSha,"entire fresh recovery via production reader");
+        }
         else if(action=="probeapple"){long bytes=Apple.Probe(job);Yes(bytes>0&&bytes<25000000,"verified sample ranges "+bytes);}
         else if(action=="localstatus"){
             var a=Assessment.Current();Console.WriteLine("Only counts: checks "+a.Lines.Count+" unmet "+a.Issues.Count);

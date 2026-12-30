@@ -108,6 +108,27 @@ HBRGraphics=other" '库 未载入    图形 异常或未知状态'
 expect 'HBRService=multiple' '记录有冲突'
 expect "$stages
 HBRTarget=743F" '记录有冲突'
+evidence='Draw.HypervisorIndicator=none_detected CPUID=0 sysctl=0
+Draw.MetalDeviceCount=1
+Draw.MetalGPU 0 Synthetic PCI=1002:743f SUBSYS=00000000 REV=00
+Draw.Display=1920x1080 active_target_gpu=yes
+Draw.RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400
+Draw.RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY
+Draw.ProbeExit_draw=0'
+expect "$buf
+$evidence" "921600 个像素回读通过"
+expect "$buf" "未取得完整绘制证明"
+for v in 's/921600/921599/' 's/af177/af187/' 's/frames=4/frames=5/' 's/yes/no/' 's/743f/73df/' 's/none_detected/present/' 's/CPUID=0/CPUID=1/' 's/mismatches=0/mismatches=1/' 's/ProbeExit_draw=0/ProbeExit_draw=142/' 's/MetalDeviceCount=1/MetalDeviceCount=2/' 's/RenderResult=PASS/RenderResult=UNKNOWN/' '/MetalGPU/d' '/^Draw.Hypervisor/d' '/ProbeExit_draw/d' '/RenderChecked/d' '/RenderResult/d' ;do
+    expect "$buf
+$(printf '%s\n' "$evidence" | sed "$v")" "未取得完整绘制证明"
+done
+for v in "$evidence" 'Draw.RenderMismatch=frame1' 'Draw.RenderError=allocation' 'Draw.ProbeExit_draw=1' 'Draw.RenderChecked=0' 'Draw.MetalGPU 0 PCI=1111:2222';do
+    expect "$buf
+$evidence
+$v" "未取得完整绘制证明"
+done
+expect "$(change 's/MetalCompute=PASS/MetalCompute=FAIL/')
+$evidence" '跳过绘制验收'
 long=$(printf '%s\n' "$buf" | sed -e 's/CheckMode=full/CheckMode=loop/' -e '/^VideoSummary=HW_CONFIRMED/i VideoRounds=H264 HW=60 SW=60 target=60' -e '/^VideoSummary=HW_UNCONFIRMED/i VideoRounds=HEVC HW=0 SW=60 target=60')
 expect "$long" 'H.264    硬解 60/60 通过    /    软解 60/60 通过'
 expect "$long" 'HEVC     硬解 0/60 未通过    /    软解 60/60 通过'

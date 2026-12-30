@@ -23,7 +23,7 @@ namespace TwinBoot {
             var shell=new Wizard();
             if(!String.IsNullOrEmpty(start)&&args.Length==2&&args[0]=="--prepare" &&
                 String.Equals(Path.GetFullPath(args[1]).TrimEnd('\\'),Directory.GetParent(Wizard.Base.TrimEnd('\\')).FullName,StringComparison.OrdinalIgnoreCase) &&
-                start=="1.4.0") shell.Window.ContentRendered+=shell.Begin;
+                start=="1.5.0") shell.Window.ContentRendered+=shell.Begin;
             return app.Run(shell.Window);
         } catch(Exception ex) {
             MessageBox.Show(Util.SafeError(ex),"双盘引导助手",MessageBoxButton.OK,MessageBoxImage.Error);

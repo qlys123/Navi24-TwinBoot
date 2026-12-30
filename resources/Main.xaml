@@ -64,7 +64,7 @@
       <TextBlock Foreground="#C0D3DF" Margin="0,7,0,5" FontSize="12" Text="Windows 保留在 PM9A1"/>
       <TextBlock Foreground="#C0D3DF" FontSize="12" Text="macOS 仅选 870 EVO"/>
       <Border Background="#284256" Height="1" Margin="0,16"/>
-      <TextBlock Name="Edition" Foreground="#9DBBCD" FontSize="12" Text="1.4.0   /   实验版"/>
+      <TextBlock Name="Edition" Foreground="#9DBBCD" FontSize="12" Text="1.5.0   /   实验版"/>
      </StackPanel>
     </Grid>
    </Border>

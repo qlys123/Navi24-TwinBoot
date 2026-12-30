@@ -8,8 +8,8 @@ unset CDPATH
 cd "$(dirname "$0")" || exit 1
 origin=$(pwd -P)
 home="$HOME/Applications"
-dest="$home/Navi24-Desk-1.4.0"
-entry="$HOME/Desktop/Navi24 设备助手.command"
+dest="$home/Navi24-Desk-1.5.0"
+entry="$HOME/Desktop/Navi24 设备助手 1.5.command"
 fail(){ printf '%s\n' "$1" >&2; exit 1; }
 [ "$(/usr/bin/id -u)" != 0 ] && [ "$(/usr/bin/uname -m)" = x86_64 ] || fail '请从普通用户的 Intel 架构 macOS 桌面运行。'
 case "$(/usr/bin/sw_vers -productVersion)" in 15.*) :;; *)fail '仅支持 Sequoia 15。';;esac
@@ -32,17 +32,17 @@ check(){
         actual=$(/usr/bin/shasum -a 256 < "$src" | /usr/bin/awk '{print $1}') || return 1
         [ "$actual" = "$expected" ] || return 1
     done <<'CHECK'
-c086e472824dbc95493d5aed84bc3f7062a3263c216387db93ab9c31ebad6ef8  Panel.command
+3e94b6e56deb1c9c3b4fcae983a0c1eddc9623f2d7a8f1440e6c1462a920e1f5  Panel.command
 d97d0e3bc4a980e44fbfe39e1b379bf30920c7e80e9ad35b632fd42caad78cd2  Audio
-9ba1b92ee153e900e54783b87b32c11ae69dde4bb6b43876e35de25c96962478  Observe.awk
-b3dbc2a4c260cf41d781286ccf396fb3a7fa88667d84607b0a1242783d30b10e  Report.awk
-df77aea9555045f0e8e4d5c5f8d95d2808fd1fa963310574f8f0616f086cacb1  N24Probe
+2b66d301e8fb182ce93ac87fb77d2d3488c4a81e1cfbd378979019ce6e9d6399  Observe.awk
+4dfd79765791133c7c1d5a1a1807a67700bf50dab6593ca2f58dd731dc8bc43b  Report.awk
+0b7a5b28deb93492137f52edaf7070c31749232adfa120e673e8a9c0a5e80cb2  N24Probe
 0b4405fa349718a8b8b2d91ddd00bfc98b5c61023bab0051e4fa73403f092a6a  Player.command
 CHECK
 }
 check "$origin" "$base" || fail '设备助手文件不完整或版本不匹配。'
-printf '\n可选安装 Navi24 设备助手 1.4.0，供切换输入输出、复查无线、蓝牙、屏幕和唤醒状态，试听声道、验证软解或启动兼容播放。\n'
-echo '只在当前用户的“应用程序”里新建 Navi24-Desk-1.4.0 目录及桌面入口，不替换 EFI 或系统组件。'
+printf '\n可选安装 Navi24 设备助手 1.5.0，供切换输入输出、复查无线、蓝牙、屏幕和唤醒状态，试听声道、验证软解或启动兼容播放。\n'
+echo '只在当前用户的“应用程序”里新建 Navi24-Desk-1.5.0 目录及桌面入口，不替换 EFI 或系统组件。'
 printf '输入 Y 安装，直接回车跳过    '
 IFS= read -r ans || exit 0
 case "$ans" in y|Y) :;; *) echo '未安装设备助手。';exit 0;;esac
@@ -67,21 +67,21 @@ set -C
 set -eu
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 unset CDPATH
-dir="$HOME/Applications/Navi24-Desk-1.4.0"
+dir="$HOME/Applications/Navi24-Desk-1.5.0"
 [ ! -L "$HOME/Applications" ] && [ ! -L "$dir" ] && [ -d "$dir" ] && [ -O "$dir" ] || { echo '请核对设备助手应用目录。';exit 1; }
 cd "$dir" || exit 1
 for f in Panel.command Audio Observe.awk Report.awk N24Probe Player.command;do
     [ -f "$f" ] && [ ! -L "$f" ] || { echo '设备助手的配套文件不完整。';exit 1; }
 done
 /usr/bin/shasum -a 256 -c - >/dev/null <<'CHECK' || { echo '设备助手校验未通过。请保留原件。';exit 1; }
-c086e472824dbc95493d5aed84bc3f7062a3263c216387db93ab9c31ebad6ef8  Panel.command
+3e94b6e56deb1c9c3b4fcae983a0c1eddc9623f2d7a8f1440e6c1462a920e1f5  Panel.command
 d97d0e3bc4a980e44fbfe39e1b379bf30920c7e80e9ad35b632fd42caad78cd2  Audio
-9ba1b92ee153e900e54783b87b32c11ae69dde4bb6b43876e35de25c96962478  Observe.awk
-b3dbc2a4c260cf41d781286ccf396fb3a7fa88667d84607b0a1242783d30b10e  Report.awk
-df77aea9555045f0e8e4d5c5f8d95d2808fd1fa963310574f8f0616f086cacb1  N24Probe
+2b66d301e8fb182ce93ac87fb77d2d3488c4a81e1cfbd378979019ce6e9d6399  Observe.awk
+4dfd79765791133c7c1d5a1a1807a67700bf50dab6593ca2f58dd731dc8bc43b  Report.awk
+0b7a5b28deb93492137f52edaf7070c31749232adfa120e673e8a9c0a5e80cb2  N24Probe
 0b4405fa349718a8b8b2d91ddd00bfc98b5c61023bab0051e4fa73403f092a6a  Player.command
 CHECK
 exec /bin/bash "$dir/Panel.command"
 LAUNCH
 /bin/bash -n "$entry" && /bin/chmod 700 "$entry" || fail '桌面入口创建未完成。'
-echo '已安装。双击桌面的“Navi24 设备助手.command”。需要撤销时只移除该入口和个人应用目录中的 Navi24-Desk-1.4.0。'
+echo '已安装。双击桌面的“Navi24 设备助手 1.5.command”。需要撤销时只移除该入口和个人应用目录中的 Navi24-Desk-1.5.0。'

@@ -3,6 +3,19 @@
 BEGIN { print "双盘引导助手    本次验收摘要"; print "" }
 /^CheckMode=/ { modes++; quick=($0=="CheckMode=quick"); video=($0=="CheckMode=video"); full=($0=="CheckMode=full"); repeatmode=($0=="CheckMode=loop") }
 /^ProbeUnavailable=/ { missing=1 }
+# A fresh process re-identifies the physical display for the render pass.
+/^Draw[.]/ {
+    sub(/^Draw[.]/,"")
+    if($0~/^HypervisorIndicator=/){dhv++;if($0!~/^HypervisorIndicator=none_detected CPUID=0 sysctl=(0|-1)$/)dfail=1}
+    else if($0~/^MetalDeviceCount=/){dcount++;if($0!="MetalDeviceCount=1")dfail=1}
+    else if($0~/^MetalGPU /){dgpu++;if($0!~/^MetalGPU 0 .*PCI=1002:743[fF] SUBSYS=[0-9A-Fa-f]+ REV=[0-9A-Fa-f]+$/)dfail=1}
+    else if($0~/^Display=[1-9][0-9]*x[1-9][0-9]* active_target_gpu=yes$/)dscreen=1
+    else if($0=="RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400")dchecked++
+    else if($0=="RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY")dpass++
+    else if($0=="ProbeExit_draw=0")dexit++
+    else if($0~/^(Render|Metal|ProbeExit_|APIUnavailable|FrameworkUnavailable)/)dfail=1
+    next
+}
 /^HypervisorIndicator=/ { nh++ }
 /^HypervisorIndicator=none_detected CPUID=0 sysctl=(0|-1)$/ { hv=1 }
 /^HypervisorIndicator=present / { vm=1 }
@@ -136,8 +149,12 @@ END {
  else if(no_target) print "Metal    未能关联唯一 1002:743F 设备，请复核卡、驱动和 PCI 身份。"
  else if(detached) print "Metal    计算完成，缺少单卡与活动显示的关联证据。请直连显卡输出。"
  else if(modes==1 && full && nh==1 && hv && counts==1 && only && gpus==1 && pci && display && checks==1 && check && results==1 && proof && exits==1 && rc && !hbrConflict && !(hbr && weg))
-  print "Metal    本次单卡显示关联和 8 轮计算通过。仍须核实 6500 XT 实卡、冷启动和桌面稳定性。"
+  { computeok=1;print "Metal    本次单卡显示关联和 8 轮计算通过。仍须核实 6500 XT 实卡、冷启动和桌面稳定性。" }
  else print "Metal    缺少计算与显示关联证明，或记录不完整。基础画面不算通过。"
+ if(full && computeok && dhv==1 && dcount==1 && dgpu==1 && dscreen && dchecked==1 && dpass==1 && dexit==1 && !dfail)
+   print "绘制     4 帧离屏绘制和 921600 个像素回读通过。仍须目视检查屏幕、实际应用及唤醒。"
+ else if(full && computeok) print "绘制     未取得完整绘制证明。请检查 Before-Draw 和本次记录。"
+ else if(full) print "绘制     未确认计算与显示关联，跳过绘制验收。"
  print "H.264    " dec("H264")
  print "HEVC     " dec("HEVC")
  if(repeatmode)print "轮数为连续通过的独立解码会话数。使用同一 720p 合成样本，不能代表连播、吞吐量或编解码器全部规格。"

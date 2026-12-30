@@ -92,7 +92,7 @@ static int compute(Ref dev) {
     Ref queue=R(dev,"newCommandQueue");
     // The discrete AMD memory path needs an explicit GPU-to-CPU synchronization.
     // MTLResourceStorageModeManaged = MTLStorageModeManaged << 4.
-    int managed=!N(dev,"hasUnifiedMemory");
+    int managed=!((Bool(*)(Ref,Ref))sendp)(dev,select_id("hasUnifiedMemory"));
     Ref buffer=C(Ref,dev,"",U,U)(dev,select_id("newBufferWithLength:options:"),(U)count*4,(U)(managed?16:0));
     printf("BufferStorageMode=%s\n",managed?"managed":"shared");
     if(!queue||!buffer||!R(buffer,"contents")){puts("MetalError=allocation");return 23;}
@@ -134,7 +134,8 @@ static int hypervisor(void) {
     printf("HypervisorIndicator=%s CPUID=%u sysctl=%d\n",((c>>31)||(rc==0&&hv))?"present":"none_detected",c>>31,rc?-1:hv);
     return (c>>31)||(rc==0&&hv);
 }
-static int metal(void){
+#include "Render.h"
+static int metal(int render){
     FRAME(IOKit);FRAME(CoreGraphics);FRAME(Metal);
     FUNC(Ref,MTLCopyAllDevices,void);
     FUNC(Err,CGGetOnlineDisplayList,I,I*,I*);
@@ -159,6 +160,11 @@ static int metal(void){
         int same=owner&&N(owner,"registryID")==N(target,"registryID")&&CGDisplayIsActive(id);
         matched+=same;
         printf("Display=%llux%llu active_target_gpu=%s\n",(unsigned long long)CGDisplayPixelsWide(id),(unsigned long long)CGDisplayPixelsHigh(id),same?"yes":"no");
+    }
+    if(render){
+        if(vm||!matched||count!=1)return draw_error("insufficient_display_evidence",40);
+        int dr=raster(target);if(dr)return dr;
+        puts("RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY");return 0;
     }
     int result=compute(target);
     if(result)return result;
@@ -186,7 +192,8 @@ int main(int argc,char **argv){
     FUNC(Ref,objc_autoreleasePoolPush,void);FUNC(void,objc_autoreleasePoolPop,Ref);
     Ref pool=objc_autoreleasePoolPush();
     int rc=argc==2&&!strcmp(argv[1],"devices")?devices():
-      argc==2&&!strcmp(argv[1],"metal")?metal():
+      argc==2&&!strcmp(argv[1],"metal")?metal(0):
+      argc==2&&!strcmp(argv[1],"draw")?metal(1):
       argc==2&&!strcmp(argv[1],"soft-h264")?software_video(0):
       argc==2&&!strcmp(argv[1],"soft-hevc")?software_video(1):
       argc==2&&!strcmp(argv[1],"h264")?video(0,0):

@@ -1,10 +1,12 @@
 # Navi 24 双盘引导助手
 
-**1.4.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
+**1.5.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
 
-[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.4.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.4.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.4.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md)
+[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.5.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.5.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.5.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md)
 
-已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.4.0/Navi24-Desk-1.4.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command`，保留已有 EFI 和系统分区。[查看桌面说明](docs/Desk.txt)
+已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.5.0/Navi24-Desk-1.5.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command`，保留已有 EFI 和系统分区。[查看桌面说明](docs/Desk.txt)
+
+**本版更新**　下载恢复镜像时遇到空响应，会等待、重新取得 Apple 的签名清单并核对原产品，接着从中断位置继续。macOS 助手新增 U 开启无线、V 识别本次网页请求的出口、G 检查显卡离屏绘制。已装 1.4 的设备可以只装独立助手，两个版本的桌面入口可以并存。未完成分区与制作请继续用原版。
 
 ![中文启动器首页](screens/launcher.png)
 
@@ -25,7 +27,7 @@
 2. 先看体检中标为“阻止”的项目。展开 **主板与驱动选项** 复核声卡布局、内部 USB、内置有线标记、蓝牙、无线和 ReBAR。条件通过后，程序在普通用户进程核验运行包、驱动与 Apple 来源，离线模式会读完整包。再到管理员窗口核对 PM9A1 和 870 EVO，按界面输入当次盘号确认。程序自动建分区，按实测硬件选取驱动，从 GitHub 和 Apple 获取并校验文件。完整准备约下载 16.6 GB。需要时可从同一入口继续。已完整分区并核验本地标记后，重试不再执行格式化。
 3. 校验完成后批准把新建的 512 MiB 引导区标记为 EFI。保存工作，重启按 F12 选 870 EVO 的 UEFI 项。先试 B，黑屏回 A，仍卡住再试 S 和 M。OpenCore 中选 **NAVI24 (dmg)**，未显示时按空格。
 4. 从有权使用的恢复环境“实用工具 → 终端”执行下方第一条命令。按提示核对专用分区，再确认 APFS。Apple 安装器中亲自选 **MacLab**。每次重启用 F12 回到 870 EVO，优先选 macOS Installer，完成后选 MacLab。
-5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按后续提示可分别创建 **Navi24 体检.command**、**Navi24 兼容播放.command** 和 **Navi24 设备助手.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
+5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按后续提示可分别创建 **Navi24 体检.command**、**Navi24 兼容播放.command** 和 **Navi24 设备助手 1.5.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
 
 ```bash
 # 恢复环境，首次安装
@@ -54,19 +56,21 @@ bash /Volumes/NAVI24/Verify.command quick
 
 仅下载启动器即可联网准备。启动器固定运行包版本、大小、SHA-256 和 GitHub 资产 ID。驱动从[固定上游](dependencies.json)获取，核对[存档及文件摘要](data/Pinned.tsv)。完整 Apple 包分成四段直接写到安装区。
 
-在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.4.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
+在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.5.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
+
+安装前预检会实际读取两个 Apple 文件的样本。若只收到开头而后续一直为空，程序分阶段延长等待，支持取消。遇到限流、拒绝访问、签名不匹配、目标变化或错误区间会停止。网络不稳定时可优先在另一台电脑准备好整包。
 
 已有配套的本地资料时，可把同版运行 ZIP 和 `N24Offline` 放在启动器旁。资料目录下包括 `Apple-24H350` 和 `Components`，详见[中文指南](docs/Guide.txt)。独立 SATA 与 U 盘向导都可复用整套资料，在 Windows 本地核验并制作。Apple 安装器仍可能联网。仓库及 Release 不含 Apple 系统文件、驱动发行包或个人 EFI。
 
 ## 黑屏排查和安装资料复核
 
-从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0、1.3.0 和 1.4.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
+从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0、1.3.0、1.4.0 和 1.5.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
 
 管理页的 **只读检查切换条件** 单独请求管理员权限，复查现有 UEFI 记录和两盘关系。**定位进入macos.exe** 只选中文件。两项都不执行重启。切换仍须双击安装资料区根目录下的工具并确认。
 
 [查看管理窗口](screens/manage.png) · [隔离固件中已保存的默认 S](screens/default-s.png)
 
-第一次亮屏只说明显卡有基本输出。首次进入桌面建议先做快速体检，将网络、蓝牙、声卡和存储结果保存在本机。完整测试会在视频和 Metal 前分别保留摘要。H.264 和 HEVC 分开检查硬解和软解，不能靠驱动名称或状态标签宣布通过。
+第一次亮屏只说明显卡有基本输出。首次进入桌面建议先做快速体检，将网络、蓝牙、声卡和存储结果保存在本机。完整测试会在视频、Metal 计算和绘制之前分别保留摘要。绘制使用[离屏渲染通道](https://developer.apple.com/documentation/metal/customizing-render-pass-setup)生成 4 张 640 × 360 纹理，回读全部 921,600 个像素。仍需目测屏幕和长时间实测。H.264 和 HEVC 分开检查硬解和软解，不能靠驱动名称或状态标签宣布通过。
 
 ## 按故障选择入口
 
@@ -93,7 +97,9 @@ bash /Volumes/NAVI24/Verify.command quick
 | 兼容播放 | 3、P | 先用系统只请求 H.264 和 HEVC 软解，各做三次独立测试。P 尝试用 VLC 软件解码本地影片 |
 | 系统设置 | B、A、W、N、D、F | 蓝牙、声音、Wi-Fi、网络、显示器和辅助功能。不会自动改显示模式 |
 | 临时保持唤醒 | T | 选择 15、30、60 分钟，窗口内运行，不改长期设置 |
-| 另行联网测试 | V | 经单独确认访问 Apple 一次。不把有线、手机热点或 VPN 的成功归因于无线 |
+| 打开 Wi-Fi | U | 仅在唯一识别且关闭时提供，确认后重新核实，开启并回读。可能自动加入已知网络 |
+| 联网与出口 | V | 经确认访问一次 Apple 测试页。在本机比对请求所用地址、活动接口和前后默认路由。不指定出口，无法唯一匹配时留作未知 |
+| 显卡 | G | 保存工作，按 Y 后做 8 轮 Metal 计算。通过后另起进程画 4 帧并逐像素比对。实验驱动可能黑屏或重启 |
 
 助手在本地运行，不需要常驻或访问安装盘。用户名下的默认音频选择会保留，在 O 或 I 选回原设备即可。蓝牙通话音质下降时可尝试[切换麦克风](https://support.apple.com/zh-cn/102217)。播放器下载也需另行确认。
 

@@ -134,7 +134,7 @@ namespace TwinBoot {
         Expect(snap.Ready&&snap.Valid==1&&snap.Confirmed==1&&snap.Radio==1&&snap.Mirrors==4&&snap.CPorts==2,"one direct xHCI controller, confirmed internal radio and two paired sockets");
         Expect(snap.Proposed.Select(t=>t.Kind).SequenceEqual(new[]{255,3,9,0,3,9}),"internal, paired USB-A, USB-C and USB 2 types");
         Expect(decoded.AudioId==3&&decoded.Map&&decoded.Bt&&decoded.Wifi&&!decoded.VirtualMap&&!decoded.Debug,"automatic three-jack audio and non-debug defaults");
-        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B14/")&&stamp.Length<128,"bounded settings without raw identifiers");
+        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B15/")&&stamp.Length<128,"bounded settings without raw identifiers");
         foreach(var id in BoardFit.Layouts(hw)){
             fit.AudioId=id;Expect(BoardFit.Decode(fit.Encode(hw,snap),hw,snap).AudioId==id,"audio selection "+id);
         }
@@ -145,7 +145,7 @@ namespace TwinBoot {
         other.Devices.Clear();
         Expect(!BoardFit.Auto(other,null).Wifi&&!BoardFit.Auto(other,null).Bt&&BoardFit.Auto(other,null).AudioId==0,"unknown peripherals not injected");
         Bad(()=>BoardFit.Decode(stamp,other,null),"settings from another hardware inventory refused");
-        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B14/","B13/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
+        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B15/","B13/"),stamp.Replace("B15/","B14/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
             Bad(()=>BoardFit.Decode(bad,hw,snap),"invalid settings");
         var before=hw.Revision;hw.Revision="1.1";Bad(()=>BoardFit.Decode(stamp,hw,snap),"changed board revision");hw.Revision=before;
         var cached=Util.Fresh(path,"Config");

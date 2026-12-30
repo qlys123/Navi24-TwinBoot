@@ -27,13 +27,13 @@ grep -Fq '/bin/chmod 700 "$dest/Audio" "$dest/Panel.command"' "$src/Install.comm
 sed -e 's@-x "$dest/Audio"@-s "$dest/Audio"@g' -e 's@-x "$dest/N24Probe"@-s "$dest/N24Probe"@g' -e 's@/usr/bin/id -u@echo 501@g' -e 's@/usr/bin/sw_vers -productVersion@echo 15.8.5@g' \
  -e 's@/usr/bin/uname -m@echo x86_64@g' -e 's@/usr/bin/shasum -a 256@/usr/bin/sha256sum@g' \
  "$src/Install.command" > "$m/Install.command"
-entry="$HOME/Desktop/Navi24 设备助手.command"
-finish="$HOME/Applications/Navi24-Desk-1.4.0"
+entry="$HOME/Desktop/Navi24 设备助手 1.5.command"
+finish="$HOME/Applications/Navi24-Desk-1.5.0"
 mkdir "$HOME/Media" "$HOME/Media/Desk" "$HOME/MacUser" "$HOME/MacUser/Desktop"
 cp "$m"/{Install.command,Panel.command,Audio,Report.awk,Observe.awk} "$HOME/Media/Desk/"
 cp "$m"/{N24Probe,Player.command} "$HOME/Media/"
 printf 'Y\n' | HOME="$HOME/MacUser" /bin/bash "$HOME/Media/Desk/Install.command" > "$HOME/embedded"
-(cd "$HOME/MacUser/Applications/Navi24-Desk-1.4.0";sha256sum -c "$HOME/last" >/dev/null)
+(cd "$HOME/MacUser/Applications/Navi24-Desk-1.5.0";sha256sum -c "$HOME/last" >/dev/null)
 printf '\n' | /bin/bash "$m/Install.command" > "$HOME/skip"
 [ ! -e "$entry" ] && [ ! -d "$HOME/Applications" ]
 printf 'changed' >> "$m/Panel.command"
@@ -67,6 +67,16 @@ cat > "$d/N24Probe" <<'PROBE'
 #!/bin/bash
 case "$1" in
     devices) printf 'ActiveScreens=2\nMainScreen=2560x1440\nRefresh100=14398\nPRIVATE_DISPLAY\n';;
+    metal)
+        echo metal >> "$HOME/events"
+        echo 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY'
+        echo 'MetalChecked=8388608 mismatches=0 checksum=0040009472239a00'
+        [ "$SIM" != badcompute ] || exit 25;;
+    draw)
+        echo draw >> "$HOME/events"
+        echo 'RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400'
+        [ "$SIM" != badpixels ] && echo 'RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY'
+        [ "$SIM" != abortdraw ] || exit 142;;
     soft-h264|soft-hevc)
         echo "soft $1" >> "$HOME/events"
         codec=H264;[ "$1" != soft-hevc ] || codec=HEVC
@@ -92,7 +102,20 @@ desk_ports(){
       -listallhardwareports)
       printf 'Hardware Port: Ethernet\nDevice: en0\nEthernet Address: PRIVATE_MAC\n\nHardware Port: Wi-Fi\nDevice: en1\nEthernet Address: PRIVATE_MAC\nHardware Port: iPhone USB\nDevice: en7\n'
       if [ "$SIM" = broken ];then printf 'Hardware Port: Wi-Fi\nDevice: en1\n';fi;;
-      -getairportpower) [ "$2" = en1 ] && echo 'Wi-Fi Power (en1): On';;
+      -getairportpower)
+        [ "$2" = en1 ] || return 1
+        case "$SIM" in
+           onwifi|cancelwifi|failedwifi|shiftwifi|noread)
+             if [ -f "$HOME/$SIM.set" ] && [ "$SIM" != noread ];then echo 'Wi-Fi Power (en1): On'
+             elif [ "$SIM" = shiftwifi ] && [ -f "$HOME/shift" ];then echo 'Wi-Fi Power (en1): On'
+             else echo 'Wi-Fi Power (en1): Off'; [ "$SIM" != shiftwifi ] || echo 1 > "$HOME/shift";fi;;
+           *)echo 'Wi-Fi Power (en1): On';;
+        esac;;
+      -setairportpower)
+        [ "$#" = 3 ] && [ "$2" = en1 ] && [ "$3" = on ] || { echo UNEXPECTED >> "$HOME/events";return 1; }
+        echo enable >> "$HOME/events"
+        [ "$SIM" != failedwifi ] || return 1
+        echo 1 > "$HOME/$SIM.set";;
       *) echo UNEXPECTED >> "$HOME/events";return 1;;
     esac
 }
@@ -100,10 +123,19 @@ desk_link(){
     if [ "$SIM" = broken ]; then echo 'en0: flags';echo ' status: active';echo ' inet 169.254.5.1';echo ' inet 256.1.1.1';echo ' inet6 fe80::aa%en0';return 0;fi
     printf 'en0: flags\n\tmedia: autoselect (2500Base-T <full-duplex>)\n\tstatus: active\n\tinet 192.0.2.10\n'
     printf 'en1: flags\n\tstatus: active\n\tinet6 2001:db8::1\n\tinet 192.0.2.22\n\tencrypted: PRIVATE_WIFI\n'
-    printf 'en7: flags\n\tinet 169.254.0.2\n\tstatus: inactive\n'
+    case "$SIM" in
+        webphone)printf 'en7: flags\n\tinet 192.0.2.23\n\tstatus: active\n';;
+        webdup)printf 'en7: flags\n\tinet 192.0.2.22\n\tstatus: active\n';;
+        *)printf 'en7: flags\n\tinet 169.254.0.2\n\tstatus: inactive\n';;
+    esac
 }
 desk_route(){
     if [ "$SIM" = broken ]; then echo 'interface: en0';echo 'interface: en1';return;fi
+    case "$SIM" in
+        webphone)echo 'interface: en7';return;;
+        webwifi|webv6|webdup)echo 'interface: en1';return;;
+        webmove)if [ -f "$HOME/moving" ];then echo 'interface: en0';else echo 'interface: en1';fi;return;;
+    esac
     if [ "$3" = -inet ];then echo ' interface: en0';else echo ' interface: utun1';fi
 }
 desk_dns(){ printf 'nameserver[0] : 192.0.2.99\ndomain: PRIVATE_DNS\n'; }
@@ -152,6 +184,11 @@ desk_curl(){
     case "$*" in *--disable*--proto*https*--max-time*https://www.apple.com/library/test/success.html) :;;*)exit 66;;esac
     echo query >> "$HOME/events"
     case "$SIM" in
+       webwifi|webunknown|webdup|webmove)printf 'Success\nN24=200 192.0.2.22\n';[ "$SIM" != webmove ] || echo 1 > "$HOME/moving";;
+       webphone)printf 'Success\nN24=200 192.0.2.23\n';;
+       webv6|webvpn)printf 'Success\nN24=200 2001:db8::1\n';;
+       weblan)printf 'Success\nN24=200 192.0.2.10\n';;
+       webbad)printf 'Success\nN24=200 PRIVATE_ADDR\n';;
        portal) printf 'PRIVATE_HTTPS\nN24=200\n';;
        tls) printf 'Success\nN24=200\n';return 60;;
        redirect) printf 'Success\nN24=302\n';;
@@ -231,4 +268,38 @@ run change '2\nR\n\nQ\n'
 grep -q '数量相同' "$HOME/change.txt"
 if grep -Eq '日志中有本次|未能核实本次' "$HOME/change.txt";then exit 9;fi
 echo 'PASS six panel targets, input and output menu, timer confirmation, HTTPS success, portal, redirect, TLS error, wake, dark wake and device-only mode.'
+run noconsent 'G\nN\nQ\n'
+run badcompute 'G\nY\nQ\n'
+grep -Fq '跳过绘制' "$HOME/badcompute.txt"
+if grep -q draw "$HOME/events";then exit 40;fi
+run passed 'G\nY\nQ\n'
+grep -Fq '4 帧离屏绘制像素全部吻合' "$HOME/passed.txt"
+for i in badpixels abortdraw;do run "$i" 'G\nY\nQ\n';grep -Fq '未能确认绘制' "$HOME/$i.txt";done
+[ "$(grep -cx metal "$HOME/events")" = 4 ] && [ "$(grep -cx draw "$HOME/events")" = 3 ] || exit 62
+run already 'U\nQ\n'
+run broken 'U\nQ\n'
+run cancelwifi 'U\nn\nQ\n'
+run shiftwifi 'U\nY\nQ\n'
+grep -Fq '开关已经打开' "$HOME/already.txt"
+grep -Fq '无法确认唯一' "$HOME/broken.txt"
+grep -Fq '已取消' "$HOME/cancelwifi.txt"
+grep -Fq '接口或开关已改变' "$HOME/shiftwifi.txt"
+if grep -q enable "$HOME/events";then exit 41;fi
+run onwifi 'U\nY\nQ\n'
+grep -Fq 'Wi-Fi 已打开并回读' "$HOME/onwifi.txt"
+for i in failedwifi noread;do run "$i" 'U\nY\nQ\n';grep -Fq '未能回读开启状态' "$HOME/$i.txt";done
+[ "$(grep -cx enable "$HOME/events")" = 3 ] || exit 72
+for i in weblan webwifi webv6 webphone webvpn webdup webunknown webmove webbad;do
+    run "$i" 'V\nY\nQ\n'
+    case "$i" in
+        weblan)note='均对应有线网';;
+        webwifi|webv6)note='均对应 Wi-Fi';;
+        webphone)note='均对应手机 USB';;
+        webbad)note='未确认 Apple';;
+        *)note='未能确定实际接口';;
+    esac
+    grep -Fq "$note" "$HOME/$i.txt" || { echo "failure $i";exit 73; }
+done
+if grep -q UNEXPECTED "$HOME/events";then exit 14;fi
+echo 'PASS conditional raster runs, incomplete readback, GPU timeout, Wi-Fi consent and repeat identity, path evidence for Ethernet, WLAN, USB and IPv6, VPN and changed routes.'
 echo 'Stubbed commands only, no host settings or media accessed.'

@@ -123,7 +123,7 @@ namespace TwinBoot {
         ServicePointManager.DefaultConnectionLimit=12;ServicePointManager.Expect100Continue=false;
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
     }
-    sealed class Link {public string Url,Ticket; public Link(string u,string t){Url=u;Ticket=t;}}
+    sealed class Link {public readonly string Pool=Util.Id();public string Url,Ticket; public Link(string u,string t){Url=u;Ticket=t;}}
     static HttpWebRequest Request(string url,string ticket,int timeout) {
         var uri=new Uri(url);
         bool ok=(uri.Scheme=="https" && (uri.Host=="osrecovery.apple.com"||uri.Host=="swcdn.apple.com")) ||
@@ -132,6 +132,7 @@ namespace TwinBoot {
         var req=(HttpWebRequest)WebRequest.Create(uri);req.Timeout=timeout;req.ReadWriteTimeout=timeout;
         req.UserAgent="InternetRecovery/1.0";req.AllowAutoRedirect=false;req.AutomaticDecompression=DecompressionMethods.None;
         req.Credentials=null;req.KeepAlive=true;
+        req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
         if(!String.IsNullOrEmpty(ticket)) {
             Util.Require(ticket.Length<6000 && ticket.All(c=>c>32 && c<127 && c!=';'),"服务票据格式有误。");
             req.Headers[HttpRequestHeader.Cookie]=ticket;
@@ -160,6 +161,8 @@ namespace TwinBoot {
         string form="cid="+Util.Hex(Util.RandomBytes(8)).ToUpperInvariant()+"\nsn=00000000000000000\nbid="+Board+
           "\nk="+Util.Hex(Util.RandomBytes(32)).ToUpperInvariant()+"\nfg="+Util.Hex(Util.RandomBytes(32)).ToUpperInvariant()+"\nos=latest";
         byte[] b=Encoding.ASCII.GetBytes(form);req.ContentLength=b.Length;
+        job.Poll();
+        using(job.Token.Register(()=>req.Abort()))
         using(var stream=req.GetRequestStream())stream.Write(b,0,b.Length);
         byte[] response=Small(req,65536,out ck,job);
         var kv=new Dictionary<string,string>();
@@ -178,11 +181,16 @@ namespace TwinBoot {
         Util.Require(status==206 && String.Equals(value,expected,StringComparison.OrdinalIgnoreCase) && (length==-1||length==n),"服务器未按请求返回指定区间。已保留有效片段，可换网络重试。");
     }
     internal delegate int RangeRead(long start,int count,byte[] dest,int offset);
+    // Do not create fresh sessions to work around an access refusal or a rate limit.
+    // Retry-After can be longer than an interactive operation; stop and keep progress.
+    internal static bool RetryableStatus(int code,string delay){
+        return String.IsNullOrWhiteSpace(delay)&&(code==408||code==500||code==502||code==503||code==504);
+    }
     static bool Transient(WebException ex){
         var r=ex.Response as HttpWebResponse;
         if(r!=null){
             int code=(int)r.StatusCode;
-            return code==408||code==429||code==500||code==502||code==503||code==504;
+            return RetryableStatus(code,r.Headers[HttpResponseHeader.RetryAfter]);
         }
         return ex.Status==WebExceptionStatus.ConnectFailure||ex.Status==WebExceptionStatus.NameResolutionFailure||
           ex.Status==WebExceptionStatus.ReceiveFailure||ex.Status==WebExceptionStatus.SendFailure||
@@ -194,8 +202,8 @@ namespace TwinBoot {
     static int Receive(Link link,long total,long start,int len,byte[] data,int offset,Job job){
         int got=0;
         var req=Request(link.Url,link.Ticket,120000);
-        req.AddRange(start,start+len-1);
-        if(link.Ticket!=null)req.KeepAlive=false;
+        req.AddRange(start,start+len-1);req.ConnectionGroupName=link.Pool;
+        if(link.Ticket!=null){req.KeepAlive=false;req.Timeout=40000;req.ReadWriteTimeout=30000;}
         using(job.Token.Register(()=>req.Abort())){
             try{
                 using(var rsp=(HttpWebResponse)req.GetResponse()){
@@ -220,10 +228,11 @@ namespace TwinBoot {
     }
     // Resume at the first unreceived byte, shrink the HTTP window, then
     // gradually restore throughput. Only the complete signed chunk is accepted.
-    internal static void Transfer(Chunk c,long total,int window,byte[] data,Job job,RangeRead receive,Action<int> backoff){
+    internal static void Transfer(Chunk c,long total,int window,byte[] data,Job job,RangeRead receive,Action<int> backoff,Func<bool> refresh=null){
         Util.Require(c!=null&&c.Length>0&&c.Length<=33554432&&c.Start>=0&&c.Start<=total-c.Length&&
             data!=null&&data.Length>=c.Length&&window>=65536&&window<=10485760,"分段参数无效。");
         int pos=0,limit=window,stalls=0,shorts=0;
+        int renewed=0;
         while(pos<c.Length){
             job.Poll();
             int n=Math.Min(c.Length-pos,limit);
@@ -235,15 +244,75 @@ namespace TwinBoot {
             Util.Require(++shorts<=48,"Apple 数据多次被截短。请保留进度，换网络或使用离线资料。");
             limit=Math.Max(65536,limit/2);
             if(count>0){stalls=0;continue;}
-            Util.Require(++stalls<=4,"Apple 服务多次没有返回分段内容。请保留进度重试，或使用完整离线包。");
-            // No retries on incorrect ranges, signature failure or cancellation.
-            if(job.Progress!=null&&job.LogPath==null)job.Tick((int)((long)pos*100/c.Length),"Apple 暂未返回数据，缩小区间重试 "+stalls+" / 4。");
-            backoff(300<<(stalls-1));job.Poll();
+            if(++stalls>(renewed==2?3:4)){
+                Util.Require(renewed<2&&refresh!=null,"Apple 服务持续没有返回分段。请保留进度，稍后继续或使用完整离线包。");
+                Delay(job,backoff,renewed==0?6000:25000,(int)((long)pos*100/c.Length),"将重连并复核 Apple 来源");
+                Util.Require(refresh(),"Apple 来源多次中断。已保留进度，请稍后重试或改用完整离线包。");
+                job.Poll();renewed++;stalls=0;limit=Math.Min(renewed==1?1048576:65536,window);continue;
+            }
+            // The first MiB can be readable while the remaining body is temporarily
+            // unavailable. Avoid hammering small ranges during a longer interruption.
+            int pause=renewed==2?15000*(stalls+1):(renewed==1?1500:300)<<(stalls-1);
+            Delay(job,backoff,pause,(int)((long)pos*100/c.Length),"Apple 暂无数据，等待续传");
         }
     }
-    static void GetChunk(Link link,Chunk c,long total,byte[] data,Job job) {
-        Transfer(c,total,link.Ticket==null?10485760:1048576,data,job,
-            (start,len,bytes,offset)=>Receive(link,total,start,len,bytes,offset,job),ms=>job.Token.WaitHandle.WaitOne(ms));
+    static void Delay(Job job,Action<int> backoff,int millis,int progress,string message){
+        job.Poll();
+        if(job.Progress==null){backoff(millis);job.Poll();return;}
+        for(int left=millis;left>0;left-=1000){
+            job.Tick(progress,message+"   "+((left+999)/1000)+" 秒，可取消。");
+            backoff(Math.Min(left,1000));job.Poll();
+        }
+    }
+    // All parallel reads of one product share the same verified generation.
+    // If four transfers stall together, only one re-fetches the signed metadata.
+    internal sealed class Sessions<T> where T:class {
+        readonly object gate=new object();
+        readonly Func<Job,T> reopen;
+        T current;
+        int left=2;Exception failed;
+        public Sessions(T initial,Func<Job,T> next){current=initial;reopen=next;}
+        internal T Snapshot(){lock(gate){if(failed!=null)throw failed;return current;}}
+        internal bool Renew(ref T seen,Job job){
+            lock(gate){
+                job.Poll();
+                if(failed!=null)throw failed;
+                if(Object.ReferenceEquals(seen,current)){
+                    if(left==0)return false;
+                    left--;
+                    // Validation, cancellation and target checks all precede publication.
+                    try{
+                        var next=reopen(job);job.Poll();
+                        Util.Require(next!=null&&!Object.ReferenceEquals(next,current),"没有取得新的 Apple 来源。");
+                        current=next;
+                    }catch(Exception ex){failed=ex;throw;}
+                }
+                seen=current;return true;
+            }
+        }
+    }
+    static Reader Product(Link first,Func<Job,Link> renew,long total) {
+        var group=new Sessions<Link>(first,renew);
+        return (i,c,data,job)=>{
+            var current=group.Snapshot();
+            Transfer(c,total,10485760,data,job,
+                (start,len,bytes,offset)=>Receive(current,total,start,len,bytes,offset,job),
+                ms=>job.Token.WaitHandle.WaitOne(ms),()=>group.Renew(ref current,job));
+        };
+    }
+    static Reader RecoveryReader(Job job,out byte[] raw,out Manifest plan){
+        var link=RecoverySource(job,out raw);
+        plan=Manifest.Recovery(raw,Modulus());
+        return Product(link,j=>{
+            byte[] replacement;
+            var next=RecoverySource(j,out replacement);
+            // This checks the exact fixed product, signature, total and every chunk descriptor.
+            Manifest.Recovery(replacement,Modulus());return next;
+        },RecoveryBytes);
+    }
+    static Link PackageLink(Job job){
+        ConfirmPackage(job);
+        return new Link(PackageUrl,null);
     }
     static T Metadata<T>(Func<T> get,Job job) {
         for(int attempt=0;;attempt++){
@@ -302,17 +371,18 @@ namespace TwinBoot {
             try{
                 Parallel.ForEach<int,byte[]>(missing,opts,()=>new byte[check.Length],(i,loop,buffer)=>{
                     var c=plan.Chunks[i];
-                    for(int t=0;t<7;t++) {
+                    var partJob=new Job{Token=job.Token,Guard=job.Guard,Progress=(unused,message)=>{
+                        lock(sync)job.Tick((int)(done*80/plan.Total),message);
+                    }};
+                    for(int t=0;;t++) {
                         job.Poll();if(loop.IsExceptional||loop.IsStopped)return buffer;
-                        try{
-                            read(i,c,buffer,job);
-                            Util.Require(plan.Matches(i,buffer),"下载段 "+(i+1)+" 内容校验失败。");
-                            break;
-                        }catch(Exception ex){
-                            job.Poll();if(t==6) throw;
-                            lock(sync)job.Say((int)(done*80/plan.Total),"分段 "+(i+1)+" 失败，重试 "+(t+1)+" / 6。"+Util.SafeError(ex));
-                            if(job.Token.WaitHandle.WaitOne(700<<Math.Min(t,4)))job.Poll();
-                        }
+                        // Transport has its own bounded retry policy. Never retry a bad
+                        // range, refused source, signature failure or a changed target here.
+                        read(i,c,buffer,partJob);job.Poll();
+                        if(plan.Matches(i,buffer))break;
+                        Util.Require(t<2,"下载段 "+(i+1)+" 内容校验失败。已保留此前通过的分段。");
+                        lock(sync)job.Say((int)(done*80/plan.Total),"分段 "+(i+1)+" 内容不符，丢弃该段并重读 "+(t+1)+" / 2。");
+                        if(job.Token.WaitHandle.WaitOne(700<<t))job.Poll();
                     }
                     lock(sync){
                         job.Poll();dest.Position=c.Start;dest.Write(buffer,0,c.Length);done+=c.Length;
@@ -330,17 +400,20 @@ namespace TwinBoot {
         Fill(dest,Package(),dest.Present,source,job,workers,dest.Sync);
     }
 #endif
+    // Delay access to the network until a missing or damaged chunk is discovered.
+    // Lazy publishes the same success or exception to all callers of this attempt.
+    static Reader OnDemand(Func<Job,Reader> connect,Job job){
+        var first=new Lazy<Reader>(()=>connect(job),LazyThreadSafetyMode.ExecutionAndPublication);
+        return (i,c,b,j)=>{j.Poll();first.Value(i,c,b,j);};
+    }
     internal static Reader OfficialReader(Job job){
-        ConfirmPackage(job);
-        var link=new Link(PackageUrl,null);
-        return (i,c,b,j)=>GetChunk(link,c,PackageBytes,b,j);
+        return Product(PackageLink(job),PackageLink,PackageBytes);
     }
 #if !N24_BOOTSTRAP
     public static void AcquirePieces(PieceStream dest,Job job){
         // No network is needed when all chunks already validate. The first missing
         // chunk obtains the official integrity document, exactly once per attempt.
-        object gate=new object();Reader network=null;
-        FillPieces(dest,(i,c,b,j)=>{lock(gate){if(network==null)network=OfficialReader(j);}network(i,c,b,j);},job,5);
+        FillPieces(dest,OnDemand(OfficialReader,job),job,5);
     }
 #else
     // A signed manifest plus a real, verified range from each server. A probe is
@@ -348,10 +421,10 @@ namespace TwinBoot {
     internal static long Probe(Job job) {
         job.Say(0,"Apple 恢复服务   ·   签名清单及首段");
         byte[] raw;
-        var link=RecoverySource(job,out raw);
-        var r=Manifest.Recovery(raw,Modulus());var first=r.Chunks[0];
+        Manifest r;var reader=RecoveryReader(job,out raw,out r);
+        var first=r.Chunks[0];
         var data=new byte[first.Length];
-        GetChunk(link,first,r.Total,data,job.Range(0,43));
+        reader(0,first,data,job.Range(0,43));
         Util.Require(r.Matches(0,data),"Apple 恢复首段与固定清单不符。");
         job.Say(45,"Apple 完整安装包   ·   核验清单和下载区间");
         var p=Package();int last=p.Chunks.Count-1;var tail=p.Chunks[last];
@@ -365,24 +438,21 @@ namespace TwinBoot {
         Util.CheckDir(root);Directory.CreateDirectory(root);
         string list=Path.Combine(root,ListFile),dmg=Path.Combine(root,DmgFile);
         Job recovery=job.Range(0,full?7:100);
-        if(File.Exists(list)&&File.Exists(dmg)){
-            using(var f=Util.Read(dmg))ReadCnk(list).Verify(f,recovery);
+        if(File.Exists(list)){
+            var plan=ReadCnk(list);
+            var reader=OnDemand(j=>{byte[] b;Manifest restored;return RecoveryReader(j,out b,out restored);},recovery);
+            Fetch(dmg,plan,reader,recovery,2);
         }else{
             recovery.Say(0,"连接 Apple 恢复服务，获取签名分段清单。");
-            byte[] raw;var link=RecoverySource(job,out raw);
-            Manifest plan=Manifest.Recovery(raw,Modulus());
-            if(!File.Exists(list))Util.Save(list,raw);else ReadCnk(list);
+            byte[] raw;Manifest plan;var reader=RecoveryReader(job,out raw,out plan);
+            Util.Save(list,raw);
             recovery.Say(0,"恢复清单签名有效，开始接收 "+Util.Size(plan.Total)+"。");
-            Fetch(dmg,plan,(i,c,b,j)=>GetChunk(link,c,plan.Total,b,j),recovery,4);
+            Fetch(dmg,plan,reader,recovery,2);
         }
         if(!full)return;
         var m=Package();string target=Path.Combine(root,FullFile);var packJob=job.Range(7,100);
-        if(!File.Exists(target)){
-            packJob.Say(0,"核对 Apple 完整包清单 · 142-82567");
-            ConfirmPackage(job);
-        }
-        var pkg=new Link(PackageUrl,null);
-        Fetch(target,m,(i,c,b,j)=>GetChunk(pkg,c,m.Total,b,j),packJob,5);
+        // An entirely downloaded .part can be committed locally even if the network is down.
+        Fetch(target,m,OnDemand(OfficialReader,packJob),packJob,5);
     }
  }
 }
