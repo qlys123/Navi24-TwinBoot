@@ -15,7 +15,7 @@ reference={
     'picker':'b319306282be4141fcf6ace27e5b8d3b8f1540620a9e88ae87500356560c9d3e',
     'other_sata':'9d68357424d8b5043891eb7e0cd286b1ca43f11038bed271e99987c93e5f645c',
     'shown':'ade811e6fb69209572245a1bc3e16a20f38d3df7fd9738dcf1e7f1a0ca14c91f',
-    'paused':'b21059af7bcaefe2170d63bfca9bec01c78eda383be093d517a4d2cdebc1c684'
+    'paused':'69acf533e1d5c3bbf0f722398560644ca1aca6143b197b5b1d4966bc165c0ab9'
 }
 def pathok(p):
     p=p.absolute()

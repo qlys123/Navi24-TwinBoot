@@ -5,13 +5,13 @@ choose_profile(){
     [ -f "$media/N24MENU.TXT" ] && [ ! -L "$media/N24MENU.TXT" ] || return 0
     IFS= read -r allowed < "$media/N24MENU.TXT" || return 1
     [ "$(/usr/bin/wc -c < "$media/N24MENU.TXT")" -eq $((${#allowed}+1)) ] || return 1
-    case "$allowed" in AB|ABRT|ABWF|ABRTWF|ABSM|ABSMCL|ABWFSM|ABWFSMCL|ABRTSMKH|ABRTSMCLKH|ABRTWFSMKH|ABRTWFSMCLKH) :;; *) printf '本机配置清单异常。\n';return 1;; esac
+    case "$allowed" in AB|ABRT|ABWF|ABRTWF|ABSM|ABSMCL|ABWFSM|ABWFSMCL|ABRTSMKH|ABRTSMCLKH|ABRTWFSMKH|ABRTWFSMCLKH|ABSMVGEP|ABSMCLVGEDP|ABWFSMVGEPY|ABWFSMCLVGEDPY|ABRTSMKHVGEPJ|ABRTSMCLKHVGEDPJ|ABRTWFSMKHVGEPNJY|ABRTWFSMCLKHVGEDPNJY) :;; *) printf '本机配置清单异常。\n';return 1;; esac
     data="$media/N24MODE.TXT"
     old=B
     if [ -e "$data" ] || [ -L "$data" ]; then
         [ -f "$data" ] && [ ! -L "$data" ] || return 1
         IFS= read -r old < "$data" || return 1
-        [[ "$old" =~ ^N24MODE=[ABRTWFSMCLKH]$ ]] && [ "$(/usr/bin/wc -c < "$data")" -eq 10 ] || return 1
+        [[ "$old" =~ ^N24MODE=[ABRTWFSMCLKHVGEDPNJY]$ ]] && [ "$(/usr/bin/wc -c < "$data")" -eq 10 ] || return 1
         old=$(printf '%s\n' "$old" | /usr/bin/cut -c 9)
     fi
     printf '\n当前默认配置 %s。只有实测能正常进入桌面、关机重启后再保存。\n' "$old"
@@ -21,10 +21,15 @@ choose_profile(){
     case "$allowed" in *SM*) printf 'S 精简显示    M 精简显示与备用 UEFI 映射（均省略声卡、网络扩展与端口映射）\n';; esac
     case "$allowed" in *CL*) printf 'C 基础显示与备用声卡    L 实验显卡与备用声卡\n';; esac
     case "$allowed" in *KH*) printf 'K 基础显示与低功耗蓝牙键鼠    H 实验显卡与低功耗蓝牙键鼠\n';; esac
+    case "$allowed" in *VGE*) printf 'V / G 请求 1080p 引导    E 原版显卡匹配表和旧有线    P 只读 CPU 传感器测试\n';; esac
+    case "$allowed" in *D*) printf 'D 实验显卡与板载声卡延迟 500 毫秒\n';; esac
+    case "$allowed" in *N*) printf 'N 实验显卡与 Wi-Fi，省略蓝牙扩展\n';; esac
+    case "$allowed" in *J*) printf 'J 实验显卡与蓝牙，扩展不请求空闲挂起，可能增加耗电\n';; esac
+    case "$allowed" in *Y*) printf 'Y 实验显卡与 Wi-Fi，省略蓝牙并尝试较保守的无线协商，可能降低速度\n';; esac
     printf '输入上面的大写字母并回车保存，直接回车保留当前项    '
     IFS= read -r key || return 0
     [ -n "$key" ] && [ "$key" != "$old" ] || return 0
-    [[ "$key" =~ ^[ABRTWFSMCLKH]$ && "$allowed" == *"$key"* ]] || { printf '未保存，不支持这个选项。\n';return 1; }
+    [[ "$key" =~ ^[ABRTWFSMCLKHVGEDPNJY]$ && "$allowed" == *"$key"* ]] || { printf '未保存，不支持这个选项。\n';return 1; }
     tmp=$(/usr/bin/mktemp "$media/N24-mode-XXXXXXXX") || return 1
     printf 'N24MODE=%s\n' "$key" > "$tmp" || return 1
     /bin/mv -f "$tmp" "$data" || return 1

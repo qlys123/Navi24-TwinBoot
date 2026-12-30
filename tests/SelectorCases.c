@@ -15,7 +15,7 @@ static const void *view;
 static B available[128],original,localChoice,two,deny,overflow,badRead,badLoad;
 static char path[120],chars[8];
 static int loads,started,step,waits,tests,closings;
-static const char all[]="ABRTWFSMCLKH";
+static const char all[]="ABRTWFSMCLKHVGEDPNJY";
 static const char receipt[]="N24-SATA-11\n"
  "60bdf2e5-72dd-48a8-ac01-bbbbeeee0001\n"
  "12345678-9abc-4def-8aaa-010203040506\n"
@@ -164,6 +164,6 @@ int main(void){
  init();disk[0].dp[50]=3;play("b",0);check(!loads);
  init();disk[0].dp[3]=254;play("b",0);check(!loads);
  check(run(&bs,0,0,0)!=0&&run(&bs,0,disk[0].dp,choices)!=0);
- printf("PASS %d selector cases, 12 exact image paths, both key cases, stored preference, media binding and failure handling.\n",tests);
+ printf("PASS %d selector cases, 20 exact image paths, both key cases, stored preference, media binding and failure handling.\n",tests);
  puts("Memory-only protocol stubs. No firmware state or devices touched.");return 0;
 }

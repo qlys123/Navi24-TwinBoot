@@ -8,8 +8,8 @@ unset CDPATH
 cd "$(dirname "$0")" || exit 1
 origin=$(pwd -P)
 home="$HOME/Applications"
-dest="$home/Navi24-Desk-1.5.0"
-entry="$HOME/Desktop/Navi24 设备助手 1.5.command"
+dest="$home/Navi24-Desk-1.6.0"
+entry="$HOME/Desktop/Navi24 设备助手 1.6.command"
 fail(){ printf '%s\n' "$1" >&2; exit 1; }
 [ "$(/usr/bin/id -u)" != 0 ] && [ "$(/usr/bin/uname -m)" = x86_64 ] || fail '请从普通用户的 Intel 架构 macOS 桌面运行。'
 case "$(/usr/bin/sw_vers -productVersion)" in 15.*) :;; *)fail '仅支持 Sequoia 15。';;esac
@@ -36,8 +36,8 @@ __NAVI24_DESK__
 CHECK
 }
 check "$origin" "$base" || fail '设备助手文件不完整或版本不匹配。'
-printf '\n可选安装 Navi24 设备助手 1.5.0，供切换输入输出、复查无线、蓝牙、屏幕和唤醒状态，试听声道、验证软解或启动兼容播放。\n'
-echo '只在当前用户的“应用程序”里新建 Navi24-Desk-1.5.0 目录及桌面入口，不替换 EFI 或系统组件。'
+printf '\n可选安装 Navi24 设备助手 1.6.0，供切换输入输出、复查无线、蓝牙、屏幕和唤醒状态，试听声道、验证软解或启动兼容播放。\n'
+echo '只在当前用户的“应用程序”里新建 Navi24-Desk-1.6.0 目录及桌面入口，不替换 EFI 或系统组件。'
 printf '输入 Y 安装，直接回车跳过    '
 IFS= read -r ans || exit 0
 case "$ans" in y|Y) :;; *) echo '未安装设备助手。';exit 0;;esac
@@ -62,7 +62,7 @@ set -C
 set -eu
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 unset CDPATH
-dir="$HOME/Applications/Navi24-Desk-1.5.0"
+dir="$HOME/Applications/Navi24-Desk-1.6.0"
 [ ! -L "$HOME/Applications" ] && [ ! -L "$dir" ] && [ -d "$dir" ] && [ -O "$dir" ] || { echo '请核对设备助手应用目录。';exit 1; }
 cd "$dir" || exit 1
 for f in Panel.command Audio Observe.awk Report.awk N24Probe Player.command;do
@@ -74,4 +74,4 @@ CHECK
 exec /bin/bash "$dir/Panel.command"
 LAUNCH
 /bin/bash -n "$entry" && /bin/chmod 700 "$entry" || fail '桌面入口创建未完成。'
-echo '已安装。双击桌面的“Navi24 设备助手 1.5.command”。需要撤销时只移除该入口和个人应用目录中的 Navi24-Desk-1.5.0。'
+echo '已安装。双击桌面的“Navi24 设备助手 1.6.command”。需要撤销时只移除该入口和个人应用目录中的 Navi24-Desk-1.6.0。'

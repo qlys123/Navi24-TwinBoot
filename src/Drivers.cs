@@ -26,10 +26,10 @@ namespace TwinBoot {
                 all.Last().Files.Add(x);
             }
         }
-        Util.Require(all.Count==14 && all.All(x=>x.Files.Count>0),"组件索引不完整。");
+        Util.Require(all.Count==16 && all.All(x=>x.Files.Count>0),"组件索引不完整。");
         all.RemoveAll(g=>(g.Label=="AirportRTW"&&!o.Wireless)||
             ((g.Label=="RealtekBluetoothFirmware"||g.Label=="BrcmPatchRAM")&&!o.Radio)||
-            (g.Label=="LucyRTL8125Ethernet"&&!o.UseNetwork)||(g.Label=="AppleALC"&&!o.UseSound));
+            ((g.Label==DriverRules.Lan||g.Label==DriverRules.Old)&&!o.UseNetwork)||(g.Label=="AppleALC"&&!o.UseSound));
         var pending=new List<Need>();
         foreach(var g in all){
             if(!g.Files.All(x=>kit.Has(x[1])))pending.Add(g);

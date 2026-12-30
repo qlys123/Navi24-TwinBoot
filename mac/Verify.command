@@ -58,7 +58,7 @@ runprobe() {
     for k in hw.physicalcpu hw.logicalcpu kern.osrelease; do /usr/sbin/sysctl "$k" 2>/dev/null; done
     printf '\n已加载的相关扩展（不显示内存地址）\n'
     /usr/bin/kmutil showloaded 2>/dev/null | /usr/bin/awk '{
-      for(i=1;i<=NF;i++) if($i~/[.](Lilu|VirtualSMC|RestrictEvents|WhateverGreen|AppleALC|LucyRTL8125Ethernet|HackbookRadeon|AirportRTW|RealtekBTPatcher|RealtekBluetoothFirmware|BlueToolFixup|AMDRadeonX6000[^ ]*|B550Ports|AppleHDA|AppleAHCIPort|IONVMeFamily)$/)print $i,$(i+1)
+      for(i=1;i<NF;i++) if(($i=="io.github.gethackbook.radeon"||$i~/[.](Lilu|VirtualSMC|RestrictEvents|WhateverGreen|AppleALC|LucyRTL8125Ethernet|RTL812xLucy|AMDZenPM|AMDZenSMC|HackbookRadeon|AirportRTW|RealtekBTPatcher|RealtekBluetoothFirmware|BlueToolFixup|AMDRadeonX6000[A-Za-z0-9]*|B550Ports|AppleHDA|AppleAHCIPort|IONVMeFamily)$/) && $(i+1)~/^[(][0-9.]+[)]$/ && length($(i+1))<=24)print $i,$(i+1)
     }'
     printf '\nHackbookRadeon 设备服务\n'
     /usr/sbin/ioreg -r -c HackbookRadeon -l -w0 -d 1 2>/dev/null | /usr/bin/awk '

@@ -137,4 +137,11 @@ for v in 's/HW=60/HW=59/' 's/SW=60/SW=61/' 's/SW=60/SW=9/' '/VideoRounds=H264/d'
     expect "$(change "$v")" 'H.264    循环记录不完整'
 done
 expect "$(change 's/CheckMode=loop/CheckMode=video/')" 'H.264    未证实硬解'
+expect 'io.github.gethackbook.radeon (0.2.2)' '实验扩展已加载，未确认设备服务已绑定'
+expect 'com.insanelymac.RTL812xLucy (1.1.402)' '发现 RTL812xLucy 记录'
+expect 'com.insanelymac.LucyRTL8125Ethernet (1.2.500)' '发现旧版 LucyRTL8125Ethernet'
+expect 'com.insanelymac.LucyRTL8125Ethernet (1.2.500)
+com.insanelymac.RTL812xLucy (1.1.402)' '两代扩展同时出现'
+expect 'com.dinovn.AMDZenPM (0.0.4)
+com.dinovn.AMDZenSMC (0.0.4)' '观察到两个 AMDZen 扩展'
 echo "PASS $count synthetic report parser cases. No real hardware result."

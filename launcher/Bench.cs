@@ -65,7 +65,7 @@ namespace TwinBoot {
             Text("Title","完整离线包");Text("Lead","任意兼容的 Windows 电脑都能准备。无需选择或初始化系统目标盘。");
             Text("Section","保存到独立的本地工作盘");
             Head(homeLocal?"已发现本地资料，可核验或再复制一份":"下载一次，带到目标机使用",
-                 "macOS Sequoia 15.8.5 完整包、15.6.1 恢复环境、14 组驱动及本版启动器。");
+                 "macOS Sequoia 15.8.5 完整包、15.6.1 恢复环境、16 组驱动及本版启动器。");
             Row("容量","首次约 16.6 GB。使用 NTFS 或 exFAT，建议至少 17 GiB 可用。","#13696A");
             Row("续传","中断后再次选择同一目录。保留断点并重新核对完整包。","#13696A");
             Row("带走","完成后把整个 "+Portable.Label+" 文件夹复制到目标机。","#13696A");
@@ -122,10 +122,15 @@ namespace TwinBoot {
         return new BoardFit{AudioId=(int)item.Tag,Bt=Option("Bt").IsChecked==true,Wifi=Option("Wifi").IsChecked==true,
             InternalLan=Option("Lan").IsChecked==true,Map=Option("Ports").IsChecked==true,Rebar=Option("Bar").IsChecked==true,Debug=Option("Debug").IsChecked==true,VirtualMap=Option("Memory").IsChecked==true};
     }
+    void ReportDrivers(BoardFit fit,Hardware hw){
+        string preview=DriverRules.Preview(hw,hw.Lan,fit.AudioId,fit.AudioId>0?BoardFit.Alternate(hw,fit.AudioId):0,fit.Map,fit.Bt,fit.Wifi);
+        Text("DriverPreview",preview);
+    }
     void Adjust(){
         if(filling||busy||Inspection==null||!Inspection.CanPrepare)return;
         Agree.IsChecked=false;Update();
-        Text("BoardLine",BoardFit.Summary(Settings(),Inspection.Hardware));
+        var fit=Settings();Text("BoardLine",BoardFit.Summary(fit,Inspection.Hardware));
+        ReportDrivers(fit,Inspection.Hardware);
     }
     void Populate(Assessment a){
         Show("BoardPanel",a.CanPrepare);if(!a.CanPrepare)return;
@@ -140,7 +145,7 @@ namespace TwinBoot {
             AudioList.IsEnabled=AudioList.Items.Count>1;
             Option("Ports").IsChecked=fit.Map;Option("Ports").IsEnabled=BoardFit.CanMap(h,view);
             Option("Lan").IsChecked=fit.InternalLan;Option("Lan").IsEnabled=h.BuiltInPath.Length>0;
-            Text("BoardLanHint",h.BuiltInPath.Length>0?"仅在常用入口标记本机的板载网络接口。A、C、S、M 保留原状。":
+            Text("BoardLanHint",h.BuiltInPath.Length>0?"仅在常用入口标记本机的板载网络接口。A、C、S、M、V 保留原状。":
                 "未确认独立的技嘉 PCI 位置。保留原始网卡属性，不影响已匹配的驱动。");
             Option("Wifi").IsChecked=fit.Wifi;Option("Wifi").IsEnabled=h.Exact&&h.Wifi;
             Option("Bt").IsChecked=fit.Bt;Option("Bt").IsEnabled=BoardFit.CanBt(h)&&view.Conflict==0;
@@ -150,6 +155,7 @@ namespace TwinBoot {
                 view.Radio!=view.Confirmed?"固件把蓝牙候选标成外接。仅在确认它来自主板后手动勾选。":
                 view.CPorts+" 个 Type-C 逻辑端口，"+view.Mirrors+" 个端口提供配对信息。每个控制器最多 15 个。");
             Text("BoardLine",(fit.Locked?"沿用原设置    ":"")+BoardFit.Summary(fit,h));
+            ReportDrivers(fit,h);
             Get<StackPanel>("BoardControls").IsEnabled=!fit.Locked;
             Get<Expander>("BoardOpen").IsExpanded=false;
         }finally{filling=false;}
@@ -255,7 +261,10 @@ namespace TwinBoot {
         Modes.Items.Clear();
         var all=new[]{"A   基础显示，禁用加速","B   RX 6500 XT 实验驱动","R   实验显卡 + 蓝牙","T   基础显示 + 蓝牙","W   实验显卡 + 无线","F   基础显示 + 无线",
             "S   精简显示，无附加网卡和声卡","M   精简显示，备用 UEFI 映射","C   基础显示，备用声卡布局","L   实验显卡，备用声卡布局",
-            "K   基础显示，低功耗蓝牙键鼠","H   实验显卡，低功耗蓝牙键鼠"};
+            "K   基础显示，低功耗蓝牙键鼠","H   实验显卡，低功耗蓝牙键鼠",
+            "V   基础显示，1080p 启动","G   实验显卡，1080p 启动","E   实验显卡，原包与旧有线",
+            "D   实验显卡，声卡延迟 500 ms","P   实验显卡，CPU 仅监测","N   实验显卡，仅无线不加蓝牙",
+            "J   实验显卡，蓝牙不请求空闲挂起","Y   实验显卡，保守无线协商"};
         foreach(string label in all)if(item.Modes.Contains(label.Substring(0,1)))Modes.Items.Add(label);
         Modes.SelectedIndex=item.Modes.IndexOf(now[0]);Show("ModesPanel",true);
         Primary.Content="保存默认入口";Status("切换默认入口不会立即重启电脑。");Update();
@@ -326,11 +335,11 @@ namespace TwinBoot {
                         }
                     });
                     Head("离线包已就绪",dest+"\n请保留完整目录结构，在目标 Windows 上打开其中的启动器。");
-                    Status("运行包、Apple 原件及 14 组组件已核验。");
+                    Status("运行包、Apple 原件及 16 组组件已核验。");
                 }else{
                     await Task.Run(()=>{using(var src=new SourceSet())src.Check(SourceSet.Home,null,j,homeLocal);});
                     Head(homeLocal?"完整离线包已核验":"联网来源抽检通过",
-                      homeLocal?"运行程序、14 组组件、恢复环境与完整安装包通过校验。":"运行包、14 组组件及两个 Apple 来源的清单和抽样片段通过。尚未下载完整系统。");
+                      homeLocal?"运行程序、16 组组件、恢复环境与完整安装包通过校验。":"运行包、16 组组件及两个 Apple 来源的清单和抽样片段通过。尚未下载完整系统。");
                     Status("没有初始化或修改任何磁盘分区。");
                 }
                 Bar.Value=100;return;

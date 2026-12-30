@@ -24,7 +24,7 @@
   <Border Background="#112739" Padding="25,19">
     <StackPanel>
       <DockPanel>
-       <TextBlock DockPanel.Dock="Right" Text="NAVI 24   /   1.5.0" FontFamily="Segoe UI" Foreground="#8DDFCA" FontWeight="SemiBold" VerticalAlignment="Center"/>
+       <TextBlock DockPanel.Dock="Right" Text="NAVI 24   /   1.6.0" FontFamily="Segoe UI" Foreground="#8DDFCA" FontWeight="SemiBold" VerticalAlignment="Center"/>
        <TextBlock Name="TitleText" FontWeight="SemiBold" Text="核对目标电脑" Foreground="White" FontSize="21"/>
       </DockPanel>
       <TextBlock Name="Hint" Text="读取实际硬件与分区表。此时不会写入磁盘。" Foreground="#C0D8E6" Margin="0,8,0,0" TextWrapping="Wrap"/>

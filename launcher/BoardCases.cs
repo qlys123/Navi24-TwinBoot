@@ -35,7 +35,7 @@ namespace TwinBoot {
         var screen=new Bench(PageKind.Check);screen.Describe(Assessment.Inspect(h,null,ports));
         shot(screen.Window,"Check",784,865);
         ((Expander)screen.Window.FindName("BoardOpen")).IsExpanded=true;
-        shot(screen.Window,"Board",790,1250);
+        shot(screen.Window,"Board",790,1500);
         shot(screen.Window,"BoardCompact",574,515);
     }
     const string LanTest="PCIROOT(0)#PCI(0102)#PCI(0000)#PCI(1C07)#PCI(0000)";
@@ -127,14 +127,14 @@ namespace TwinBoot {
             var labels=sources.Where(g=>g.Needed(hw,chosen)).Select(g=>g.Label).ToArray();
             Expect(labels.Contains("AppleALC")==chosen.AudioId.Equals(3)&&labels.Contains("AirportRTW")==chosen.Wifi&&
                 labels.Contains("RealtekBluetoothFirmware")==chosen.Bt&&labels.Contains("BrcmPatchRAM")==chosen.Bt&&
-                labels.Contains("LucyRTL8125Ethernet")&&labels.Contains("RestrictEvents")&&
-                labels.Length==10+(chosen.AudioId>0?1:0)+(chosen.Wifi?1:0)+(chosen.Bt?2:0),"only prefetch enabled component sets "+mask);
+                labels.Contains(DriverRules.Lan)&&labels.Contains("AMDZen")&&labels.Contains(DriverRules.Old)&&labels.Contains("RestrictEvents")&&
+                labels.Length==12+(chosen.AudioId>0?1:0)+(chosen.Wifi?1:0)+(chosen.Bt?2:0),"only prefetch enabled component sets "+mask);
         }
         Expect(sources.All(g=>g.Needed(null)),"complete portable package includes all components");
         Expect(snap.Ready&&snap.Valid==1&&snap.Confirmed==1&&snap.Radio==1&&snap.Mirrors==4&&snap.CPorts==2,"one direct xHCI controller, confirmed internal radio and two paired sockets");
         Expect(snap.Proposed.Select(t=>t.Kind).SequenceEqual(new[]{255,3,9,0,3,9}),"internal, paired USB-A, USB-C and USB 2 types");
         Expect(decoded.AudioId==3&&decoded.Map&&decoded.Bt&&decoded.Wifi&&!decoded.VirtualMap&&!decoded.Debug,"automatic three-jack audio and non-debug defaults");
-        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B15/")&&stamp.Length<128,"bounded settings without raw identifiers");
+        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B16/")&&stamp.Length<128,"bounded settings without raw identifiers");
         foreach(var id in BoardFit.Layouts(hw)){
             fit.AudioId=id;Expect(BoardFit.Decode(fit.Encode(hw,snap),hw,snap).AudioId==id,"audio selection "+id);
         }
@@ -145,10 +145,32 @@ namespace TwinBoot {
         other.Devices.Clear();
         Expect(!BoardFit.Auto(other,null).Wifi&&!BoardFit.Auto(other,null).Bt&&BoardFit.Auto(other,null).AudioId==0,"unknown peripherals not injected");
         Bad(()=>BoardFit.Decode(stamp,other,null),"settings from another hardware inventory refused");
-        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B15/","B13/"),stamp.Replace("B15/","B14/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
+        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B16/","B13/"),stamp.Replace("B16/","B14/"),stamp.Replace("B16/","B15/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
             Bad(()=>BoardFit.Decode(bad,hw,snap),"invalid settings");
+        foreach(bool includeBt in new[]{false,true})foreach(bool includeWifi in new[]{false,true})foreach(bool sound in new[]{false,true}){
+            string preview=DriverRules.Preview(hw,true,sound?3:0,sound?69:0,true,includeBt,includeWifi);
+            string letters=SataReview.Menu(includeBt,includeWifi,sound);
+            Expect(preview.StartsWith("共 "+letters.Length+" 项    "+String.Join("  ",letters.Select(k=>k.ToString())))&&
+                preview.Contains("0BDA:8922")==includeBt&&preview.Contains("10EC:8922")==includeWifi&&preview.Contains("AppleALC")==sound&&
+                !preview.Contains("PciRoot")&&!preview.Contains("PCIROOT")&&!preview.Contains(hw.Cpu),"preview matches selected devices, omits raw details "+letters);
+        }
         var before=hw.Revision;hw.Revision="1.1";Bad(()=>BoardFit.Decode(stamp,hw,snap),"changed board revision");hw.Revision=before;
+        foreach(bool pci in new[]{true,false}){
+            var dup=LabChecks.Sample();
+            if(pci)dup.WifiFunctions=2;else dup.RadioDevices=2;
+            var pathToReport=Path.Combine(Util.Fresh(path,"Conflict"),"hardware.json");
+            dup.Save(pathToReport);var again=Hardware.Load(pathToReport);
+            Expect(!again.Bt||!again.Wifi,"ambiguous radio stayed disabled after hardware report reload");
+            Expect(!BoardFit.CanBt(again)&&again.Wifi==!pci,"no enabled duplicate module");
+            var text=File.ReadAllText(pathToReport);
+            Expect(!text.Contains("WifiFunctions")&&!text.Contains("RadioDevices")&&!text.Contains("LanLocation"),"no raw route or transient counters");
+            var repeated=LabChecks.Sample();repeated.Devices.Add(repeated.Devices[pci?2:3]);repeated.Validate();
+            Expect(!BoardFit.CanBt(repeated)&&repeated.Wifi==!pci,"identical device names before normalization");
+        }
         var cached=Util.Fresh(path,"Config");
+        string otherTask=Util.Fresh(path,"PriorTask");
+        Util.Save(Path.Combine(otherTask,"Board-15.txt"),Util.Utf8.GetBytes(stamp.Replace("B16/","B15/")));
+        Bad(()=>BoardFit.Load(otherTask,hw,snap),"previous version task not overwritten");
         Expect(!BoardFit.Load(cached,hw,snap).Locked,"empty cache available for new choices");
         Util.Save(Path.Combine(cached,BoardFit.Settings),Util.Utf8.GetBytes(stamp));
         var locked=BoardFit.Load(cached,hw,snap);Expect(locked.Locked&&locked.Stamp==stamp,"verified choices retained during resume");

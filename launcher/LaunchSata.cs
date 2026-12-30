@@ -27,11 +27,12 @@ namespace TwinBoot {
         }
     }
     static bool IsHash(string x){return Regex.IsMatch(x??"",@"\A[a-f0-9]{64}\z");}
-    static string ReadBoard(SataPlan p,Hardware hw){
+    static DriverPlan ReadBoard(SataPlan p,Hardware hw){
         SataPlan.CheckHardware(hw);
-        var selected=BoardFit.Load(SataBind.StageFolder(p),hw,RootPorts.TryCapture(hw));
+        var survey=RootPorts.TryCapture(hw);
+        var selected=BoardFit.Load(SataBind.StageFolder(p),hw,survey);
         Util.Require(selected.Locked,"未发现本版设置，保留原有布局。请用最初的启动器继续。");
-        return selected.InternalLan?hw.BuiltInPath:"";
+        return selected.Bind(hw,survey);
     }
     internal const int CheckedBoot=83;
     internal static int InspectBoot(string key){
@@ -137,7 +138,8 @@ namespace TwinBoot {
             digest=RunWorker(app,p,rebar,job.Range(6,97),data);
         });
         watch.Check();SataReview.Ready(p.StageRoot,digest);
-        SataReview.Review(p.LoaderRoot,digest,Util.Sha(Util.Resource("Selector")),Util.Resource("Pins"),ReadBoard(p,Inventory.Scan(false)));
+        var verifiedHw=Inventory.Scan(false);
+        SataReview.Review(p.LoaderRoot,digest,Util.Sha(Util.Resource("Selector")),Util.Resource("Pins"),ReadBoard(p,verifiedHw));
         watch.Check();job.Say(98,"文件已通过核验。下一步只标记这块盘的独立 EFI。");return digest;
     }
     public static void Seal(SataPlan p,string digest){

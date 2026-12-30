@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("双盘引导助手 · Navi 24 实验版")]
 [assembly: AssemblyCompany("Navi24 Lab")]
 [assembly: AssemblyProduct("双盘引导助手")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 namespace TwinBoot {
  internal static class Util {

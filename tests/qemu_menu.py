@@ -13,7 +13,7 @@ def png(p):
     p.with_suffix('.png').write_bytes(data)
     print(p.stem,w,h,hashlib.sha256(data).hexdigest()[:12], flush=True)
 def test(qemu, image, dest, key):
-    assert key in ('a','b','w','r','t','f','s','m','c','l','k','h','ret') and image.is_file() and image.suffix.lower()=='.img' and ',' not in str(image)
+    assert key in ('a','b','w','r','t','f','s','m','c','l','k','h','v','g','e','d','p','n','j','y','ret') and image.is_file() and image.suffix.lower()=='.img' and ',' not in str(image)
     dest.mkdir(parents=True,exist_ok=True)
     code=qemu/'share'/'edk2-x86_64-code.fd'
     t=qemu/'share'/'edk2-i386-vars.fd'

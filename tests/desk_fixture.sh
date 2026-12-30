@@ -27,13 +27,13 @@ grep -Fq '/bin/chmod 700 "$dest/Audio" "$dest/Panel.command"' "$src/Install.comm
 sed -e 's@-x "$dest/Audio"@-s "$dest/Audio"@g' -e 's@-x "$dest/N24Probe"@-s "$dest/N24Probe"@g' -e 's@/usr/bin/id -u@echo 501@g' -e 's@/usr/bin/sw_vers -productVersion@echo 15.8.5@g' \
  -e 's@/usr/bin/uname -m@echo x86_64@g' -e 's@/usr/bin/shasum -a 256@/usr/bin/sha256sum@g' \
  "$src/Install.command" > "$m/Install.command"
-entry="$HOME/Desktop/Navi24 设备助手 1.5.command"
-finish="$HOME/Applications/Navi24-Desk-1.5.0"
+entry="$HOME/Desktop/Navi24 设备助手 1.6.command"
+finish="$HOME/Applications/Navi24-Desk-1.6.0"
 mkdir "$HOME/Media" "$HOME/Media/Desk" "$HOME/MacUser" "$HOME/MacUser/Desktop"
 cp "$m"/{Install.command,Panel.command,Audio,Report.awk,Observe.awk} "$HOME/Media/Desk/"
 cp "$m"/{N24Probe,Player.command} "$HOME/Media/"
 printf 'Y\n' | HOME="$HOME/MacUser" /bin/bash "$HOME/Media/Desk/Install.command" > "$HOME/embedded"
-(cd "$HOME/MacUser/Applications/Navi24-Desk-1.5.0";sha256sum -c "$HOME/last" >/dev/null)
+(cd "$HOME/MacUser/Applications/Navi24-Desk-1.6.0";sha256sum -c "$HOME/last" >/dev/null)
 printf '\n' | /bin/bash "$m/Install.command" > "$HOME/skip"
 [ ! -e "$entry" ] && [ ! -d "$HOME/Applications" ]
 printf 'changed' >> "$m/Panel.command"
@@ -195,22 +195,89 @@ desk_curl(){
        *)printf '<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>\nN24=200\n';;
     esac
 }
+desk_km(){
+    [ "$#" -eq 1 ] && [ "$1" = showloaded ] || return 90
+    [ "$SIM" != none ] || return 1
+    echo '10 0 io.github.gethackbook.radeon (0.2.2) PRIVATE_EXT'
+    echo '11 0 as.vit9696.Lilu (1.7.2) PRIVATE_EXT'
+    echo '12 0 as.vit9696.VirtualSMC (1.3.8) PRIVATE_EXT'
+    echo '13 0 com.insanelymac.RTL812xLucy (1.1.402) PRIVATE_EXT'
+    echo '14 0 as.vit9696.AppleALC (1.9.8) PRIVATE_EXT'
+    echo '15 0 com.senmiko.AirportRTW (2.3.3) PRIVATE_EXT'
+    echo '16 0 com.realtek.RealtekBluetoothFirmware (1.0.3) PRIVATE_EXT'
+    echo '17 0 com.realtek.RealtekBTPatcher (1.0.3) PRIVATE_EXT'
+    echo '18 0 as.acidanthera.BlueToolFixup (2.7.2) PRIVATE_EXT'
+    if [ "$SIM" = mix ];then
+        echo '19 0 as.vit9696.WhateverGreen (1.7.1) PRIVATE_EXT'
+        echo '20 0 com.insanelymac.LucyRTL8125Ethernet (1.2.500) PRIVATE_EXT'
+        return 0
+    fi
+    echo '21 0 com.dinovn.AMDZenPM (0.0.4)'
+    case "$SIM" in
+        wrongversion) echo '22 0 com.dinovn.AMDZenSMC (0.0.3)';;
+        missing) echo '22 0 unknown.AMDZenSMC (0.0.4)';;
+        *) echo '22 0 com.dinovn.AMDZenSMC (0.0.4)';;
+    esac
+    [ "$SIM" != dup ] || echo '23 0 com.dinovn.AMDZenPM (0.0.4)'
+    [ "$SIM" != partial ]
+}
+desk_sensor(){
+    [ "$#" -eq 2 ] && [ "$1" = -n ] || { echo bad >> "$HOME/sensor";return 65; }
+    echo "$2" >> "$HOME/sensor"
+    case "$2" in
+        kern.amdzen.block_reason)
+            case "$SIM" in
+                unlocked) echo none;;
+                changed) if [ -e "$HOME/reading" ];then echo conflict;else echo readonly;fi;;
+                *)echo readonly;;
+            esac;;
+        kern.amdzen.tdie_mc) : > "$HOME/reading";echo 53200;;
+        kern.amdzen.freq_max_mhz) echo 4520;;
+        kern.amdzen.pkg_power_mw) echo 26400;;
+        kern.amdzen.busy_permille)
+            case "$SIM" in badvalue) echo 1001;; malformed) printf '100\nPRIVATE_SENSOR\n';; absent) return 1;; *) echo 138;; esac;;
+        *) echo bad >> "$HOME/sensor";return 65;;
+    esac
+}
 STUBS
 sed -e '/^set -u$/a . "$(dirname "$0")/stubs"' -e 's@/usr/bin/id -u@echo 501@g' -e 's@/usr/bin/uname -m@echo x86_64@g' \
     -e 's@/usr/bin/sw_vers -productVersion@echo 15.8.5@g' -e 's@\[ -t 0 \] \&\& \[ -t 1 \]@true@g' \
+    -e 's@/usr/bin/kmutil@desk_km@g' -e 's@/usr/sbin/sysctl@desk_sensor@g' \
     -e 's@/usr/sbin/networksetup@desk_ports@g' -e 's@/sbin/ifconfig@desk_link@g' -e 's@/sbin/route@desk_route@g' \
     -e 's@/usr/sbin/scutil@desk_dns@g' -e 's@/usr/sbin/system_profiler@desk_radio@g' -e 's@/usr/bin/plutil@desk_json@g' \
     -e 's@/usr/sbin/ioreg@desk_ios@g' -e 's@/usr/bin/pmset@desk_pm@g' -e 's@/usr/bin/open@desk_open@g' \
     -e 's@/usr/bin/afplay@desk_play@g' -e 's@/usr/bin/mktemp -d /tmp/n24-sound.XXXXXXXX@desk_slot@g' \
     -e 's@/usr/bin/curl@desk_curl@g' -e 's@/usr/bin/caffeinate@desk_keep@g' -e 's@/bin/sleep@desk_wait@g' \
     -e 's@/bin/date .*%z.*)@echo 20260102030400+0800)@g' "$src/Panel.command" > "$d/Panel.command"
-if grep -Eq '/(s?bin)/(mktemp|afplay|caffeinate|curl|pmset|sleep|id|date|open|sw_vers|plutil|ioreg|system_profiler|scutil|route|ifconfig|networksetup)' "$d/Panel.command";then exit 65;fi
+if grep -Eq '/(s?bin)/(sysctl|kmutil|mktemp|afplay|caffeinate|curl|pmset|sleep|id|date|open|sw_vers|plutil|ioreg|system_profiler|scutil|route|ifconfig|networksetup)' "$d/Panel.command";then exit 65;fi
 : > "$HOME/events"
 run(){
     export SIM="$1"
     printf '%b' "$2" | /bin/bash "$d/Panel.command" > "$HOME/$1.txt"
     if grep -Eq 'PRIVATE_|192[.]0[.]2|2001:db8|169[.]254|en[017]|utun1' "$HOME/$1.txt";then exit 47; fi
 }
+for bad in none dup missing partial wrongversion mix;do
+    run "$bad" 'Z\nQ\n'
+    [ ! -e "$HOME/sensor" ] || exit 73
+done
+grep -q '两套显卡' "$HOME/mix.txt"
+grep -q '两代网卡' "$HOME/mix.txt"
+run unlocked 'Z\nQ\n'
+grep -q '未确认传感器处于只读模式' "$HOME/unlocked.txt"
+[ "$(cat "$HOME/sensor")" = kern.amdzen.block_reason ]
+run changed 'Z\nQ\n'
+grep -q '本次结果已丢弃' "$HOME/changed.txt"
+for bad in badvalue malformed absent;do
+    run "$bad" 'Z\nQ\n'
+    grep -q '读数不全或越界' "$HOME/$bad.txt"
+done
+run readonly 'Z\nQ\n'
+grep -q 'Tdie 53.2 °C    封装 26.4 W    最高有效频率 4520 MHz    平均 C0 13.8%' "$HOME/readonly.txt"
+grep -q '三个扩展已加载' "$HOME/readonly.txt"
+grep -q 'RTL812xLucy 已加载' "$HOME/readonly.txt"
+grep -q 'HackbookRadeon 已加载' "$HOME/readonly.txt"
+[ "$(wc -l < "$HOME/sensor")" -eq 31 ] && ! grep -q bad "$HOME/sensor" || exit 76
+echo 'PASS driver versions, missing, partial and conflicting lists, read-only CPU guard, drift, invalid units, no raw values.'
 run quick '1\n3\nn\nC\nn\nV\nn\nT\n5\nT\n30\nn\nQ\n'
 [ ! -s "$HOME/events" ]
 for note in '首个接口    有线网    系统标为内置    是' '2500 Mb/s' '手机 USB    链路未连接' '蓝牙 USB 候选 1' '已连接 3' '同时用于麦克风' 'IPv4 有线网' 'IPv6 隧道' 'Wi-Fi 有地址' 'DNS 已列出' '阻止闲置睡眠    有' 'IPv6 × 1' '活动屏幕 2';do

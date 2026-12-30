@@ -89,7 +89,7 @@ namespace TwinBoot {
         var runtime=File.Exists(Path.Combine(dest,Pin.Name))?SourceSet.Archive(dest,job.Range(0,2)):SourceSet.Archive(home,job.Range(0,2),local!=null);
         SourceSet.Store(dest,Pin.Name,runtime,Pin.Digest);
         var expected=FixedGroup.All();
-        job.Say(2,"准备 14 组完整驱动，可用于其他目标机。");
+        job.Say(2,"准备 16 组完整驱动，可用于其他目标机。");
         var summary=new List<string>();int n=0;
         foreach(var group in expected){
             job.Poll();var part=job.Range(2+n*8/expected.Count,2+(n+1)*8/expected.Count);

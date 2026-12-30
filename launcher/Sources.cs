@@ -25,7 +25,7 @@ namespace TwinBoot {
             Util.Require(Int64.TryParse(a[2],out n)&&n>=128&&n<33554432,"组件大小无效。");
             groups.Add(new FixedGroup{Label=a[1],Size=n,Hash=a[3],Urls=new[]{a[5],a[4]},Raw=a[6]=="raw"});
         }
-        Util.Require(groups.Count==14&&groups.Sum(t=>t.Size)==44498691L&&groups.Select(t=>t.Hash).Distinct().Count()==groups.Count,"组件版本或数量有误。");
+        Util.Require(groups.Count==16&&groups.Sum(t=>t.Size)==44781251L&&groups.Select(t=>t.Hash).Distinct().Count()==groups.Count,"组件版本或数量有误。");
         return groups;
     }
     internal bool Needed(Hardware h,BoardFit fit=null){
@@ -33,7 +33,7 @@ namespace TwinBoot {
         switch(Label){
             case "AirportRTW":return h.Wifi&&h.Exact&&(fit==null||fit.Wifi);
             case "RealtekBluetoothFirmware":case "BrcmPatchRAM":return BoardFit.CanBt(h)&&(fit==null||fit.Bt);
-            case "LucyRTL8125Ethernet":return h.Lan;
+            case DriverRules.Lan:case DriverRules.Old:return h.Lan;
             case "AppleALC":return h.Audio&&(fit==null||fit.AudioId!=0);
             default:return true;
         }

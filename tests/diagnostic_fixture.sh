@@ -49,7 +49,7 @@ sha256sum "$media/N24/N24Probe" | awk '{print $1}' > "$media/N24/Probe.sha"
 cat > "$media/stubs.sh" <<'END_STUBS'
 fake_id(){ echo 501; }
 fake_empty(){ :; }
-fake_kmutil(){ printf '99 0 org.sample.HackbookRadeon (0.2.2) 0xdeadbeef\n'; }
+fake_kmutil(){ printf '99 0 io.github.gethackbook.radeon (0.2.2) 0xdeadbeef\n98 0 com.insanelymac.RTL812xLucy (1.1.402) 0xdeadbeef\n97 0 as.vit9696.AppleALC PRIVATE_LABEL\n'; }
 fake_ioreg(){
     case "$*" in
         *HackbookRadeon*) printf '<class HackbookRadeon, registered>\n "Card number" = 29759\n "Library" = "ready"\n "Graphics" = "ready"\n "Display" = "ready"\n "Board check" = "nothing to do"\n "Serial Number" = "PRIVATE_LABEL"\n';;
@@ -99,6 +99,9 @@ grep -q '快速体检跳过解码' "$HOME/quick.txt"
 grep -q '743F 三个组件就绪' "$HOME/quick.txt"
 grep -q '机型策略 无需变更' "$HOME/quick.txt"
 grep -q '观察到实验驱动服务' "$HOME/quick.txt"
+grep -q '发现 RTL812xLucy 记录' "$HOME/quick.txt"
+grep -Fxq 'io.github.gethackbook.radeon (0.2.2)' "$HOME"/Desktop/Navi24-Check-*/Result.txt
+if grep -q 'PRIVATE_LABEL' "$HOME"/Desktop/Navi24-Check-*/Result.txt;then exit 66;fi
 if grep -q 'PRIVATE_LABEL' "$HOME/quick.txt";then exit 6;fi
 grep -q '手机USB  观察到活动链路' "$HOME"/Desktop/Navi24-Check-*/Summary.txt
 (cd "$media" && /bin/bash ./Verify.command > "$HOME/default.txt")

@@ -6,15 +6,45 @@ using System.Collections.Generic;
 namespace TwinBoot {
  internal static class SataMedia {
     const string FakeRoute="PCIROOT(0)#PCI(0102)#PCI(0000)#PCI(0800)#PCI(0000)";
+    internal static Options Fixture(bool mapped){
+        var hw=Sample();if(!mapped)return SataFiles.OptionsFor(hw);
+        hw.Devices[0]="PCI 10EC:8125 SUBSYS E0001458 REV 05 Net";hw.LanLocation=FakeRoute;
+        var survey=BoardMatrix.Ports(hw);
+        var o=SataFiles.OptionsFor(hw,survey,BoardFit.Auto(hw,survey));
+        Util.Require(o.Map&&o.Radio&&o.Wireless&&o.Layout==3&&o.LanPath!="","board path");
+        return o;
+    }
     internal static int CheckFiles(string lab){
         Util.CheckDir(lab);
         var loader=Path.Combine(lab,"Loader");string root=Path.Combine(lab,"Installer");
         var assets=new Assets();string digest=SataFiles.ReadDigest(loader);
-        SataFiles.Review(loader,digest,assets,File.Exists(Path.Combine(loader,"EFI","N24B",PortMap.Item))?Hardware.ToEthernetPath(FakeRoute):"");SataReview.Ready(root,digest);
+        var expected=Fixture(File.Exists(Path.Combine(loader,"EFI","N24B",PortMap.Item)));
+        SataFiles.Review(loader,digest,assets,expected.Selection);SataReview.Ready(root,digest);
         var data=File.ReadAllLines(Path.Combine(loader,SataReview.Sums),Util.Utf8).ToDictionary(line=>line.Substring(66),line=>line.Substring(0,64),StringComparer.OrdinalIgnoreCase);
         string map;data.TryGetValue("EFI/N24B/"+PortMap.Item,out map);
-        Action validate=()=>SataReview.ValidatePins(data,Util.Sha(assets.Get("selector.efi")),assets.Get("Pinned.tsv"),map);
+        Action validate=()=>SataReview.ValidatePins(data,Util.Sha(assets.Get("selector.efi")),assets.Get("Pinned.tsv"),map,Sample());
         validate();
+        foreach(var badHw in new[]{"wifi","bt","gpu","unconfirmed"}){
+            var hw=Sample();
+            if(badHw=="wifi")hw.Devices[2]="PCI 10EC:892B WLAN";
+            if(badHw=="bt")hw.Devices[3]="USB 13D3:3616 Bluetooth";
+            if(badHw=="gpu")hw.Cards.Clear();
+            bool refused=false;
+            try{SataReview.ValidatePins(data,Util.Sha(assets.Get("selector.efi")),assets.Get("Pinned.tsv"),map,badHw=="unconfirmed"?null:hw);}
+            catch(InvalidDataException){refused=true;}
+            Util.Require(refused,"inconsistent device accepted "+badHw);
+        }
+        var saved=expected.Selection;
+        foreach(string mutation in new[]{"audio","alternate","map","debug","bars","vm","wlan","bt","internal"}){
+            if(mutation=="internal"&&saved.LanPath.Length==0)continue;
+            var changed=new DriverPlan(saved.Hw,mutation=="internal"?"":saved.LanPath,mutation=="map"?new string('a',64):saved.MapHash,
+                mutation=="audio"?1:3,mutation=="alternate"?1:69,mutation!="bt",mutation!="wlan",mutation=="bars",mutation=="debug",mutation=="vm");
+            bool refused=false;
+            try{SataFiles.Review(loader,digest,assets,changed);}
+            catch(InvalidDataException){refused=true;}
+            Util.Require(refused,"inconsistent hardware plan accepted "+mutation);
+        }
+        Console.WriteLine("PASS changed hardware selections, PCI or USB IDs, map or missing inventory rejected.");
         int checkedPins=0;
         foreach(string k in data.Keys.Where(k=>!k.EndsWith("/config.plist",StringComparison.Ordinal)).ToArray()){
             string value=data[k];data[k]=new string('0',64);bool bad=false;
@@ -51,26 +81,23 @@ namespace TwinBoot {
         int calls=0,pulls=0,last=-1;
         Action validate=()=>{plan.Unchanged(m.Scan());foreach(var path in new[]{loader,root})SataBind.VerifyNote(path,plan);calls++;};
         var j=new Job{Progress=(p,msg)=>{if(p>=last+8||p==100){Console.WriteLine(p+" "+msg);last=p;}}};
-        var hw=Sample();var o=SataFiles.OptionsFor(hw);
-        if(mapped){
-            hw.Devices[0]="PCI 10EC:8125 SUBSYS E0001458 REV 05 Net";hw.LanLocation=FakeRoute;
-            var survey=BoardMatrix.Ports(hw);o=SataFiles.OptionsFor(hw,survey,BoardFit.Auto(hw,survey));Util.Require(o.Map&&o.Radio&&o.Wireless&&o.Layout==3&&o.LanPath!="","board path");}
+        var o=Fixture(mapped);
         using(var pkg=portable==null?Util.Read(Path.Combine(src,Apple.FullFile)):null){
             string digest=SataFiles.Prepare(root,loader,o,j,validate,(i,c,b,r)=>{lock(pkg){pkg.Position=c.Start;Util.ReadAll(pkg,b,c.Length);pulls++;}},portable);
             Util.Require(SataFiles.ReadDigest(loader)==digest&&pulls==(portable==null?1493:0)&&calls>=8,"readback or packet count");
             if(portable!=null)Console.WriteLine("PASS standalone portable Apple and driver reader, all 1493 Apple pieces; no custom packet reader or network fetch");
-            Util.Require(Directory.GetFiles(Path.Combine(loader,"EFI"),"*",SearchOption.AllDirectories).Length==(mapped?275:267),"EFI element count");
+            Util.Require(Directory.GetFiles(Path.Combine(loader,"EFI"),"*",SearchOption.AllDirectories).Length==(mapped?466:451),"EFI element count");
             Util.Require(!Directory.Exists(Path.Combine(root,"EFI"))&&!Directory.Exists(Path.Combine(loader,"N24FULL")),"mixed locations");
-            Util.Require(File.ReadAllText(Path.Combine(root,"N24MENU.TXT"),Util.Utf8)=="ABRTWFSMCLKH\n","menu");
-            Console.WriteLine("PASS release file flow, twelve profiles, four 24H350 pieces, "+(mapped?275:267)+" EFI files, stage receipt");
+            Util.Require(File.ReadAllText(Path.Combine(root,"N24MENU.TXT"),Util.Utf8)=="ABRTWFSMCLKHVGEDPNJY\n","menu");
+            Console.WriteLine("PASS release file flow, twenty profiles, four 24H350 pieces, "+(mapped?466:451)+" EFI files, stage receipt");
             Console.WriteLine("PASS "+calls+" layout checks, "+pulls+" injected source chunks, file-only mock");
             Console.WriteLine("FOLDER "+Path.GetFileName(lab));
             var a=new Assets();bool bad=false;
-            try{SataFiles.Review(loader,new string('0',64),a);}catch(InvalidDataException){bad=true;}Util.Require(bad,"injected manifest");
+            try{SataFiles.Review(loader,new string('0',64),a,o.Selection);}catch(InvalidDataException){bad=true;}Util.Require(bad,"injected manifest");
             string fake=Path.Combine(loader,"EFI","EXTRA.test");Util.Text(fake,"fixture\n");bad=false;
-            try{SataFiles.Review(loader,digest,a,o.LanPath);}catch(InvalidDataException){bad=true;}Util.Require(bad,"unexpected file");
+            try{SataFiles.Review(loader,digest,a,o.Selection);}catch(InvalidDataException){bad=true;}Util.Require(bad,"unexpected file");
             // Leave the negative fixture outside EFI for inspection.
-            File.Move(fake,Path.Combine(lab,"negative-case.txt"));SataFiles.Review(loader,digest,a,o.LanPath);
+            File.Move(fake,Path.Combine(lab,"negative-case.txt"));SataFiles.Review(loader,digest,a,o.Selection);
             Console.WriteLine("PASS extra file and changed manifest refused. No actual formatting or firmware operation.");
             SataReview.Ready(root,digest);bad=false;
             try{SataReview.Ready(root,new string('a',64));}catch(InvalidDataException){bad=true;}

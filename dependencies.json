@@ -139,7 +139,7 @@
     "version": "V2.3.3",
     "url": "https://github.com/souissiak1-maker/AirportRTW/releases/download/V2.3.3/AirportRTW-Sequoia-Release.zip",
     "sha256": "c34945ff6558bfa226be5398a4e97b8677e4280a9351b65fbcebc355f1521099",
-    "note": "Sequoia x86_64 native frontend. Optional W/F profiles. No AMFI or boot-policy changes. Not guaranteed to load.",
+    "note": "Sequoia x86_64 native frontend. Optional W/F, N and Y profiles. No AMFI or boot-policy changes. Not guaranteed to load.",
     "source": "https://codeload.github.com/souissiak1-maker/AirportRTW/zip/refs/tags/V2.3.3",
     "license": "GPL-2.0 and bundled notices",
     "source_sha256": "01190210cef52880eb9059a805c69577c574dba142e1cba7131d01c8a461ece2",
@@ -152,5 +152,23 @@
     "bytes": 63465193,
     "sha256": "1ef6c903e2dc026d4e58ddf7b2a9ed0eb6f8caf80a9a9f46f96490340b962707",
     "note": "Optional, separate user action in macOS only. No installer or VLC binary is bundled. The desktop helper requires VideoLAN signature, minimum version and system approval. Does not change defaults."
+  },
+  {
+    "component": "RTL812xLucy",
+    "version": "v.1.1.4",
+    "url": "https://github.com/Mieze/RTL812xLucy/releases/download/v.1.1.4/RTL812xLucy-V1.1.4.zip",
+    "sha256": "ce04fc255b42a2de7e6c439af4d6c868ba5115e16d3078aef12eaf117ea56f2d",
+    "note": "Official release with digest. Original Release kext. Exclude rtl812xtool.",
+    "source": "https://codeload.github.com/Mieze/RTL812xLucy/zip/refs/tags/v.1.1.4",
+    "source_sha256": "a828dff21755d4ae9edf28e88c5c9c8598ecf0cef7677efd9b60c5990fa94da0"
+  },
+  {
+    "component": "AMDZen",
+    "version": "v0.0.4",
+    "url": "https://github.com/Dino-VN/AMDZen/releases/download/v0.0.4/AMDZen-0.0.4.zip",
+    "sha256": "8cb67993bfc93e9a9fadcf8bea2499ede32b024c24bef539f276a884450f0fdc",
+    "note": "Official release with digest. Use only the two monitoring extensions with -amdzenro. No HV or installer.",
+    "source": "https://codeload.github.com/Dino-VN/AMDZen/zip/refs/tags/v0.0.4",
+    "source_sha256": "2d06ee10e14217c966519335441fcd7e162270cdc7b9a467d62ab04fa7b410ad"
   }
 ]

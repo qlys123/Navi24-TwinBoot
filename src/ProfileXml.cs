@@ -56,6 +56,23 @@ namespace TwinBoot {
  }
  // Direct SATA only. A receipt alone is not sufficient for locally generated
  // files. Check each variable field, then pin the remaining OC configuration.
+ // Snapshot rebuilt from the selected board options and the live inventory.
+ // No mode, component or USB table is inferred solely from the finished media.
+ internal sealed class DriverPlan {
+    internal readonly Hardware Hw;
+    internal readonly string LanPath,MapHash,Layout,AltLayout;
+    internal readonly bool Wired,Radio,Wifi,Rebar,Debug,VirtualMap;
+    internal DriverPlan(Hardware hw,string path,string map,int layout,int alternate,bool bt,bool wlan,bool rebar,bool debug,bool vm){
+        Hw=hw;LanPath=path;MapHash=map;Wired=hw.Lan;Radio=bt;Wifi=wlan;
+        Layout=layout==0?null:layout.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        AltLayout=alternate==0?null:alternate.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Rebar=rebar;Debug=debug;VirtualMap=vm;
+    }
+    internal void Check(bool wired,bool audio,bool radio,bool wlan,string map){
+        Util.Require(wired==Wired&&audio==(Layout!=null)&&radio==Radio&&wlan==Wifi&&map==MapHash,
+            "已生成的驱动组合或 USB 映射与本次硬件选项不一致。");
+    }
+ }
  internal sealed class ProfileGate {
     const string Expected="d66dfda1dab87e6f09e24689ea27d266fb9aa54ebf8954e140471b93743e8e3b";
     string machine,bars,primary,alternate,diagnostics;
@@ -82,6 +99,11 @@ namespace TwinBoot {
         if(first==null)first=second;
         Util.Require(first==second,"引导选项与本盘其他入口不一致。");
     }
+    internal void Finish(DriverPlan plan){
+        Util.Require(hasA&&map==plan.VirtualMap&&bars==(plan.Rebar?"0":"-1")&&
+            primary==plan.Layout&&alternate==plan.AltLayout&&diagnostics==(plan.Debug?" -radeondbg":""),
+            "布局、显存窗口、日志或内存映射与本次硬件选项不一致。");
+    }
     internal void Inspect(string mode,byte[] raw,List<string> modules){
         Util.Require(raw!=null&&raw.Length>=16384&&raw.Length<=512*1024,"引导配置长度异常。");
         var c=Pl.Parse(raw);
@@ -107,7 +129,7 @@ namespace TwinBoot {
                 "MaxKernel","24.99.99","MinKernel","24.0.0","PlistPath","Contents/Info.plist"));
         }
         Same(c.At("Kernel/Add"),add);
-        Same(c.At("DeviceProperties/Add"),Properties(lanPath,modules.Contains("LucyRTL8125Ethernet")&&modules.Contains("RestrictEvents")));
+        Same(c.At("DeviceProperties/Add"),Properties(lanPath,DriverRules.Wired(modules)&&modules.Contains("RestrictEvents")));
         var boot=c.At(PathNv);
         bool radio=modules.Contains("RealtekBluetoothFirmware");
         if(radio){
@@ -132,6 +154,12 @@ namespace TwinBoot {
             Pair(ref diagnostics,flag);expected+=flag;
         }
         if(mode=="N24K"||mode=="N24H")expected+=" -rtbtlefix";
+        Same(c.At("UEFI/Output/Resolution"),Pl.Val(DriverRules.Hd(mode)?"1920x1080":"Max"));
+        Same(c.At("UEFI/Output/ForceResolution"),Pl.Val(false));
+        if(mode=="N24D")expected+=DriverRules.Delay;
+        if(mode=="N24J")expected+=DriverRules.BtIdle;
+        if(mode=="N24Y")expected+=DriverRules.WifiCompat;
+        if(mode=="N24P")expected+=DriverRules.Sensors;
         if(modules.Contains("RestrictEvents"))expected+=" revpatch=cpuname,pci revblock=pci";
         Same(boot.At("boot-args"),Pl.Val(expected));
         Util.Require(Template(c,radio)==Expected,"引导模板或固定补丁不属于本版本。");
@@ -140,6 +168,7 @@ namespace TwinBoot {
     // template is compared. Keep AMD patches, ACPI, firmware and security intact.
     internal static string Template(XElement source,bool bluetooth){
         var c=new XElement(source);
+        c.Set("UEFI/Output/Resolution","Max");
         c.Set("Kernel/Add",Pl.List());
         c.Set("DeviceProperties/Add",Pl.Dict());
         c.SetMany("Booter/Quirks","SetupVirtualMap",false,"ResizeAppleGpuBars",-1);

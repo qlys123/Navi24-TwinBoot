@@ -49,3 +49,14 @@ G	SSDT-CPUR	1952	edc447852d26c95e5888a8517c78cc8b9dfc5160de9297db971fcae2acb6ff8
 F	EFI/OC/ACPI/SSDT-CPUR.aml	edc447852d26c95e5888a8517c78cc8b9dfc5160de9297db971fcae2acb6ff8d	-
 G	SSDT-EC-USBX-DESKTOP	7341	1cf941a6767fc95d2aa5c265e82fc0c94f05885a67ba6f9a34fe643b2f12dd2e	https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/60029d4fff6d56e210e5f682f6dd6508c4bb3343/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml	https://api.github.com/repos/dortania/Getting-Started-With-ACPI/git/blobs/fc27e3a3b380d75eea917fde35a364422ff4f096	raw
 F	EFI/OC/ACPI/SSDT-EC-USBX-DESKTOP.aml	1cf941a6767fc95d2aa5c265e82fc0c94f05885a67ba6f9a34fe643b2f12dd2e	-
+G	RTL812xLucy	134419	ce04fc255b42a2de7e6c439af4d6c868ba5115e16d3078aef12eaf117ea56f2d	https://github.com/Mieze/RTL812xLucy/releases/download/v.1.1.4/RTL812xLucy-V1.1.4.zip	https://api.github.com/repos/Mieze/RTL812xLucy/releases/assets/907995384	zip
+F	Kexts/RTL812xLucy.kext/Contents/Info.plist	73c5386c55b238a6c795080038160797024715998b13501821301bc80da8cdf1	RTL812xLucy-V1.1.4/Release/RTL812xLucy.kext/Contents/Info.plist
+F	Kexts/RTL812xLucy.kext/Contents/MacOS/RTL812xLucy	6875e9dcd9e97f4b5987b2c56bc43eaf4979e44eaf740f54451e6c0d1d4ed297	RTL812xLucy-V1.1.4/Release/RTL812xLucy.kext/Contents/MacOS/RTL812xLucy
+F	Kexts/RTL812xLucy.kext/Contents/_CodeSignature/CodeResources	6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b	RTL812xLucy-V1.1.4/Release/RTL812xLucy.kext/Contents/_CodeSignature/CodeResources
+G	AMDZen	148141	8cb67993bfc93e9a9fadcf8bea2499ede32b024c24bef539f276a884450f0fdc	https://github.com/Dino-VN/AMDZen/releases/download/v0.0.4/AMDZen-0.0.4.zip	https://api.github.com/repos/Dino-VN/AMDZen/releases/assets/850617580	zip
+F	Kexts/AMDZenPM.kext/Contents/Info.plist	85817634e0bfb128522382987bf7a68604a2b9d48d182f6682daaf5d2c258242	AMDZenPM.kext/Contents/Info.plist
+F	Kexts/AMDZenPM.kext/Contents/MacOS/AMDZenPM	108c53e377d5ea15f18fa83461784d936ba8fd076889d6f14c39d73dd7f31668	AMDZenPM.kext/Contents/MacOS/AMDZenPM
+F	Kexts/AMDZenPM.kext/Contents/_CodeSignature/CodeResources	6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b	AMDZenPM.kext/Contents/_CodeSignature/CodeResources
+F	Kexts/AMDZenSMC.kext/Contents/Info.plist	fec6949247f240b8611c2a0c4c167c228fe517e016a6ad265e1afd38b380151d	AMDZenSMC.kext/Contents/Info.plist
+F	Kexts/AMDZenSMC.kext/Contents/MacOS/AMDZenSMC	ae0ce7ccc9bd24ddd5d554007e71cf1364d2c019f14dab7b50c46b71977ba000	AMDZenSMC.kext/Contents/MacOS/AMDZenSMC
+F	Kexts/AMDZenSMC.kext/Contents/_CodeSignature/CodeResources	6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b	AMDZenSMC.kext/Contents/_CodeSignature/CodeResources

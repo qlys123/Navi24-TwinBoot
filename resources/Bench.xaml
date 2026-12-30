@@ -24,7 +24,7 @@
   <Border Background="#112739" Padding="24,15">
    <StackPanel>
     <DockPanel>
-     <TextBlock Text="NAVI 24   /   1.5.0" DockPanel.Dock="Right" Foreground="#92DFC9" VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="SemiBold"/>
+     <TextBlock Text="NAVI 24   /   1.6.0" DockPanel.Dock="Right" Foreground="#92DFC9" VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="SemiBold"/>
      <TextBlock Name="Title" Foreground="White" FontSize="22" FontWeight="Bold"/>
     </DockPanel>
     <TextBlock Name="Lead" Style="{StaticResource Sub}" Foreground="#CCE0EF" Margin="0,6,0,0"/>
@@ -57,10 +57,10 @@
           <CheckBox Margin="0,5" Name="BoardPorts" Content="使用本机 USB 端口表，A 入口保留默认枚举" VerticalContentAlignment="Center"/>
           <TextBlock Name="BoardPortHint" Margin="19,0,0,6" Style="{StaticResource Sub}"/>
           <WrapPanel>
-           <CheckBox Name="BoardBt" Margin="0,4,22,5" VerticalContentAlignment="Center" Content="蓝牙 R / T 和键鼠 H / K"/>
-           <CheckBox Name="BoardWifi" Margin="0,4,0,5" VerticalContentAlignment="Center" Content="增加无线入口 W / F"/>
+           <CheckBox Name="BoardBt" Margin="0,4,22,5" VerticalContentAlignment="Center" Content="蓝牙 R / T、键鼠 H / K、空闲 J"/>
+           <CheckBox Name="BoardWifi" Margin="0,4,0,5" VerticalContentAlignment="Center" Content="无线 W / F、兼容 Y"/>
           </WrapPanel>
-          <TextBlock Style="{StaticResource Sub}" Text="按芯片 ID 选择。W / F 使用实验驱动，系统可能拒绝加载。先用网线。"/>
+          <TextBlock Style="{StaticResource Sub}" Text="按芯片 ID 匹配。两项同时启用时增加 N 单测无线。系统可能拒绝无线扩展，先用网线。"/>
           <Separator Margin="0,8"/>
           <CheckBox Name="BoardLan" Margin="0,2,0,3" VerticalContentAlignment="Center" Content="将确认的 RTL8125 标记为内置有线网卡"/>
           <TextBlock Name="BoardLanHint" Margin="19,0,0,6" Style="{StaticResource Sub}"/>
@@ -71,6 +71,12 @@
            <CheckBox Name="BoardDebug" Margin="0,3,0,4" VerticalContentAlignment="Center" Content="实验显卡调试参数"/>
           </WrapPanel>
           <TextBlock Style="{StaticResource Sub}" Text="仅用于定位固件内存映射或显卡故障。正常安装将后两项留空。"/>
+          <Border Background="#FFFFFF" CornerRadius="6" Padding="12,9" Margin="2,8,2,1">
+           <StackPanel>
+            <TextBlock Text="本次驱动与启动入口" Foreground="#155A59" FontSize="13" FontWeight="SemiBold"/>
+            <TextBlock Name="DriverPreview" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#27465C" FontSize="12.5" LineHeight="20"/>
+           </StackPanel>
+          </Border>
          </StackPanel>
         </Expander>
        </StackPanel>

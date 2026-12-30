@@ -8,7 +8,7 @@ namespace TwinBoot {
  internal static class SataReview {
     public const string Sums="EFI.SHA256",Done="N24READY.TXT";
     public static string Menu(bool radio,bool wifi,bool audio){
-        return "AB"+(radio?"RT":"")+(wifi?"WF":"")+"SM"+(audio?"CL":"")+(radio?"KH":"");
+        return "AB"+(radio?"RT":"")+(wifi?"WF":"")+"SM"+(audio?"CL":"")+(radio?"KH":"")+"VGE"+(audio?"D":"")+"P"+(radio&&wifi?"N":"")+(radio?"J":"")+(wifi?"Y":"");
     }
     public static void Ready(string root,string digest){
         string path=Path.Combine(root,Done);Util.NoLink(path);
@@ -62,23 +62,24 @@ namespace TwinBoot {
             else yield return p;
         }
     }
-    internal static bool Basic(string mode){return mode=="OC"||new[]{"N24T","N24F","N24S","N24M","N24C","N24K"}.Contains(mode);}
+    internal static bool Basic(string mode){return mode=="OC"||new[]{"N24T","N24F","N24S","N24M","N24C","N24K","N24V"}.Contains(mode);}
     internal static List<string> Components(string mode,bool lan,bool audio,bool radio,bool map){
         var names=new List<string>{"Lilu","VirtualSMC",Basic(mode)?"WhateverGreen":"HackbookRadeon"};
         if(mode=="N24S"||mode=="N24M")return names;
         if(UsesMap(mode))names.Add("RestrictEvents");
-        if(lan)names.Add("LucyRTL8125Ethernet");
+        if(lan)names.Add(DriverRules.LegacyLan(mode)?DriverRules.Old:DriverRules.Lan);
         if(audio)names.Add("AppleALC");
+        if(mode=="N24P")names.AddRange(new[]{"AMDZenPM","AMDZenSMC"});
         if(map&&UsesMap(mode))names.Add("B550Ports");
-        if(radio&&new[]{"N24R","N24T","N24W","N24F","N24K","N24H"}.Contains(mode))
+        if(radio&&new[]{"N24R","N24T","N24W","N24F","N24K","N24H","N24J"}.Contains(mode))
             names.AddRange(new[]{"RealtekBluetoothFirmware","BlueToolFixup","RealtekBTPatcher"});
-        if(mode=="N24W"||mode=="N24F")names.Add("AirportRTW");
+        if(mode=="N24W"||mode=="N24F"||mode=="N24N"||mode=="N24Y")names.Add("AirportRTW");
         return names;
     }
     static bool UsesMap(string mode){
-        return mode!="OC"&&mode!="N24S"&&mode!="N24M"&&mode!="N24C";
+        return mode!="OC"&&mode!="N24S"&&mode!="N24M"&&mode!="N24C"&&mode!="N24V";
     }
-    internal static void ValidatePins(Dictionary<string,string> files,string selectorHash,byte[] pins, string mapped=null){
+    internal static void ValidatePins(Dictionary<string,string> files,string selectorHash,byte[] pins, string mapped=null,Hardware hw=null){
         var known=new Dictionary<string,string>(StringComparer.Ordinal);
         foreach(string line in Util.Utf8.GetString(pins).Split(new[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries)){
             var x=line.Split('\t');
@@ -95,7 +96,7 @@ namespace TwinBoot {
         var modes=new HashSet<string>(StringComparer.Ordinal);
         foreach(var pair in files){
             if(fixedFiles.ContainsKey(pair.Key))continue;
-            var match=Regex.Match(pair.Key,@"\AEFI/(OC|N24[BRWTFSMCLKH])/(.+)\z");
+            var match=Regex.Match(pair.Key,@"\AEFI/(OC|N24[BRWTFSMCLKHVGEDPNJY])/(.+)\z");
             Util.Require(match.Success,"清单中有未授权的引导目录。");
             string mode=match.Groups[1].Value,child=match.Groups[2].Value;
             modes.Add(mode);
@@ -105,12 +106,15 @@ namespace TwinBoot {
             }
             if(child=="config.plist")continue; // generated locally and bound to this receipt
             string hash,k=child.StartsWith("Kexts/",StringComparison.Ordinal)?child:"EFI/OC/"+child;
-            Util.Require(known.TryGetValue(k,out hash)&&hash==pair.Value,"EFI 中的上游组件不属于固定版本。");
+            Util.Require(known.TryGetValue(k,out hash)&&DriverRules.Expected(k,hash,mode,hw)==pair.Value,"EFI 中的上游组件不属于固定版本。");
         }
         Util.Require(modes.Contains("OC")&&modes.Contains("N24B")&&modes.Contains("N24R")==modes.Contains("N24T")&&modes.Contains("N24W")==modes.Contains("N24F"),"缺少对应的回退入口。");
         bool radio=modes.Contains("N24R"),audio=modes.Contains("N24C");
         Util.Require(modes.Contains("N24M")&&modes.Contains("N24S")&&modes.Contains("N24L")==audio&&
             modes.Contains("N24K")==radio&&modes.Contains("N24H")==radio,"缺少备用硬件配置或配对入口。");
+        Util.Require(new[]{"N24V","N24G","N24E","N24P"}.All(modes.Contains)&&modes.Contains("N24D")==audio&&
+            modes.Contains("N24J")==radio&&modes.Contains("N24Y")==modes.Contains("N24W")&&modes.Contains("N24N")==(radio&&modes.Contains("N24W")),"专用驱动入口不完整。");
+        Util.Require(hw!=null||(!radio&&!modes.Contains("N24W")),"未提供本机无线模块核验记录。");
         bool wired=files.ContainsKey("EFI/OC/Kexts/LucyRTL8125Ethernet.kext/Contents/MacOS/LucyRTL8125Ethernet");
         foreach(string mode in modes){
             string prefix="EFI/"+mode+"/";
@@ -128,7 +132,8 @@ namespace TwinBoot {
                 Util.Require(files.ContainsKey(prefix+key),"启动配置不完整。");
         }
     }
-    public static void Review(string root,string expected,string selectorHash,byte[] pins,string lanPath=""){
+    public static void Review(string root,string expected,string selectorHash,byte[] pins,DriverPlan plan){
+        Util.Require(plan!=null&&plan.Hw!=null,"尚未核对本次硬件选项。");
         string index=Path.Combine(root,Sums);
         Util.NoLink(index);Util.Require(Regex.IsMatch(expected??"",@"\A[0-9a-f]{64}\z")&&File.Exists(index)&&new FileInfo(index).Length<256*1024,"引导索引不存在。");
         var data=File.ReadAllBytes(index);Util.Require(Util.Sha(data)==expected,"引导索引发生变化。");
@@ -140,7 +145,7 @@ namespace TwinBoot {
         Util.Require(allowed.Count>20&&allowed.Count<512&&allowed.ContainsKey("EFI/BOOT/BOOTX64.EFI")&&allowed["EFI/BOOT/BOOTX64.EFI"]==selectorHash&&allowed.ContainsKey("EFI/OC/OpenCore.efi")&&allowed.ContainsKey("EFI/N24B/OpenCore.efi"),"引导程序不属于本版本。");
         string mapped=null;
         // Only build paths using a fixed directory list, never untrusted index text.
-        foreach(string dir in new[]{"N24B","N24R","N24T","N24W","N24F","N24L","N24K","N24H"}){
+        foreach(string dir in DriverRules.Modes.Where(UsesMap)){
             string key="EFI/"+dir+"/"+PortMap.Item;
             if(!allowed.ContainsKey(key))continue;
             Util.CheckDir(root);
@@ -153,11 +158,12 @@ namespace TwinBoot {
                 Util.Require(allowed[key]==digest&&(mapped==null||mapped==digest),"不同入口的端口表或摘要不一致。");mapped=digest;
             }
         }
-        ValidatePins(allowed,selectorHash,pins,mapped);
-        var gate=new ProfileGate(lanPath);
+        ValidatePins(allowed,selectorHash,pins,mapped,plan.Hw);
+        var gate=new ProfileGate(plan.LanPath);
         bool audio=allowed.ContainsKey("EFI/N24C/config.plist"),radio=allowed.ContainsKey("EFI/N24R/config.plist");
         bool lan=allowed.ContainsKey("EFI/OC/Kexts/LucyRTL8125Ethernet.kext/Contents/MacOS/LucyRTL8125Ethernet");
-        foreach(string mode in new[]{"OC","N24B","N24R","N24T","N24W","N24F","N24S","N24M","N24C","N24L","N24K","N24H"}){
+        plan.Check(lan,audio,radio,allowed.ContainsKey("EFI/N24W/config.plist"),mapped);
+        foreach(string mode in DriverRules.Modes){
             string key="EFI/"+mode+"/config.plist";
             if(!allowed.ContainsKey(key))continue;
             Util.CheckDir(root);string local=root;
@@ -168,6 +174,7 @@ namespace TwinBoot {
                 gate.Inspect(mode,bytes,Components(mode,lan,audio,radio,mapped!=null));
             }
         }
+        gate.Finish(plan);
         var files=Members(Path.Combine(root,"EFI")).Take(513).ToArray();
         Util.Require(files.Length==allowed.Count,"引导文件数量有变化。");
         foreach(string path in files){

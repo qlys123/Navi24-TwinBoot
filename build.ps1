@@ -17,7 +17,7 @@ New-Item -ItemType Directory -Force -Path $gen | Out-Null
 if(Test-Path -LiteralPath "$root\resources\app.manifest"){$common+="/win32manifest:$root\resources\app.manifest"}
 $base=@("$root\src\Common.cs","$root\src\Hardware.cs")
 if(Test-Path -LiteralPath "$root\src\Switcher.cs"){
-  $switchArgs=$common+@('/target:winexe',"/out:$Out\$([char]0x8FDB)$([char]0x5165)macos.exe",'/main:TwinBoot.Switcher')+$base+@("$root\src\BootRead.cs","$root\src\Switcher.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs","$root\src\ProfileXml.cs")
+  $switchArgs=$common+@('/target:winexe',"/out:$Out\$([char]0x8FDB)$([char]0x5165)macos.exe",'/main:TwinBoot.Switcher')+$base+@("$root\src\BootRead.cs","$root\src\Switcher.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs","$root\src\ProfileXml.cs","$root\src\DriverRules.cs")
   if(Test-Path -LiteralPath "$root\resources\app.ico"){$switchArgs+="/win32icon:$root\resources\app.ico"}
   & $compiler @switchArgs
   if($LASTEXITCODE){throw 'Switcher build failed'}

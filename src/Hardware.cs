@@ -101,6 +101,13 @@ namespace TwinBoot {
         return route.ToString();
     }
     internal int ApertureMiB;
+    // Raw live counts precede duplicate label removal. Exclude composite MI
+    // interfaces from the physical Bluetooth count.
+    internal int WifiFunctions=-1,RadioDevices=-1;
+    // Persist vetoes, never raw paths or an assertion that a device is trusted.
+    // This keeps identical IDs ambiguous after report de-duplication and export.
+    public bool WifiAmbiguous {get;set;}
+    public bool BluetoothAmbiguous {get;set;}
     internal int FastBootSetting=-1;
     internal int Hdmi,Dp,OtherDisplay;
     internal bool WideWindow {get{return new[]{512,1024,2048,4096}.Contains(ApertureMiB);}}
@@ -115,10 +122,10 @@ namespace TwinBoot {
     [ScriptIgnore] public bool Exact {get{return BoardOK && Regex.IsMatch(Board,@"(?i)\bB550M\s+X\s+AORUS\s+ELITE\s+WI[\s-]*FI\s*7\b");}}
     [ScriptIgnore] public bool GpuOK {get{return Cards.Count==1 && Cards[0].Target;}}
     [ScriptIgnore] public bool Lan {get{return Devices.Any(x=>x.StartsWith("PCI 10EC:8125 "));}}
-    [ScriptIgnore] public bool Wifi {get{return Devices.Any(x=>x.StartsWith("PCI 10EC:8922 ")||x.StartsWith("PCI 10EC:892B "));}}
+    [ScriptIgnore] public bool Wifi {get{return !WifiAmbiguous&&(WifiFunctions<0||WifiFunctions==1)&&Devices.Count(x=>x.StartsWith("PCI 10EC:8922 ",StringComparison.Ordinal)||x.StartsWith("PCI 10EC:892B ",StringComparison.Ordinal))==1;}}
     public static readonly string[] BtKeys={"0BDA:8922","0BDA:D922","0BDA:D923","13D3:3616","13D3:3617","0489:E130"};
     public static bool IsRadio(string s){return s!=null && BtKeys.Any(x=>s==x||s.StartsWith(x+" ",StringComparison.Ordinal));}
-    [ScriptIgnore] public bool Bt {get{return Devices.Any(x=>x.StartsWith("USB ")&&IsRadio(x.Substring(4)));}}
+    [ScriptIgnore] public bool Bt {get{return !BluetoothAmbiguous&&(RadioDevices<0||RadioDevices==1)&&Devices.Any(x=>x.StartsWith("USB ")&&IsRadio(x.Substring(4)));}}
     [ScriptIgnore] public bool Audio {get{return Devices.Any(x=>x.StartsWith("HDA 10EC:1220 ")||x.StartsWith("HDA 10EC:1168 "));}}
     [ScriptIgnore] public bool Pair {
       get {return Disks.Count(x=>x.Candidate)==1 && Disks.Any(x=>x.Checked && x.Bus=="NVMe" && x.IsPm && x.Boot) && !Disks.Any(x=>x.System && (!x.IsPm || !x.Boot)) && Disks.Any(x=>x.System && x.IsPm);}
@@ -137,7 +144,12 @@ namespace TwinBoot {
             foreach(var p in d.Parts) {Util.Require(p!=null && p.Number>0 && p.Number<=1024 && p.Bytes>=0,"分区字段异常。");p.Type=Util.Clean(p.Type,16);}
         }
         Util.Require(Disks.Select(d=>d.Number).Distinct().Count()==Disks.Count,"报告中的磁盘号重复。");
-        Devices=Devices.Select(x=>Util.Clean(x,118)).Distinct().ToList();
+        var clean=Devices.Select(x=>Util.Clean(x,118)).ToList();
+        int radios=clean.Count(x=>x.StartsWith("USB ",StringComparison.Ordinal)&&IsRadio(x.Substring(4)));
+        int wlan=clean.Count(x=>x.StartsWith("PCI 10EC:8922 ",StringComparison.Ordinal)||x.StartsWith("PCI 10EC:892B ",StringComparison.Ordinal));
+        if(wlan>1||(wlan>0&&WifiFunctions>=0&&WifiFunctions!=1))WifiAmbiguous=true;
+        if((RadioDevices<0?radios>1:RadioDevices>1)||(radios>0&&RadioDevices==0))BluetoothAmbiguous=true;
+        Devices=clean.Distinct().ToList();
         foreach(string x in Controllers) Util.Require(Regex.IsMatch(x??"",@"\A[0-9A-F]{4}:[0-9A-F]{4}(?: [0-9A-F]{8})?\z"),"USB 控制器标识无效。");
         foreach(var p in Ports){
             Util.Require(p!=null && Controllers.Contains(p.Controller) && p.Port>=1 && p.Port<=255 && new[]{0,3,8,9,10,255}.Contains(p.Kind),"USB 端口信息无效。");
@@ -159,6 +171,7 @@ namespace TwinBoot {
         if(Cards.Count==0)s.AppendLine("显　卡    未读到物理显卡。请检查 Windows 驱动。");
         s.AppendLine("显卡厂商    "+(String.IsNullOrEmpty(GpuMaker)?"未填，核对卡身与 SUBSYS":GpuMaker));
         s.AppendLine("显示输出    "+Cable+"   ·   "+(GpuOK?"型号与 ID 初步吻合，仍需核对实卡及输出口":"未核实唯一 6500 XT 4GB"));
+        if(WifiAmbiguous||BluetoothAmbiguous)s.AppendLine("检测到重复或无法确认的无线设备。本次停用有歧义的匹配，请先拔下外接无线设备。");
         s.AppendLine("板载设备    "+(Lan?"RTL8125 已识别":"8125 未核实")+"   ·   "+(Wifi?"RTL8922AE 候选":"8922AE 未核实")+"   ·   "+(Audio?"ALC1220 系列候选":"ALC1220 未核实"));
         s.AppendLine("蓝牙    "+(Bt?"USB 匹配板载候选与固件表 · 待测配对":"未匹配到已核对的板载 USB ID"));
         s.AppendLine("USB    "+Controllers.Count+" 个 xHCI 控制器   ·   已观察 "+Ports.Count+" 个逻辑端口");
@@ -233,7 +246,7 @@ namespace TwinBoot {
     static void Pnp(Hardware h) {
         var controllers=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var plugs=new List<Tuple<string,string,bool>>();
-        int lanCount=0;string lanLocation="";bool allDevices=false;
+        int lanCount=0,wlanCount=0;h.WifiFunctions=0;h.RadioDevices=0;string lanLocation="";bool allDevices=false;
         IntPtr set=SetupDiGetClassDevs(IntPtr.Zero,null,IntPtr.Zero,6);if(set==new IntPtr(-1))return;
         try{
             for(uint i=0;i<32768;i++){
@@ -250,6 +263,7 @@ namespace TwinBoot {
                 string full=id+(sub==""?"":" SUBSYS "+sub)+(rev==""?"":" REV "+rev);
                 string cls=Prop(set,di,7),compat=Prop(set,di,2).ToUpperInvariant();
                 string loc=Prop(set,di,35).Split('\0')[0].ToUpperInvariant();
+                if(pci&&(id=="10EC:8922"||id=="10EC:892B"))wlanCount++;
                 if(pci&&id=="10EC:8125"){
                     lanCount++;
                     if(compat.Contains("CC_0200")&&sub.Length==8&&sub.EndsWith("1458",StringComparison.Ordinal))
@@ -272,6 +286,7 @@ namespace TwinBoot {
             }
         }finally{SetupDiDestroyDeviceInfoList(set);}
         if(allDevices&&lanCount==1)h.LanLocation=lanLocation;
+        if(allDevices){h.WifiFunctions=wlanCount;h.RadioDevices=plugs.Count(x=>Hardware.IsRadio(x.Item2));}
         foreach(var item in plugs){
             var match=Regex.Match(item.Item1,@"^(.+)#USBROOT\(\d+\)#USB\((\d+)\)$");
             string ctrl;int port;

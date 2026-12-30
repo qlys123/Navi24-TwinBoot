@@ -1,12 +1,14 @@
 # Navi 24 双盘引导助手
 
-**1.5.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
+**1.6.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
 
-[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.5.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.5.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.5.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md)
+[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.6.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.6.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.6.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md)
 
-已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.5.0/Navi24-Desk-1.5.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command`，保留已有 EFI 和系统分区。[查看桌面说明](docs/Desk.txt)
+已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.6.0/Navi24-Desk-1.6.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command`，保留已有 EFI 和系统分区。[查看桌面说明](docs/Desk.txt)
 
-**本版更新**　下载恢复镜像时遇到空响应，会等待、重新取得 Apple 的签名清单并核对原产品，接着从中断位置继续。macOS 助手新增 U 开启无线、V 识别本次网页请求的出口、G 检查显卡离屏绘制。已装 1.4 的设备可以只装独立助手，两个版本的桌面入口可以并存。未完成分区与制作请继续用原版。
+**1.6 驱动更新**　直装按实测硬件收窄 RX 6500 XT、无线和蓝牙的匹配范围。启动器在选盘前显示实际驱动组合。常用入口更新有线驱动，保留 A、E 等回退选项。设备助手新增 Z 核对扩展与 CPU 传感器。[查看验证结果和实机边界](docs/Validation.md)。
+
+**已装用户**　只更新桌面助手不会更改当前 EFI，旧版启动器不会自动获得新的启动选项。1.5 的桌面工具可与 1.6 共存。已有系统请勿按新盘流程重装。未完成的安装继续使用原版。
 
 ![中文启动器首页](screens/launcher.png)
 
@@ -27,7 +29,7 @@
 2. 先看体检中标为“阻止”的项目。展开 **主板与驱动选项** 复核声卡布局、内部 USB、内置有线标记、蓝牙、无线和 ReBAR。条件通过后，程序在普通用户进程核验运行包、驱动与 Apple 来源，离线模式会读完整包。再到管理员窗口核对 PM9A1 和 870 EVO，按界面输入当次盘号确认。程序自动建分区，按实测硬件选取驱动，从 GitHub 和 Apple 获取并校验文件。完整准备约下载 16.6 GB。需要时可从同一入口继续。已完整分区并核验本地标记后，重试不再执行格式化。
 3. 校验完成后批准把新建的 512 MiB 引导区标记为 EFI。保存工作，重启按 F12 选 870 EVO 的 UEFI 项。先试 B，黑屏回 A，仍卡住再试 S 和 M。OpenCore 中选 **NAVI24 (dmg)**，未显示时按空格。
 4. 从有权使用的恢复环境“实用工具 → 终端”执行下方第一条命令。按提示核对专用分区，再确认 APFS。Apple 安装器中亲自选 **MacLab**。每次重启用 F12 回到 870 EVO，优先选 macOS Installer，完成后选 MacLab。
-5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按后续提示可分别创建 **Navi24 体检.command**、**Navi24 兼容播放.command** 和 **Navi24 设备助手 1.5.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
+5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按后续提示可分别创建 **Navi24 体检.command**、**Navi24 兼容播放.command** 和 **Navi24 设备助手 1.6.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
 
 ```bash
 # 恢复环境，首次安装
@@ -56,7 +58,7 @@ bash /Volumes/NAVI24/Verify.command quick
 
 仅下载启动器即可联网准备。启动器固定运行包版本、大小、SHA-256 和 GitHub 资产 ID。驱动从[固定上游](dependencies.json)获取，核对[存档及文件摘要](data/Pinned.tsv)。完整 Apple 包分成四段直接写到安装区。
 
-在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.5.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
+在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.6.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
 
 安装前预检会实际读取两个 Apple 文件的样本。若只收到开头而后续一直为空，程序分阶段延长等待，支持取消。遇到限流、拒绝访问、签名不匹配、目标变化或错误区间会停止。网络不稳定时可优先在另一台电脑准备好整包。
 
@@ -64,7 +66,7 @@ bash /Volumes/NAVI24/Verify.command quick
 
 ## 黑屏排查和安装资料复核
 
-从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0、1.3.0、1.4.0 和 1.5.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
+从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0、1.3.0、1.4.0、1.5.0 和 1.6.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
 
 管理页的 **只读检查切换条件** 单独请求管理员权限，复查现有 UEFI 记录和两盘关系。**定位进入macos.exe** 只选中文件。两项都不执行重启。切换仍须双击安装资料区根目录下的工具并确认。
 
@@ -74,7 +76,7 @@ bash /Volumes/NAVI24/Verify.command quick
 
 ## 按故障选择入口
 
-按空格可暂停第一层菜单。首次准备好网线和有线键鼠，直连一台显示器。先确认稳定开机，再一次加一项功能。菜单会省略未匹配或关闭的选项，最多 12 个。一个制作任务的各入口共用一套平台身份。
+按空格可暂停第一层菜单。首次准备好网线和有线键鼠，直连一台显示器。先确认稳定开机，再一次加一项功能。菜单会省略未匹配或关闭的选项，最多 20 个。一个制作任务的各入口共用一套平台身份。
 
 | 需要排查的功能 | 基础显示 | 试验显卡 | 与日常入口的区别 |
 | --- | --- | --- | --- |
@@ -85,6 +87,13 @@ bash /Volumes/NAVI24/Verify.command quick
 | 蓝牙键鼠 | K | H | T 或 R 出现 BLE 连接异常时试用，不加载 Wi-Fi |
 | 精简排查 | S | — | 只保留 Lilu、VirtualSMC、WhateverGreen 三个扩展 |
 | UEFI 内存映射 | M | — | 在 S 的基础上切换 SetupVirtualMap |
+| 高分辨率引导黑屏 | V | G | 请求 1920×1080 引导，系统桌面另行选择 |
+| 显卡或新版网卡异常 | — | E | 使用上游原始显卡匹配表及旧有线驱动 |
+| 冷启动没声音 | — | D | 保留主布局，延迟板载音频控制器初始化 500 毫秒 |
+| CPU 监测 | — | P | 只请求传感器读取。进入桌面后用设备助手 Z 核对 |
+| 排查蓝牙共存 | — | N | 无线、蓝牙均可用时单独试 Wi-Fi |
+| 蓝牙空闲掉线 | — | J | 只试蓝牙，取消蓝牙扩展自身的 USB 空闲请求，可能增加功耗 |
+| 能扫描但协商不稳 | — | Y | 只试无线，请求关闭 VHT 和 2.4 GHz HT40，可能降速 |
 
 ![QEMU 中实际显示的引导菜单](screens/menu.png)
 
@@ -99,15 +108,19 @@ bash /Volumes/NAVI24/Verify.command quick
 | 临时保持唤醒 | T | 选择 15、30、60 分钟，窗口内运行，不改长期设置 |
 | 打开 Wi-Fi | U | 仅在唯一识别且关闭时提供，确认后重新核实，开启并回读。可能自动加入已知网络 |
 | 联网与出口 | V | 经确认访问一次 Apple 测试页。在本机比对请求所用地址、活动接口和前后默认路由。不指定出口，无法唯一匹配时留作未知 |
+| 驱动版本和监测 | Z | 区分两代网卡、显卡和蓝牙驱动。采样前后均确认只读才显示 Tdie、封装功耗、最高有效频率和平均 C0 占比 |
 | 显卡 | G | 保存工作，按 Y 后做 8 轮 Metal 计算。通过后另起进程画 4 帧并逐像素比对。实验驱动可能黑屏或重启 |
 
 助手在本地运行，不需要常驻或访问安装盘。用户名下的默认音频选择会保留，在 O 或 I 选回原设备即可。蓝牙通话音质下降时可尝试[切换麦克风](https://support.apple.com/zh-cn/102217)。播放器下载也需另行确认。
 
 ## 主板与功能验证
 
-- 直装在网卡 ID、技嘉子系统、设备类别和本机 PCI 位置都能唯一核实时，才提供 RTL8125 内置选项。只向相应网卡写入引导属性。A、C、S、M 都保留原有属性。系统是否把首个网络接口识别为内置要到桌面实测，不自动重排接口或保证 Apple 服务登录。
-- [板载设备规格](https://www.gigabyte.com/Motherboard/B550M-X-AORUS-ELITE-WIFI7/sp)给出的无线模块为 RTL8922AE。蓝牙固件更新到 [1.0.3](https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/tag/1.0.3)。W / F 使用 [AirportRTW](https://github.com/souissiak1-maker/AirportRTW) 的 Sequoia 试验版。这里保留系统保护设置，上游所列前提并不全部满足，驱动可能无法加载。无法保证 Wi-Fi 7、AirDrop、接力和蓝牙配对。安装优先使用 2.5GbE 有线网，桌面另可试 [iPhone USB 个人热点](https://support.apple.com/zh-cn/119837)，注意流量费用。
-- 主板声卡按 [AppleALC 布局表](https://github.com/acidanthera/AppleALC/blob/1.9.8/Resources/ALC1220/Info.plist)区分 ALC1220 与 S1220A。B 和蓝牙、无线等入口引入 [RestrictEvents](https://github.com/acidanthera/RestrictEvents)，用于处理 Ryzen 名称、MacPro7,1 插槽与内存警告。A、C、S、M 保留更少的附加组件。
+- **有线**　上游已[停止维护旧驱动](https://github.com/Mieze/LucyRTL8125Ethernet/blob/v1.2.5/README.md)。已匹配的常规入口采用 [RTL812xLucy 1.1.4](https://github.com/Mieze/RTL812xLucy/releases/tag/v.1.1.4)。A、C、V、E 用 LucyRTL8125Ethernet 1.2.5。S、M 省略附加网卡。两个版本分开加载。
+- **设备匹配**　先验证原包和选定文件。仅生成三个未签名扩展的 IOKit 匹配表，核验全部派生摘要。RX 6500 XT 保留 743F 的 4 组 PCI 规则和服务项。直装保留唯一板载 Wi-Fi PCI ID 及蓝牙 USB ID。跨机参考模式保留主板家族 2 组 Wi-Fi、6 组蓝牙候选。驱动二进制、固件、依赖和签名文件保持上游原值。Z 检查扩展版本，不替代硬件测试。
+- **CPU**　P 入口单独使用 [AMDZen 0.0.4](https://github.com/Dino-VN/AMDZen/releases/tag/v0.0.4) 的 PM 与 SMC 组件，并传入 `-amdzenro amdzen.gov=none amdzen.idle=0`。不安装其管理软件或虚拟化模块。传感器未验证时回到 B 或 A，勿据此调整硬件。
+- 直装在网卡 ID、技嘉子系统、设备类别和本机 PCI 位置都能唯一核实时，才提供 RTL8125 内置选项。只向相应网卡写入引导属性。A、C、S、M、V 都保留原有属性。系统是否把首个网络接口识别为内置要到桌面实测，不自动重排接口或保证 Apple 服务登录。
+- [板载设备规格](https://www.gigabyte.com/Motherboard/B550M-X-AORUS-ELITE-WIFI7/sp)给出的无线模块为 RTL8922AE。蓝牙固件更新到 [1.0.3](https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/tag/1.0.3)。W / F、N、Y 使用 [AirportRTW](https://github.com/souissiak1-maker/AirportRTW) 的 Sequoia 试验版。这里保留系统保护设置，上游所列前提并不全部满足，驱动可能无法加载。无法保证 Wi-Fi 7、AirDrop、接力和蓝牙配对。安装优先使用 2.5GbE 有线网，桌面另可试 [iPhone USB 个人热点](https://support.apple.com/zh-cn/119837)，注意流量费用。
+- 主板声卡按 [AppleALC 布局表](https://github.com/acidanthera/AppleALC/blob/1.9.8/Resources/ALC1220/Info.plist)区分 ALC1220 与 S1220A。B 和蓝牙、无线等入口引入 [RestrictEvents](https://github.com/acidanthera/RestrictEvents)，用于处理 Ryzen 名称、MacPro7,1 插槽与内存警告。A、C、S、M、V 保留更少的附加组件。
 - 双击体检工具，回车做快速检查，2 测视频，3 加测 Metal，4 查看显示、声道、麦克风通道、内部 USB、蓝牙开关与已连接数量、以太网速率、Wi-Fi 和 870 EVO 的 TRIM。可自行选择左右声道试听、复查设备或对比手动睡眠前后状态。5 用同一 720p 合成帧逐项重建最多 60 次解码会话，检查七组亮度和色度。体检不主动联网，不录音。
 - 兼容播放尝试用 CPU 解码本地视频。优先检查已有的 VideoLAN 签名版 VLC，缺少适用版本时经单独确认才获取 [Intel 3.0.24](https://download.videolan.org/pub/videolan/vlc/3.0.24/macosx/)，会核验摘要、应用签名和系统准入。按 Command + O 选文件，先试 720p 或 1080p。不修改默认播放器，无法补齐硬件解码、Metal 或 DRM。
 

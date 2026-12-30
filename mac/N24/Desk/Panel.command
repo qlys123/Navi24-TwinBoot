@@ -292,6 +292,93 @@ graphics(){
         echo '  4 帧离屏绘制像素全部吻合。仍须实测桌面、视频、睡眠和冷启动。'
     else echo '  未能确认绘制，不能据此认定桌面加速稳定。';fi
 }
+# Only fixed bundle IDs and versions; never echo a kmutil line or a sysctl value.
+driver_state()(
+    set -o pipefail
+    /usr/bin/kmutil showloaded 2>/dev/null | /usr/bin/awk '
+        BEGIN {
+            ids["io.github.gethackbook.radeon"]="hbr"; want["hbr"]="(0.2.2)"
+            ids["as.vit9696.WhateverGreen"]="weg"; want["weg"]="(1.7.1)"
+            ids["com.insanelymac.RTL812xLucy"]="lan"; want["lan"]="(1.1.402)"
+            ids["com.insanelymac.LucyRTL8125Ethernet"]="old"; want["old"]="(1.2.500)"
+            ids["as.vit9696.AppleALC"]="alc"; want["alc"]="(1.9.8)"
+            ids["com.senmiko.AirportRTW"]="wlan"; want["wlan"]="(2.3.3)"
+            ids["com.realtek.RealtekBluetoothFirmware"]="bt"; want["bt"]="(1.0.3)"
+            ids["com.realtek.RealtekBTPatcher"]="patch"; want["patch"]="(1.0.3)"
+            ids["as.acidanthera.BlueToolFixup"]="blue"; want["blue"]="(2.7.2)"
+            ids["com.dinovn.AMDZenPM"]="pm"; want["pm"]="(0.0.4)"
+            ids["com.dinovn.AMDZenSMC"]="smc"; want["smc"]="(0.0.4)"
+            ids["as.vit9696.VirtualSMC"]="vsmc"; want["vsmc"]="(1.3.8)"
+            ids["as.vit9696.Lilu"]="lilu"; want["lilu"]="(1.7.2)"
+            ids["as.vit9696.RestrictEvents"]="rev"; want["rev"]="(1.1.6)"
+        }
+        {
+            for(i=1;i<=NF;i++)if($i in ids){
+                k=ids[$i]
+                seen[k]++
+                if(i<NF && $(i+1)==want[k])valid[k]++
+            }
+        }
+        function present(k){return (seen[k]==1 && valid[k]==1)}
+        function state(k){return present(k)?"已加载":(seen[k]?"版本或数量异常":"未确认")}
+        END{
+            if(!length_seen()){
+                print "  系统没有返回可识别的扩展列表，无法判断驱动加载状态。"
+                exit 1
+            }
+            print "  驱动记录    按系统加载列表和版本核对，仍需测试实物。"
+            print "  核心        Lilu " state("lilu") "    VirtualSMC " state("vsmc") "    RestrictEvents " state("rev")
+            if(seen["weg"] && seen["hbr"])print "  显卡        两套显卡扩展同时出现。先用 S 回退并检查 EFI。"
+            else if(seen["weg"])print "  显卡        WhateverGreen " state("weg") "，基础显示配置不验证 Metal。"
+            else print "  显卡        HackbookRadeon " state("hbr") "，用 G 测计算和绘制。"
+            if(seen["old"] && seen["lan"])print "  有线        发现两代网卡扩展，先用 S 检查引导配置。"
+            else if(seen["old"])print "  有线        LucyRTL8125Ethernet " state("old") "，旧版回退。"
+            else print "  有线        RTL812xLucy " state("lan") "，新驱动异常可用 E 或 A 对照。"
+            print "  板载音频    AppleALC " state("alc") "，冷启动无声可在下次启动试 D。"
+            print "  无线        AirportRTW " state("wlan") "，按 1 核对网口和路由，协商不稳可试 Y。"
+            if(present("bt")&&present("blue")&&present("patch"))print "  蓝牙        三个扩展已加载，仍需配对和唤醒测试，空闲后断开可试 J。"
+            else if(seen["bt"]||seen["blue"]||seen["patch"])print "  蓝牙        固件 " state("bt") "    BlueToolFixup " state("blue") "    补丁 " state("patch")
+            else print "  蓝牙        未确认加载。可在启动菜单单独试 R 或 T。"
+            if(!seen["pm"]&&!seen["smc"]){
+                print "  CPU         本次没有传感器扩展记录，开机选择 P 才会请求加载。"
+                exit 1
+            }
+            if(!present("pm")||!present("smc")||!present("vsmc")||!present("lilu")){
+                print "  CPU         传感器依赖或版本不完整，跳过采样。"
+                exit 1
+            }
+        }
+        function length_seen(   x){for(x in seen)return 1;return 0}'
+)
+zen_read(){
+    local reason final heat power peak busy
+    reason=$(/usr/sbin/sysctl -n kern.amdzen.block_reason 2>/dev/null) || reason=""
+    if [ "$reason" != readonly ];then
+        echo '  CPU         未确认传感器处于只读模式。跳过读取，请回 B 或 A。'
+        return 0
+    fi
+    heat=$(/usr/sbin/sysctl -n kern.amdzen.tdie_mc 2>/dev/null) || heat=""
+    power=$(/usr/sbin/sysctl -n kern.amdzen.pkg_power_mw 2>/dev/null) || power=""
+    peak=$(/usr/sbin/sysctl -n kern.amdzen.freq_max_mhz 2>/dev/null) || peak=""
+    busy=$(/usr/sbin/sysctl -n kern.amdzen.busy_permille 2>/dev/null) || busy=""
+    final=$(/usr/sbin/sysctl -n kern.amdzen.block_reason 2>/dev/null) || final=""
+    if [ "$final" != readonly ];then
+        echo '  CPU         采样后的只读状态不一致，本次结果已丢弃。'
+        return 0
+    fi
+    printf '%s\n' "$heat" "$power" "$peak" "$busy" | /usr/bin/awk '
+        {if($0!~/^[0-9]+$/ || length($0)>6)bad=1; n[NR]=$0+0}
+        END{
+            if(bad||NR!=4||n[1]<=0||n[1]>125000||n[2]<=0||n[2]>500000||n[3]<=0||n[3]>8000||n[4]>1000){
+                print "  CPU         读数不全或越界，本次不显示。";exit
+            }
+            printf "  CPU 只读    Tdie %.1f °C    封装 %.1f W    最高有效频率 %d MHz    平均 C0 %.1f%%\n",n[1]/1000,n[2]/1000,n[3],n[4]/10
+            print "  以上为驱动最近一次采样值，可能存在偏差。未调整电压、频率或风扇。"
+        }'
+}
+drivers(){
+    if driver_state;then zen_read;fi
+}
 hold(){
     local t answer
     printf '  仅在本窗口临时防止系统闲置睡眠。屏幕可正常关闭，不更改电源计划。\n'
@@ -305,7 +392,7 @@ hold(){
         /usr/bin/caffeinate -i -t "$((60*t))" && echo '  本次保持唤醒已结束。' || echo '  未完成定时任务。';;
     esac
 }
-printf '\n  NAVI 24    /    设备助手    1.5.0\n'
+printf '\n  NAVI 24    /    设备助手    1.6.0\n'
 echo '  本地检查不联网，不写入报告。联网测试及下载播放器另行确认。'
 while :; do
     printf '\n  1    设备与网络状态             2    唤醒和重连对照\n'
@@ -316,7 +403,7 @@ while :; do
     printf '  W    无线设置                   N    网络与手机热点\n'
     printf '  D    显示器                     F    减少动画与透明效果\n'
     printf '  V    测试 Apple 连接和出口      U    打开 Wi-Fi\n'
-    printf '  G    Metal 计算和绘制\n'
+    printf '  G    Metal 计算和绘制             Z    驱动与 CPU 传感器\n'
     printf '  Q    退出                       回车查看状态\n\n  输入选项    '
     IFS= read -r option || exit 0
     case "$option" in
@@ -337,6 +424,7 @@ while :; do
        v|V) check_web;;
        u|U) enable_radio;;
        g|G) graphics;;
+       z|Z) drivers;;
        t|T) hold;;
        q|Q) exit 0;;
        *) echo '  没有执行操作，请选择菜单中的项目。';;

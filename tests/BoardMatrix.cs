@@ -25,11 +25,12 @@ namespace TwinBoot {
     public static int Run(string dest,string inputs){
         string lab=Util.Fresh(dest,"Profiles");var kit=new Assets();
         Drivers.Complete(kit,Path.Combine(lab,"Components"),new Options(),new Job(),inputs);
+        DriverCases.Check(kit);
         var boot=new BootKit(kit,lab);var keys=new HashSet<string>();
         int n=0,usb=0,radios=0,wifi=0;
         ProfileGate gate=null;string group="";Options normal=null;int checkedShapes=0,negative=0;
         Action<Options,bool,bool,bool> one=(o,trial,radio,wire)=>{
-            string folder=Path.Combine(lab,"P"+(++n).ToString("D3"));boot.Create(folder,o,trial,radio,wire);
+            string folder=Path.Combine(lab,"P"+(++n).ToString("D3"));boot.Create(folder,o,trial,radio,wire,group.Length==4&&DriverRules.NewModes.Contains(group.Substring(3))?group.Substring(3):"");
             string root=Path.Combine(folder,"EFI","OC");
             var c=Pl.Parse(File.ReadAllBytes(Path.Combine(root,"config.plist")));
             keys.Add(c.At("PlatformInfo/Generic/SystemUUID").Value);
@@ -42,12 +43,21 @@ namespace TwinBoot {
             Util.Require(args.Contains(" -radeondbg")== (o.DebugGpu&&trial)&&args.Contains("-radvesa")==!trial,"graphics flags");
             Util.Require(args.Split(' ').Contains("-rtbtlefix")==o.HidTrial&&(!o.HidTrial||(radio&&!wire)),"keyboard workaround isolated");
             Util.Require(list.Contains("AppleALC.kext")==o.UseSound&&args.Split(' ').Contains("alcid="+o.Layout)==o.UseSound,"audio layout");
-            Util.Require(list.Contains("LucyRTL8125Ethernet.kext")==o.UseNetwork,"LAN");
             Util.Require(list.Contains("RealtekBluetoothFirmware.kext")==radio&&list.Contains("AirportRTW.kext")==wire,"radio dependency grouping");
             string plist=Path.Combine(root,PortMap.Item);Util.Require(list.Contains("B550Ports.kext")==map&&File.Exists(plist)==map,"map/fallback");
             if(map){var data=File.ReadAllBytes(plist);PortMap.Check(data);usb++;}
             string mode=group;
             if(mode.Length==0)mode=wire?(trial?"N24W":"N24F"):radio?(trial?"N24R":"N24T"):trial?"N24B":"OC";
+            bool legacy=new[]{"OC","N24C","N24V","N24E"}.Contains(mode);
+            Util.Require(list.Contains("LucyRTL8125Ethernet.kext")== (o.UseNetwork&&legacy)&&list.Contains("RTL812xLucy.kext")== (o.UseNetwork&&!legacy),"isolated LAN");
+            bool low=mode=="N24G"||mode=="N24V";
+            Util.Require(c.At("UEFI/Output/Resolution").Value==(low?"1920x1080":"Max")&&!c.On("UEFI/Output/ForceResolution"),"GOP");
+            Util.Require(args.Contains(" alcdelay=500")== (mode=="N24D")&&(!args.Contains("alcdelay")||o.UseSound),"codec delay");
+            Util.Require(args.Contains(" -amdzenro amdzen.gov=none amdzen.idle=0")== (mode=="N24P")&&
+                list.Contains("AMDZenPM.kext")== (mode=="N24P")&&list.Contains("AMDZenSMC.kext")== (mode=="N24P"),"telemetry isolated");
+            Util.Require(args.Contains(" rtbtidle=0")== (mode=="N24J")&&(mode!="N24J"||(radio&&!wire&&!o.HidTrial)),"radio idle test");
+            Util.Require(args.Contains(" -novht -noht40")== (mode=="N24Y")&&(mode!="N24Y"||(!radio&&wire)),"WLAN constraints");
+            Util.Require(mode!="N24N"||(wire&&!radio&&!list.Contains("BlueToolFixup.kext")),"wireless without BT");
             if(mode=="OC"){normal=o;gate=new ProfileGate(o.LanPath);}
             var modules=SataReview.Components(mode,normal.UseNetwork,normal.UseSound,normal.Radio,normal.Map);
             var bytes=File.ReadAllBytes(Path.Combine(root,"config.plist"));
@@ -68,6 +78,8 @@ namespace TwinBoot {
                 reject(x=>x.Set("Misc/Security/SecureBootModel","Changed"));
                 reject(x=>x.Set("Kernel/Block",Pl.List()));
                 reject(x=>x.Set("UEFI/Drivers",Pl.List()));
+                reject(x=>x.Set("UEFI/Output/Resolution","1920x1080"));
+                reject(x=>x.Set("UEFI/Output/ForceResolution",true));
                 reject(x=>x.Set("Kernel/Patch",Pl.List()));
                 reject(x=>x.Set("Kernel/Add",Pl.List()));
                 reject(x=>x.Set("PlatformInfo/Generic/ROM",new byte[6]));
@@ -94,6 +106,10 @@ namespace TwinBoot {
             }
             if(o.Radio){
                 var hid=o.Hid();group="N24H";one(hid,true,true,false);group="N24K";one(hid,false,true,false);
+            }
+            foreach(var key in new[]{"V","G","E","D","P","N","J","Y"}){
+                if((key=="D"&&!o.UseSound)||(key=="N"&&!(o.Radio&&o.Wireless))||(key=="J"&&!o.Radio)||(key=="Y"&&!o.Wireless))continue;
+                group="N24"+key;one(o,key!="V",key=="J",key=="N"||key=="Y");
             }
             group="";Util.Require(!o.HidTrial&&o.UseSound==(o.Layout>0),"preserve default settings");
         };
@@ -143,7 +159,7 @@ namespace TwinBoot {
             one(o,true,true,false);one(o,false,true,false);
             one(o,true,true,true);one(o,false,true,true);compatibility(o);
         }
-        Util.Require(checkedShapes==n&&negative==22,"profile template checks");
+        Util.Require(checkedShapes==n&&negative==24,"profile template checks");
         Console.WriteLine("PASS structural validation of "+checkedShapes+" generated OC configs, "+negative+" altered templates rejected");
         Util.Require(keys.Count==1,"identity split");
         Console.WriteLine("PASS "+n+" real OpenCore configurations accepted by bundled ocvalidate, one shared local identity");

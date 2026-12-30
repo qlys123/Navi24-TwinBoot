@@ -31,8 +31,10 @@ static Guid loadedId={0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0,0xa0,0xc9,0x69,0x72,
 static Guid pathId={0x09576e91,0x6d3f,0x11d2,{0x8e,0x39,0,0xa0,0xc9,0x69,0x72,0x3b}};
 static Guid fsId={0x964e5b22,0x6459,0x11d2,{0x8e,0x39,0,0xa0,0xc9,0x69,0x72,0x3b}};
 static W *const files[]={L"\\EFI\\OC\\OpenCore.efi",L"\\EFI\\N24B\\OpenCore.efi",L"\\EFI\\N24R\\OpenCore.efi",L"\\EFI\\N24W\\OpenCore.efi",L"\\EFI\\N24T\\OpenCore.efi",L"\\EFI\\N24F\\OpenCore.efi",
-  L"\\EFI\\N24S\\OpenCore.efi",L"\\EFI\\N24M\\OpenCore.efi",L"\\EFI\\N24C\\OpenCore.efi",L"\\EFI\\N24L\\OpenCore.efi",L"\\EFI\\N24K\\OpenCore.efi",L"\\EFI\\N24H\\OpenCore.efi"};
-static const char keys[]="ABRWTFSMCLKH";
+  L"\\EFI\\N24S\\OpenCore.efi",L"\\EFI\\N24M\\OpenCore.efi",L"\\EFI\\N24C\\OpenCore.efi",L"\\EFI\\N24L\\OpenCore.efi",L"\\EFI\\N24K\\OpenCore.efi",L"\\EFI\\N24H\\OpenCore.efi",
+  L"\\EFI\\N24V\\OpenCore.efi",L"\\EFI\\N24G\\OpenCore.efi",L"\\EFI\\N24E\\OpenCore.efi",L"\\EFI\\N24D\\OpenCore.efi",L"\\EFI\\N24P\\OpenCore.efi",L"\\EFI\\N24N\\OpenCore.efi",
+  L"\\EFI\\N24J\\OpenCore.efi",L"\\EFI\\N24Y\\OpenCore.efi"};
+static const char keys[]="ABRWTFSMCLKHVGEDPNJY";
 enum { choices=sizeof(keys)-1 };
 _Static_assert(choices==sizeof(files)/sizeof(*files),"menu entry table");
 static B devicePath[8192];
@@ -184,6 +186,22 @@ U efi_main(H self,ST*sys) {
     o->color(o,15);o->print(o,L"\r\n   S   Minimal display only      M   Minimal + alternate UEFI map\r\n");
     if(present[8]&&present[9])o->print(o,L"   C   Basic + alternate audio   L   GPU + alternate audio\r\n");
     if(present[10]&&present[11])o->print(o,L"   K   Basic + BLE keyboard      H   GPU + BLE keyboard\r\n");
+    if(present[12]&&present[13])o->print(o,L"   V   Basic + 1080p boot        G   GPU + 1080p boot\r\n");
+    if(present[14]){
+       o->print(o,L"   E   Original GPU + old LAN");
+       if(present[15])o->print(o,L"    D   GPU + delayed audio");
+       o->print(o,L"\r\n");
+    }
+    if(present[16]){
+       o->print(o,L"   P   GPU + CPU sensors (RO)");
+       if(present[17])o->print(o,L"    N   GPU + Wi-Fi only");
+       o->print(o,L"\r\n");
+    }
+    if(present[18]||present[19]){
+       o->print(o,present[18]?L"   J   BT + no idle request      ":L"                                 ");
+       if(present[19])o->print(o,L"Y   Wi-Fi compatibility");
+       o->print(o,L"\r\n");
+    }
     o->color(o,7);o->print(o,L"\r\n   S / M omit add-on network, USB map and onboard audio drivers.\r\n");
  }
  o->color(o,7);o->print(o,L"\r\n   For Windows, use F12 and choose Windows Boot Manager.\r\n");

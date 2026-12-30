@@ -64,10 +64,13 @@ BEGIN { print "双盘引导助手    本次验收摘要"; print "" }
 /PM9A1_pattern=seen/ { protected_disk=1 }
 /^IO NVMe controllers=[1-9]/ { active_nvme=1 }
 /^com.apple.iokit.IONVMeFamily / { driver_nvme=1 }
-/[.]HackbookRadeon / { hbr=1 }
+/[.]HackbookRadeon / || $1=="io.github.gethackbook.radeon" { hbr=1 }
 /[.]WhateverGreen / { weg=1 }
 /[.]AirportRTW / { rtw=1 }
-/[.]LucyRTL8125Ethernet / { lucy=1 }
+/[.]LucyRTL8125Ethernet / { lucy=1; legacyLan=1 }
+/[.]RTL812xLucy / { lucy=1; newLan=1 }
+/[.]AMDZenPM / { zenPM=1 }
+/[.]AMDZenSMC / { zenSMC=1 }
 /[.]RealtekBluetoothFirmware / { rbt=1 }
 /^HBRService=present$/ { service++; }
 /^HBRService=multiple$/ { hbrConflict=1 }
@@ -118,7 +121,7 @@ function link(kind,    dev,num,up,down) {
      if(state[dev]=="inactive") down++
    }
  }
- if(!num) return (kind=="Wi-Fi"?(rtw?"扩展已加载，未确认原生接口。请回到有线网络。":"未确认原生接口。匹配后可用 F 或 W 复测，当前策略下驱动可能无法加载。"):(lucy?"有驱动记录，未发现网口。请复查设备和驱动。":"未确认以太网接口。"))
+ if(!num) return (kind=="Wi-Fi"?(rtw?"扩展已加载，未确认原生接口。请回到有线网络。":"未确认原生接口。可在已生成的 F、W 或 N 中复测，当前策略下驱动可能无法加载。"):(lucy?"有驱动记录，未发现网口。请复查设备和驱动。":"未确认以太网接口。"))
  if(up) return "观察到活动链路。还需实测地址分配、联网和重连。"
  if(down==num && kind=="PhoneUSB") return "接口未激活。检查数据线、个人热点和信任提示。"
  if(down==num) return (kind=="Wi-Fi"?"有接口，链路未激活。检查无线开关和连接状态。":"有接口，链路未激活。检查网线和交换机端口。")
@@ -133,7 +136,7 @@ END {
  else if(hbr && weg) print "显卡警告    检测到两套显卡扩展同时加载。请恢复本项目的单一配置。"
  else if(service) print "显卡    观察到实验驱动服务。显示和实际计算结果见下。"
  else if(hbr) print "显卡    实验扩展已加载，未确认设备服务已绑定。"
- else if(weg) print "显卡    观察到基础显示扩展。A、T、F、S、M、C、K 预期不启用加速。"
+ else if(weg) print "显卡    观察到基础显示扩展。A、T、F、S、M、C、K、V 预期不启用加速。"
  else print "显卡    未确认实验扩展或基础显示扩展。"
  if(service==1 && !hbrConflict){
     print "驱动阶段    库 " phase("HBRLibrary") "    图形 " phase("HBRGraphics") "    显示 " phase("HBRDisplay") "    机型策略 " phase("HBRPolicy")
@@ -158,14 +161,18 @@ END {
  print "H.264    " dec("H264")
  print "HEVC     " dec("HEVC")
  if(repeatmode)print "轮数为连续通过的独立解码会话数。使用同一 720p 合成样本，不能代表连播、吞吐量或编解码器全部规格。"
+ if(newLan && legacyLan)print "网卡警告  两代扩展同时出现，请核实 EFI。"
+ else if(newLan)print "网卡扩展  发现 RTL812xLucy 记录。网络异常可复测 E 或 A。"
+ else if(legacyLan)print "网卡扩展  发现旧版 LucyRTL8125Ethernet 记录。"
+ if(zenPM || zenSMC)print "传感器    " (zenPM && zenSMC?"观察到两个 AMDZen 扩展。请在设备助手按 Z 核实只读状态。":"扩展不完整，回 B 或 A 检查。")
  print "有线     " link("Ethernet")
  print "无线     " link("Wi-Fi")
  if(phone)print "手机USB  " link("PhoneUSB") " 使用个人热点可能消耗移动流量。"
  if(bt!=1) print "蓝牙     " (bt?"多个候选设备，无法确认板载控制器。":"未观察到匹配 USB ID。检查内部 USB 端口和映射。")
- else if(on==1 && !off) print "蓝牙     匹配 USB ID，系统报告蓝牙已开启。请实测配对和唤醒，低功耗键鼠异常可试 K 或 H。"
+ else if(on==1 && !off) print "蓝牙     匹配 USB ID，系统报告蓝牙已开启。请实测配对和唤醒，低功耗键鼠异常可试 K 或 H，闲置后断开可试 J。"
  else if(off==1 && !on) print "蓝牙     匹配 USB ID，系统报告蓝牙已关闭。请打开再试。"
  else print "蓝牙     匹配 USB ID，控制器状态未确认。" (rbt?"固件扩展已加载，仍须测试配对。":"可在 R 或 T 入口复测。")
- print "音频     " (audio?"检测到音频引擎。请分开实测耳机、麦克风和显示器音频。":"未确认音频引擎。检查默认输出，并试 C 或 L 的备用布局。")
+ print "音频     " (audio?"检测到音频引擎。请分开实测耳机、麦克风和显示器音频。":"未确认音频引擎。检查默认输出，并试 C 或 L 的备用布局，冷启动无声可试 D。")
  print ""
  print "本摘要只解释这次本地记录。语言、权限或中途退出均可能造成信息不全。"
  print "请用 Checklist.txt 记录启动、安装、实际播放、USB、音频和唤醒，保留 Result.txt。"

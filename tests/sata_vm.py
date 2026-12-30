@@ -138,7 +138,7 @@ def audit(d,path):
         media_seals.audit(get_small,digests,full=True,sata=True)
         print('PASS virtual sector read-back of all',count,'media files and filesystem records.',flush=True)
 def boot(qemu,d,p,key):
-    assert key in ('a','b','r','t','f','w','s','m','c','l','k','h','ret')
+    assert key in ('a','b','r','t','f','w','s','m','c','l','k','h','v','g','e','d','p','n','j','y','ret')
     assert p.is_file() and p.suffix=='.qcow2' and ',' not in str(p)
     out=d/('UEFI-'+key);out.mkdir(exist_ok=True)
     code=qemu/'share/edk2-x86_64-code.fd'
