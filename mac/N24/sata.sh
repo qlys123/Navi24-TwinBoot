@@ -102,6 +102,13 @@ prepare_direct(){
     inspect_plan
     [ "$plan_key" = "$before" ] && [ "$physical" = "$os_drive" ] && [ "$dest_slice" = "$os_part" ] && [ ! -e "$target" ] && [ ! -L "$target" ] || fail "盘符或目标在确认后发生变化。"
     format_reserved_slice
+    # Wait for delayed presentation of an already created volume. Never
+    # reissue diskutil apfs create, even if the mount fails to appear.
+    local ticks=0
+    while [ ! -e "$target" ] && [ ! -L "$target" ] && [ "$ticks" -lt 12 ];do
+        /bin/sleep 1
+        ticks=$((ticks+1))
+    done
     check_blank "$target"
     [ "$physical" = "$os_drive" ] && [ "$store" = "$os_part" ] || fail "新 APFS 容器不属于刚刚核对的预留分区。"
 }
@@ -119,21 +126,38 @@ direct_identity(){
     approved_volume="$vol"
     bound="N24-24H350/$setup_guid/$esp_guid/$planned_guid/$approved_store/$vol"
 }
+resume_identity(){
+    local extra prior
+    [ -d "$work" ] && [ ! -L "$work" ] && [ -f "$marker" ] && [ ! -L "$marker" ] || fail "已有同名卷却没有本次安装记录。不要重新抹盘。"
+    check_blank "$target" "$work"
+    direct_identity
+    {
+        IFS= read -r prior || fail "上次的安装记录不完整。"
+        if IFS= read -r extra;then fail "安装记录有多余内容。";fi
+        [ -z "$extra" ] && [ "$bound" = "$prior" ] || fail "MacLab 身份与上次不符。不会改动它。"
+    } < "$marker"
+}
+inspect_direct(){
+    local work="$target/.Navi24-24H350" marker="$target/.Navi24-24H350/Identity"
+    if [ -e "$target" ] || [ -L "$target" ];then
+        resume_identity
+        printf '已核对 MacLab 及上次安装记录。继续时不会再次创建 APFS。\n'
+    else
+        inspect_plan
+        printf '已核对安装资料、EFI 和 SATA 预留分区 %s。\n' "$dest_slice"
+    fi
+}
 direct_work(){
     local answer prior marker
     work="$target/.Navi24-24H350"
     marker="$work/Identity"
     if [ -e "$target" ] || [ -L "$target" ]; then
-        [ -d "$work" ] && [ ! -L "$work" ] && [ -f "$marker" ] && [ ! -L "$marker" ] || fail "已有同名卷却没有本次安装记录。不要重新抹盘。"
-        check_blank "$target" "$work"
-        direct_identity
-        IFS= read -r prior < "$marker" || fail "上次的安装记录不完整。"
-        [ "$bound" = "$prior" ] || fail "MacLab 身份与上次不符。不会改动它。"
+        resume_identity
+        prior="$bound"
         printf '发现上次已确认的 MacLab。只重新准备安装器，不再创建 APFS。输入 RESUME %s 继续    ' "$store"
         IFS= read -r answer || fail "已取消。"
         [ "$answer" = "RESUME $store" ] || fail "没有确认，不会写入。"
-        check_blank "$target" "$work"
-        direct_identity
+        resume_identity
         [ "$bound" = "$prior" ] && [ "$answer" = "RESUME $store" ] || fail "目标发生变化。"
     else
         prepare_direct

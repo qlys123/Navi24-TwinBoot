@@ -1,6 +1,47 @@
 #!/bin/bash
-# Run from the installed desktop as a regular user.
+# Generated from native/MediaEntry.in. Detect damaged or mixed-version files
+# before handing control to a helper. Verify the medium in Windows as well.
 set -eu
+set -o pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 cd "$(dirname "$0")" || exit 1
-[ -f ./Desktop.command ] && [ ! -L ./Desktop.command ] || { echo '需要完整的桌面安装资料。'; exit 1; }
+halt(){ printf '介质不完整或文件版本不一致。请在 Windows 中核验原始介质。%s\n' "$1" >&2;exit 1; }
+safe_file(){
+    local parent="$1"
+    [ -f "$1" ] && [ ! -L "$1" ] || return 1
+    while [[ "$parent" == */* ]];do
+        parent="${parent%/*}"
+        [ -d "$parent" ] && [ ! -L "$parent" ] || return 1
+    done
+    return 0
+}
+while IFS=' ' read -r expected rel;do
+    safe_file "$rel" || halt "$rel"
+    if [ -x /sbin/sha256 ];then
+        actual=$(/sbin/sha256 -q "$rel") || halt "$rel"
+    elif [ -x /usr/bin/shasum ];then
+        actual=$(/usr/bin/shasum -a 256 "$rel" | /usr/bin/awk '{print $1}') || halt "$rel"
+    else halt '缺少校验工具。';fi
+    [ "$actual" = "$expected" ] || halt "$rel"
+done <<'N24_FILES'
+4091b086245a092475d4245dad496dc6335931b0997a3e9e84787f201a81430c  Desktop.command
+851c4a9283a0115b41edbebab159872c7c2c095bc050ee3e8ccb345938511f28  Verify.command
+6cb23fbde02b4e2bbdfd2bacd1d3c1cb5090581903eb1d90503fcaae361686b6  Independent.command
+5046daf6c58d06e2797e18f43a858ae36728e2cde5d0afe88a8d4b79fde7cb2c  N24/guard.sh
+a71f79f7a963c9644db45a567938a1f9b9dab74a4ccfb5d8058329f3b51c8459  N24/profile.sh
+ba0ba7481937dd0a199b8245ba9988c09ef9255c10e1863dc476742d926e751a  N24/Windows.app/Contents/Info.plist
+5e03273b1e1671ba1330cf550c5b7a05b311ed3a037c2ba2828bce52036aaf86  N24/Windows.app/Contents/MacOS/ToWindows
+2b4a73869021ed6b3aac8b09c49a0502fd4de377d49b558b018640a45f3458dd  N24/Checklist.txt
+df77aea9555045f0e8e4d5c5f8d95d2808fd1fa963310574f8f0616f086cacb1  N24/N24Probe
+ffa943d3cdc34f4d3708215576a3cac54fa8193ea5f1671b407de4f929ee2387  N24/Summary.awk
+da3f20bd87e5d56f4f96dc246280b5b38986a0e16d7ba86e0214e85da2c890d9  N24/Devices.awk
+05b863299aed2e01510e56cbfd0b265526c0622bbd688e0ada170f1c479c36df  N24/devices.sh
+0b4405fa349718a8b8b2d91ddd00bfc98b5c61023bab0051e4fa73403f092a6a  N24/Player.command
+03ec094e2ec00f59064412ae61e9cfe3b1330f041ee21cf1d8d67c874a080d96  N24/Desk/Install.command
+c086e472824dbc95493d5aed84bc3f7062a3263c216387db93ab9c31ebad6ef8  N24/Desk/Panel.command
+d97d0e3bc4a980e44fbfe39e1b379bf30920c7e80e9ad35b632fd42caad78cd2  N24/Desk/Audio
+9ba1b92ee153e900e54783b87b32c11ae69dde4bb6b43876e35de25c96962478  N24/Desk/Observe.awk
+b3dbc2a4c260cf41d781286ccf396fb3a7fa88667d84607b0a1242783d30b10e  N24/Desk/Report.awk
+N24_FILES
+[ "$#" = 0 ] || exit 1
 exec /bin/bash ./Desktop.command

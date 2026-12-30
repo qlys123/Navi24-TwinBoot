@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $Out=[IO.Path]::GetFullPath($Out)
-$version='1.3.0'
+$version='1.4.0'
 $name="Navi24-Runtime-$version.zip"
 $gen=Join-Path $Out 'obj'
 New-Item -ItemType Directory -Path $gen -Force | Out-Null
@@ -55,16 +55,16 @@ $mediaList=@(Get-ChildItem -LiteralPath $mac -File -Recurse | Sort-Object FullNa
 [IO.File]::WriteAllLines($mediaIndex,$mediaList,[Text.UTF8Encoding]::new($false))
 $fw=Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler="$fw\csc.exe"
-$files=@("$root\src\Common.cs","$root\src\GitFetch.cs","$root\src\Hardware.cs","$root\src\RootPorts.cs","$root\src\BoardFit.cs","$root\src\ProfileXml.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs","$root\src\SataStorage.cs","$root\src\Apple.cs","$root\launcher\Sources.cs","$root\launcher\Portable.cs","$root\launcher\Bench.cs","$root\launcher\Support.cs","$root\launcher\SataDialog.cs","$root\launcher\LaunchSata.cs","$root\launcher\Launcher.cs","$gen\Pin.cs")
+$files=@("$root\src\BootRead.cs","$root\src\Common.cs","$root\src\GitFetch.cs","$root\src\Hardware.cs","$root\src\RootPorts.cs","$root\src\BoardFit.cs","$root\src\ProfileXml.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs","$root\src\SataStorage.cs","$root\src\Apple.cs","$root\launcher\StorageContract.cs","$root\launcher\Sources.cs","$root\launcher\Portable.cs","$root\launcher\Bench.cs","$root\launcher\Support.cs","$root\launcher\SataDialog.cs","$root\launcher\LaunchSata.cs","$root\launcher\Launcher.cs","$gen\Pin.cs")
 $options=@('/nologo','/define:N24_BOOTSTRAP','/reference:System.Xml.Linq.dll','/optimize+','/platform:x64','/codepage:65001','/utf8output','/warn:4',
     '/reference:System.Core.dll','/reference:System.Management.dll','/reference:System.Web.Extensions.dll','/reference:System.IO.Compression.dll','/reference:System.Windows.Forms.dll',
     "/reference:$fw\System.Xaml.dll","/reference:$fw\WPF\WindowsBase.dll","/reference:$fw\WPF\PresentationCore.dll","/reference:$fw\WPF\PresentationFramework.dll",
-    "/resource:$mediaIndex,Stage13","/resource:$root\data\Stage12.tsv,Stage12","/resource:$root\data\Stage11.tsv,Stage11","/resource:$root\data\FullHashes.tsv,Hashes","/resource:$root\data\ApplePublicModulus.txt,PublicKey","/resource:$root\resources\Bench.xaml,BenchPage",
+    "/resource:$mediaIndex,Stage14","/resource:$root\data\Stage13.tsv,Stage13","/resource:$root\data\Stage12.tsv,Stage12","/resource:$root\data\Stage11.tsv,Stage11","/resource:$root\data\FullHashes.tsv,Hashes","/resource:$root\data\ApplePublicModulus.txt,PublicKey","/resource:$root\resources\Bench.xaml,BenchPage",
     "/resource:$root\resources\Sata.xaml,SataPage","/resource:$root\data\selector.efi,Selector","/resource:$root\data\Pinned.tsv,Pins","/resource:$root\resources\Launcher.xaml,LauncherPage","/win32icon:$root\resources\app.ico","/win32manifest:$root\resources\app.manifest")
 & $compiler @options /target:winexe "/out:$Out\Navi24-Launcher.exe" /main:TwinBoot.Launcher @files
 if($LASTEXITCODE){throw 'Launcher build failed'}
 if($Test){
-    & $compiler @options /target:exe "/out:$Out\LauncherTests.exe" /main:TwinBoot.LauncherTests @files "$root\launcher\Tests.cs" "$root\launcher\LabChecks.cs" "$root\launcher\BoardCases.cs"
+    & $compiler @options /target:exe "/out:$Out\LauncherTests.exe" /main:TwinBoot.LauncherTests @files "$root\launcher\Tests.cs" "$root\launcher\LabChecks.cs" "$root\launcher\BoardCases.cs" "$root\launcher\StorageCases.cs"
     if($LASTEXITCODE){throw 'Tests build failed'}
 }
 $launcher=Get-Item -LiteralPath "$Out\Navi24-Launcher.exe"

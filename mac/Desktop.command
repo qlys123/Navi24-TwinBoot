@@ -22,8 +22,10 @@ else
         [ -f "$src/Contents/MacOS/ToWindows" ] && [ -f "$src/Contents/Info.plist" ] && [ -z "$(/usr/bin/find "$src" -type l -print)" ] || exit 1
         apphash=$(/usr/bin/shasum -a 256 "$src/Contents/MacOS/ToWindows" | /usr/bin/awk '{print $1}')
         [ -n "$apphash" ] && [ "$apphash" = "$(/bin/cat "$media/N24/App.sha")" ] || { echo '桌面应用校验失败。';exit 1; }
-        /bin/mkdir "$app"
-        COPYFILE_DISABLE=1 /bin/cp -R -X "$src/." "$app/"
+        /bin/mkdir "$app" "$app/Contents" "$app/Contents/MacOS"
+        COPYFILE_DISABLE=1 /bin/cp -X "$src/Contents/Info.plist" "$app/Contents/Info.plist"
+        COPYFILE_DISABLE=1 /bin/cp -X "$src/Contents/MacOS/ToWindows" "$app/Contents/MacOS/ToWindows"
+        /usr/bin/cmp "$src/Contents/Info.plist" "$app/Contents/Info.plist"
         /bin/chmod 755 "$app/Contents/MacOS/ToWindows"
         /usr/bin/cmp "$src/Contents/MacOS/ToWindows" "$app/Contents/MacOS/ToWindows"
         /usr/bin/plutil -lint "$app/Contents/Info.plist"
@@ -99,6 +101,9 @@ if [ ! -e "$player" ] && [ ! -L "$player" ] && [ -f "$media/N24/Player.command" 
                 echo '已创建兼容播放入口。首次需要下载播放器时会另行询问。'
             ) || echo '未创建播放入口，请检查桌面目录。';;
     esac
+fi
+if [ -f "$media/N24/Desk/Install.command" ] && [ ! -L "$media/N24/Desk/Install.command" ] && [ ! -L "$media/N24/Desk" ]; then
+    /bin/bash "$media/N24/Desk/Install.command" || echo '设备助手安装未完成，其他入口仍可使用。'
 fi
 if [ -f "$media/N24DISK.TXT" ] && [ -f "$media/N24READY.TXT" ]; then
     printf '检测到 SATA 直装资料区。独立 EFI 已在 Windows 准备，不会再次写入。请保留 NAVI24 以便恢复。\n'

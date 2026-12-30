@@ -1,6 +1,32 @@
 #!/bin/bash
-# Type bash /Volumes/NAVI24/GO in the Sequoia Recovery terminal.
+# Generated from native/MediaEntry.in. Detect damaged or mixed-version files
+# before handing control to a helper. Verify the medium in Windows as well.
 set -eu
+set -o pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 cd "$(dirname "$0")" || exit 1
-[ -f ./START.command ] && [ ! -L ./START.command ] || { echo '需要完整的安装资料区。'; exit 1; }
-exec /bin/bash ./START.command
+halt(){ printf '介质不完整或文件版本不一致。请在 Windows 中核验原始介质。%s\n' "$1" >&2;exit 1; }
+safe_file(){
+    local parent="$1"
+    [ -f "$1" ] && [ ! -L "$1" ] || return 1
+    while [[ "$parent" == */* ]];do
+        parent="${parent%/*}"
+        [ -d "$parent" ] && [ ! -L "$parent" ] || return 1
+    done
+    return 0
+}
+while IFS=' ' read -r expected rel;do
+    safe_file "$rel" || halt "$rel"
+    if [ -x /sbin/sha256 ];then
+        actual=$(/sbin/sha256 -q "$rel") || halt "$rel"
+    elif [ -x /usr/bin/shasum ];then
+        actual=$(/usr/bin/shasum -a 256 "$rel" | /usr/bin/awk '{print $1}') || halt "$rel"
+    else halt '缺少校验工具。';fi
+    [ "$actual" = "$expected" ] || halt "$rel"
+done <<'N24_FILES'
+8eae1d63bc43fcc16ff34d8da1296599f60a3691b5b005b10f177f0243472305  START.command
+5046daf6c58d06e2797e18f43a858ae36728e2cde5d0afe88a8d4b79fde7cb2c  N24/guard.sh
+650920da9775b1e45733b8aec273ba69eecfa5bbafbd8b9a35c19f2966d59abc  N24/sata.sh
+917ad2e00a59e50fb58f1f957ab6f4f3993584ee8a2322cb1659e57887df0281  N24/assemble.sh
+N24_FILES
+exec /bin/bash ./START.command "$@"

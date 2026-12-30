@@ -82,6 +82,24 @@ namespace TwinBoot {
     public string Cable {get;set;}
     public string GpuMaker {get;set;}
     // Transient readiness hints only. Never accept them from imported JSON.
+    // Only a locally observed 8125 on this Gigabyte board is eligible. Never
+    // store a PCI route in JSON, take one from the CLI or assume a slot number.
+    internal string LanLocation="";
+    internal string BuiltInPath {get{
+        if(!Exact||!Lan||Devices.Count(n=>n.StartsWith("PCI 10EC:8125 "))!=1||
+           !Devices.Any(n=>Regex.IsMatch(n,@"\APCI 10EC:8125 SUBSYS [A-F0-9]{4}1458(?: |\z)")))return "";
+        return ToEthernetPath(LanLocation);
+    }}
+    internal static string ToEthernetPath(string observed){
+        if(String.IsNullOrEmpty(observed)||observed.Length>99||
+           !Regex.IsMatch(observed,@"\APCIROOT\(0\)(?:#PCI\([01][0-9A-F]0[0-7]\)){2,8}\z",RegexOptions.CultureInvariant))return "";
+        var route=new StringBuilder("PciRoot(0x0)");
+        foreach(Match m in Regex.Matches(observed,@"#PCI\(([01][0-9A-F])(0[0-7])\)")){
+            int device=Convert.ToInt32(m.Groups[1].Value,16),function=Convert.ToInt32(m.Groups[2].Value,16);
+            route.Append("/Pci(0x"+device.ToString("X")+",0x"+function.ToString("X")+")");
+        }
+        return route.ToString();
+    }
     internal int ApertureMiB;
     internal int FastBootSetting=-1;
     internal int Hdmi,Dp,OtherDisplay;
@@ -162,7 +180,7 @@ namespace TwinBoot {
     const int MAX=8192;
     [StructLayout(LayoutKind.Sequential)]struct DevInfo {public int size; public Guid cls; public uint id;public IntPtr pad;}
     [DllImport("setupapi.dll",CharSet=CharSet.Unicode)]static extern IntPtr SetupDiGetClassDevs(IntPtr g,string enumId,IntPtr win,uint flags);
-    [DllImport("setupapi.dll")]static extern bool SetupDiEnumDeviceInfo(IntPtr set,uint i,ref DevInfo info);
+    [DllImport("setupapi.dll",SetLastError=true)]static extern bool SetupDiEnumDeviceInfo(IntPtr set,uint i,ref DevInfo info);
     [DllImport("setupapi.dll",CharSet=CharSet.Unicode)]static extern bool SetupDiGetDeviceRegistryProperty(IntPtr set,ref DevInfo info,uint prop,out uint type,byte[] data,uint len,out uint written);
     [DllImport("setupapi.dll")]static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
     static string Prop(IntPtr set,DevInfo info,uint prop){
@@ -215,11 +233,12 @@ namespace TwinBoot {
     static void Pnp(Hardware h) {
         var controllers=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var plugs=new List<Tuple<string,string,bool>>();
+        int lanCount=0;string lanLocation="";bool allDevices=false;
         IntPtr set=SetupDiGetClassDevs(IntPtr.Zero,null,IntPtr.Zero,6);if(set==new IntPtr(-1))return;
         try{
             for(uint i=0;i<32768;i++){
                 var di=new DevInfo{size=Marshal.SizeOf(typeof(DevInfo))};
-                if(!SetupDiEnumDeviceInfo(set,i,ref di))break;
+                if(!SetupDiEnumDeviceInfo(set,i,ref di)){allDevices=Marshal.GetLastWin32Error()==259;break;}
                 string raw=Prop(set,di,1).Split('\0')[0].ToUpperInvariant();
                 bool usb=raw.StartsWith(@"USB\VID_"),pci=raw.StartsWith(@"PCI\VEN_"),audio=raw.StartsWith(@"HDAUDIO\");
                 if(!(pci||audio||usb))continue;
@@ -231,6 +250,11 @@ namespace TwinBoot {
                 string full=id+(sub==""?"":" SUBSYS "+sub)+(rev==""?"":" REV "+rev);
                 string cls=Prop(set,di,7),compat=Prop(set,di,2).ToUpperInvariant();
                 string loc=Prop(set,di,35).Split('\0')[0].ToUpperInvariant();
+                if(pci&&id=="10EC:8125"){
+                    lanCount++;
+                    if(compat.Contains("CC_0200")&&sub.Length==8&&sub.EndsWith("1458",StringComparison.Ordinal))
+                        lanLocation=loc;
+                }
                 if(pci&&compat.Contains("CC_0C0330")){
                     string ctrl=id+(sub==""?"":" "+sub);
                     h.Controllers.Add(ctrl);if(loc!="")controllers[loc]=ctrl;
@@ -247,6 +271,7 @@ namespace TwinBoot {
                 }
             }
         }finally{SetupDiDestroyDeviceInfoList(set);}
+        if(allDevices&&lanCount==1)h.LanLocation=lanLocation;
         foreach(var item in plugs){
             var match=Regex.Match(item.Item1,@"^(.+)#USBROOT\(\d+\)#USB\((\d+)\)$");
             string ctrl;int port;

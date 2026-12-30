@@ -21,7 +21,7 @@ namespace TwinBoot {
     }
     internal static string Bind(SataPlan p, Hardware h){
         return Util.Sha(Util.Utf8.GetBytes(p.LayoutKey+"\n"+p.Target.Style+"\n"+p.Target.Model+"\n"+p.Windows.DiskId+"\n"+
-          h.Cpu+"\n"+h.Board+"\n"+h.Brand+"\n"+h.Cards[0].Id+"\n"+h.Cards[0].VRamMiB+"\n"+h.Lan+h.Audio+h.Wifi+h.Bt+"\n"+h.Revision+"\n"+String.Join("\n",h.Controllers.OrderBy(x=>x,StringComparer.Ordinal))+"\n"+String.Join("\n",h.Devices.Where(x=>x.StartsWith("HDA ")||x.StartsWith("PCI 10EC:")||x.StartsWith("USB ")&&TwinBoot.Hardware.IsRadio(x.Substring(4))).OrderBy(x=>x,StringComparer.Ordinal))));
+          h.Cpu+"\n"+h.Board+"\n"+h.Brand+"\n"+h.Cards[0].Id+"\n"+h.Cards[0].VRamMiB+"\n"+h.Lan+h.Audio+h.Wifi+h.Bt+"\n"+h.BuiltInPath+"\n"+h.Revision+"\n"+String.Join("\n",h.Controllers.OrderBy(x=>x,StringComparer.Ordinal))+"\n"+String.Join("\n",h.Devices.Where(x=>x.StartsWith("HDA ")||x.StartsWith("PCI 10EC:")||x.StartsWith("USB ")&&TwinBoot.Hardware.IsRadio(x.Substring(4))).OrderBy(x=>x,StringComparer.Ordinal))));
     }
     internal static Assessment Inspect(Hardware h,string firmware,PortSurvey ports=null){
         h.Validate();
@@ -40,7 +40,7 @@ namespace TwinBoot {
                p.Activated?"检测到独立 EFI，请打开启动管理核对实际资料。":"识别到未完成的专用布局，按本机凭据继续。",
                "分区未完整创建。请保留数据，不要重新初始化。");
         }catch(Exception e){a.Test(false,"双盘","",Util.SafeError(e));}
-        a.Lines.Add((h.Lan?"匹配    ":"待核    ")+"网线     "+(h.Lan?"RTL8125，优先使用有线联网":"未看到 8125，请准备兼容的有线网络。"));
+        a.Lines.Add((h.Lan?"匹配    ":"待核    ")+"网线     "+(h.Lan?(h.BuiltInPath.Length>0?"技嘉 RTL8125，已核对本机 PCI 位置":"RTL8125，优先使用有线联网"):"未看到 8125，请准备兼容的有线网络。"));
         a.Lines.Add((h.Wifi?"试验    ":"待核    ")+"无线     "+(h.Wifi?"RTL8922，W / F 入口，需实测连接":"未匹配到 8922 系列，不强制注入。"));
         a.Lines.Add((a.Fit.Bt?"试验    ":"待核    ")+"蓝牙     "+(a.Fit.Bt?"匹配板载候选，R / T 常规，H / K 键鼠兼容":"未确认板载套件，检查内部 USB 端口。"));
         a.Lines.Add((a.Fit.AudioId>0?"匹配    ":"待核    ")+"音频     "+(a.Fit.AudioId>0?"10EC:"+BoardFit.Codec(h)+"，需实测播放和录音":"未确定唯一声卡，跳过 AppleALC。"));
@@ -60,6 +60,13 @@ namespace TwinBoot {
     internal static Assessment Current(){
         string fw=null;try{SataBind.Preflight();}catch(Exception e){fw=Util.SafeError(e);}
         var host=Inventory.Scan();Inventory.DisplayHints(host);var a=Inspect(host,fw,RootPorts.TryCapture(host));
+        if(a.Plan!=null&&!a.Plan.Activated&&(a.Plan.Empty||a.Plan.Complete)){
+            try{
+                StorageContract.Preflight(a.Plan);
+                a.Lines.Add("通过    存储接口   Windows 提供本次布局所需的方法与参数。");
+            }catch(InvalidDataException ex){a.Test(false,"存储接口","",Util.SafeError(ex));}
+            catch(Exception){a.Lines.Add("待核    存储接口   当前权限无法确认参数，管理员窗口会在磁盘操作前核对。");}
+        }
         if(a.Plan!=null&&!a.Plan.Empty&&a.Plan.Complete){
             try{
                 if(a.Plan.Activated)SataReview.ActiveStamp(a.Plan);else {
@@ -182,20 +189,35 @@ namespace TwinBoot {
         }
         return true;
     }
-    internal static void CheckSwitcher(string root,bool old){CheckSwitcher(root,old?11:13);}
+    internal static void CheckSwitcher(string root,bool old){CheckSwitcher(root,old?11:14);}
     internal static void CheckSwitcher(string root,int version){
         string path=Path.Combine(root,"进入macos.exe");Util.CheckDir(root);Util.NoLink(path);
-        Util.Require(version==11||version==12||version==13,"未知安装版本。");
-        string hash=version==12?"23b76e8210d8d752c4c605c2af6cb3ab6106029dc6adcb0cdeb3623b7899a696":version==11?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
+        Util.Require(version==11||version==12||version==13||version==14,"未知安装版本。");
+        string hash=version==13?"aeae5d8565c9336f612707132cd436165aba8cf66cc1f2c96055c097d7871ac9":version==12?"23b76e8210d8d752c4c605c2af6cb3ab6106029dc6adcb0cdeb3623b7899a696":version==11?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
         Util.Require(File.Exists(path)&&new FileInfo(path).Length<=1048576&&Util.ShaFile(path)==hash,
            "进入macos.exe 缺失或与该版安装脚本不匹配。请勿运行可疑副本，使用 F12。");
     }
+    internal static void ConfirmCurrent(string root,string expectedMenu){
+        Util.Require(Scripts(root,"Stage14"),"安装脚本或桌面工具发生变化。不会标记 EFI。请用本版复核。");
+        Util.Require(ReadAllowed(root)==expectedMenu,"启动菜单与引导目录不一致。");
+        ReadMode(root,expectedMenu);CheckSwitcher(root,false);
+    }
+    internal static int VerifyTools(string root,string installed){
+        int version=Scripts(root,"Stage14")?14:Scripts(root,"Stage13")?13:Scripts(root,"Stage12")?12:Scripts(root,"Stage11")?11:0;
+        Util.Require(version!=0,"本盘安装脚本或诊断工具与 1.4 / 1.3 / 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
+        Util.Require(installed.Contains("SM")== (version>=13),"该盘菜单和安装脚本版本不一致。");
+        CheckSwitcher(root,version);
+        return version;
+    }
+    internal string ToolsKey(){
+        Check(true);
+        int version=VerifyTools(Plan.StageRoot,Modes);
+        Check(true);
+        return Util.Sha(Util.Utf8.GetBytes(Plan.LayoutKey+"\n"+Volume+"\n"+Ready+"\n"+Modes+"\n"+Mode+"\n"+version));
+    }
     internal static void ReadBack(string root,Job j){
         j.Poll();string installed=ReadAllowed(root);ReadMode(root,installed);
-        int version=Scripts(root,"Stage13")?13:Scripts(root,"Stage12")?12:Scripts(root,"Stage11")?11:0;
-        Util.Require(version!=0,"本盘安装脚本或诊断工具与 1.3 / 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
-        Util.Require(installed.Contains("SM")== (version==13),"该盘菜单和安装脚本版本不一致。");
-        CheckSwitcher(root,version);
+        VerifyTools(root,installed);
         j.Say(1,"正在核验恢复环境、原版安装器和四份完整分段。");
         string rec=Path.Combine(root,"com.apple.recovery.boot"),pkg=Path.Combine(root,"N24FULL");
         Util.Require(FileHash(Path.Combine(rec,Apple.ListFile),3352,j.Range(1,2))==Apple.RecoveryDigest,"恢复签名清单损坏。");

@@ -174,7 +174,7 @@ namespace TwinBoot {
         p.Add("EFI.SHA256",Util.Utf8.GetBytes(sums));
         foreach(string k in assets.Keys.Where(n=>n.StartsWith("mac/")).OrderBy(n=>n,StringComparer.Ordinal)){
             var name=k.Substring(4);
-            if((k=="mac/START.command"||k=="mac/GO"||k=="mac/N24/sata.sh")&&o.Mode!=2)continue;
+            if((k=="mac/START.command"||k=="mac/GO"||k=="mac/N24/sata.sh"||k=="mac/N24/assemble.sh")&&o.Mode!=2)continue;
             p.Add(name,assets.Get(k));
         }
         p.Add("N24/Probe.sha",Encoding.ASCII.GetBytes(Util.Sha(assets.Get("mac/N24/N24Probe"))+"\n"));
@@ -204,7 +204,8 @@ namespace TwinBoot {
           "T / R 蓝牙，F / W 无线，C / L 备用音频，K / H 蓝牙键鼠。每对前者基础显示，后者试验显卡。\r\n"+
           "S 和 M 为精简模式，省略板载音频、网络和 USB 映射，M 切换 SetupVirtualMap 设置。\r\n"+
           "仅使用已核实的独立 1 TB 870 EVO SATA。保留 PM9A1 与所有 Windows 分区。请先读随附中文指南。\r\n"+
-          (o.Mode==2?"完整包在 N24FULL 中。进入恢复环境后，在终端运行 bash /Volumes/NAVI24/GO，实际卷名以核对结果为准。\r\n":"")+
+          (o.Mode==2?"完整包在 N24FULL 中。进入恢复环境后，在终端运行 bash /Volumes/NAVI24/GO，实际卷名以核对结果为准。只检查时运行 bash /Volumes/NAVI24/GO CHECK。\r\n":"")+
+          "进入 macOS 后在终端运行 bash /Volumes/NAVI24/POST，可分别添加回切、体检、兼容播放和设备助手。\r\n"+
           "未经目标实机验证。仅在符合 Apple 软件许可的设备与授权范围内使用。\r\n"));
         foreach(var entry in p.Files.Where(f=>f.Data!=null)){
             var output=Path.Combine(dest,"Boot",entry.Name);

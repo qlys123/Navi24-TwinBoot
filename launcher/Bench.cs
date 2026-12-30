@@ -82,7 +82,7 @@ namespace TwinBoot {
             };
             Folder.TextChanged+=delegate{Agree.IsChecked=false;ChooseFolder();Update();};
         }else if(page==PageKind.Check){
-            foreach(string id in new[]{"Ports","Wifi","Bt","Memory","Debug","Bar"})Option(id).Click+=delegate{Adjust();};
+            foreach(string id in new[]{"Ports","Wifi","Bt","Lan","Memory","Debug","Bar"})Option(id).Click+=delegate{Adjust();};
             AudioList.SelectionChanged+=delegate{Adjust();};
             Text("Title","安装前体检");Text("Lead","先读取本机设备与固件状态。只有核对来源后才进入管理员选盘窗口。");
             Text("Section","本机检查结果");
@@ -96,6 +96,8 @@ namespace TwinBoot {
             Head("正在核对专用布局","仅接受同盘凭据匹配、有独立 EFI 的本项目介质。");
             Text("Notice","保存首选项只影响本项目的第一层菜单。固件若直接指向某份 OpenCore 配置，请使用 F12 选择 SATA 的常规 UEFI 入口。");
             Primary.Content="保存默认入口";Secondary.Content="核验安装资料";
+            Get<Button>("LocateSwitch").Click+=async delegate{await SwitchTools(false);};
+            Get<Button>("ReadBoot").Click+=async delegate{await SwitchTools(true);};
             Show("Consent",false);
             Modes.SelectionChanged+=delegate{chosen=Modes.SelectedItem==null?null:Modes.SelectedItem.ToString().Substring(0,1);Update();};
         }
@@ -118,7 +120,7 @@ namespace TwinBoot {
         var item=(ComboBoxItem)AudioList.SelectedItem;
         Util.Require(item!=null,"请选择本机声卡布局。");
         return new BoardFit{AudioId=(int)item.Tag,Bt=Option("Bt").IsChecked==true,Wifi=Option("Wifi").IsChecked==true,
-            Map=Option("Ports").IsChecked==true,Rebar=Option("Bar").IsChecked==true,Debug=Option("Debug").IsChecked==true,VirtualMap=Option("Memory").IsChecked==true};
+            InternalLan=Option("Lan").IsChecked==true,Map=Option("Ports").IsChecked==true,Rebar=Option("Bar").IsChecked==true,Debug=Option("Debug").IsChecked==true,VirtualMap=Option("Memory").IsChecked==true};
     }
     void Adjust(){
         if(filling||busy||Inspection==null||!Inspection.CanPrepare)return;
@@ -137,8 +139,11 @@ namespace TwinBoot {
             }
             AudioList.IsEnabled=AudioList.Items.Count>1;
             Option("Ports").IsChecked=fit.Map;Option("Ports").IsEnabled=BoardFit.CanMap(h,view);
+            Option("Lan").IsChecked=fit.InternalLan;Option("Lan").IsEnabled=h.BuiltInPath.Length>0;
+            Text("BoardLanHint",h.BuiltInPath.Length>0?"仅在常用入口标记本机的板载网络接口。A、C、S、M 保留原状。":
+                "未确认独立的技嘉 PCI 位置。保留原始网卡属性，不影响已匹配的驱动。");
             Option("Wifi").IsChecked=fit.Wifi;Option("Wifi").IsEnabled=h.Exact&&h.Wifi;
-            Option("Bt").IsChecked=fit.Bt;Option("Bt").IsEnabled=BoardFit.CanBt(h);
+            Option("Bt").IsChecked=fit.Bt;Option("Bt").IsEnabled=BoardFit.CanBt(h)&&view.Conflict==0;
             Option("Debug").IsChecked=fit.Debug;Option("Memory").IsChecked=fit.VirtualMap;Option("Bar").IsChecked=fit.Rebar;
             Text("BoardPortHint",!BoardFit.CanMap(h,view)?
                 "缺少完整端口资料或板载蓝牙位置，保留原枚举。也可在备用镜像模式逐个采集。":
@@ -149,7 +154,32 @@ namespace TwinBoot {
             Get<Expander>("BoardOpen").IsExpanded=false;
         }finally{filling=false;}
     }
+    async Task SwitchTools(bool read){
+        if(busy||kind!=PageKind.Service||SupportInfo==null)return;
+        var item=SupportInfo;
+        if(read&&MessageBox.Show(Window,"将用管理员权限只读核对现有 UEFI 记录和双盘对应关系。\n不会设置 BootNext、改启动顺序或重启。继续吗？",
+            "检查切换条件",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        Start(false);Status("正在复核设备、安装脚本和切换工具…");
+        try{
+            string key=await Task.Run(()=>item.ToolsKey());
+            if(read){
+                Status("请查看管理员确认窗口，读取启动记录…");
+                int result=await Task.Run(()=>LaunchSata.Elevate("--inspect-boot "+key));
+                Status(result==LaunchSata.CheckedBoot?"只读检查通过，仍须实测。未安排重启。":result==0?"已取消只读检查。":"未确认切换条件，请保留 F12 入口。");
+            }else{
+                string file=Path.Combine(item.Plan.StageRoot,"进入macos.exe");
+                var explorer=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
+                using(System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{FileName=explorer,
+                    Arguments="/select,"+Util.Q(file),UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory})){}
+                Status("已请求在文件资源管理器中选中 "+file+"。没有执行切换。");
+            }
+        }catch(Exception ex){
+            Head("暂未确认切换工具",Util.SafeError(ex),true);Get<ScrollViewer>("Body").ScrollToHome();
+            Status("未执行切换，保留原启动设置。");
+        }finally{End();}
+    }
     void Update(){
+        Get<Button>("LocateSwitch").IsEnabled=Get<Button>("ReadBoot").IsEnabled=!busy&&SupportInfo!=null;
         Get<Border>("BoardPanel").IsEnabled=!busy;
         bool consent=Agree.IsChecked==true;
         Agree.IsEnabled=Modes.IsEnabled=Get<Button>("Pick").IsEnabled=Folder.IsEnabled=!busy;

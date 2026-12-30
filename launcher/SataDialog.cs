@@ -112,7 +112,10 @@ namespace TwinBoot {
                 Util.Require(Assessment.Bind(n,h)==matched,"设备与刚刚体检时不一致。请返回首页重新检测。");
                 Util.Require(n.Empty||n.Complete,"发现未完整创建的分区。为保护已有内容，停止自动操作。请核对磁盘管理中的分区，不要清盘。");
                 if(n.Activated)SataReview.ActiveStamp(n);
-                else if(n.Complete)n.Unchanged(SataBind.Reopen(n.LayoutKey));
+                else {
+                    StorageContract.Preflight(n);
+                    if(n.Complete)n.Unchanged(SataBind.Reopen(n.LayoutKey));
+                }
                 return n;
             });
             busy=false;Describe(p,h,!p.Activated);Stop.IsEnabled=true;
@@ -140,6 +143,7 @@ namespace TwinBoot {
             var ready=await Task.Run(()=>{
                 SataBind.Preflight();var h=Inventory.Scan();SataPlan.CheckHardware(h);p.Unchanged(SataPlan.Read(h.Disks));
                 Util.Require(Assessment.Bind(p,h)==matched,"来源预检后的硬件信息发生变化。已停止。");
+                StorageContract.Preflight(p);
                 var z=p.Empty?SataProvision.Execute(new SataStorage(),p,phrase,v=>Window.Dispatcher.InvokeAsync(()=>State(v))):p;
                 return SataBind.Reopen(z.LayoutKey);
             });
@@ -198,11 +202,11 @@ namespace TwinBoot {
         Text("TitleText","安装盘已就绪   ·   下一步进入 Apple 恢复环境");
         Text("Hint","Windows 默认引导保持不变。请保存工作并备妥 BitLocker 恢复密钥。");
         Text("Description","NAVI24 ("+plan.Setup.Letter+":)   ·   独立 EFI 已确认   ·   尚未安装 macOS");
-        Text("Steps","1   重启按 F12，选择 870 EVO 的 UEFI 项。先试 B，黑屏改 A，仍卡住试 S。\n"+
+        Text("Steps","1   重启按 F12，选择 870 EVO 的 UEFI 项。先试 B，黑屏改 A，再试 S 或 M。\n"+
           "2   选择 NAVI24 (dmg)，未显示时按空格。在“实用工具 → 终端”运行\n      bash /Volumes/NAVI24/GO\n"+
-          "3   核对提示后确认 APFS 分区。Apple 安装界面选 MacLab。\n"+
+          "3   只检查可在 GO 后加空格和 CHECK。正式安装需确认 APFS，只选 MacLab。\n"+
           "4   安装期间重启按 F12 回到 870 EVO，优先 macOS Installer，完成后选 MacLab。\n"+
-          "5   到桌面后在终端运行 bash /Volumes/NAVI24/POST 添加回切工具。");
+          "5   到桌面后在终端运行 bash /Volumes/NAVI24/POST 添加回切和设备助手。");
         State("Windows 切换工具保存在 "+plan.StageRoot+"进入macos.exe");
         Next.Content="完成";Next.IsEnabled=true;Display("Stop",runtime);Stop.IsEnabled=runtime;Stop.Content="打开所在位置";
     }

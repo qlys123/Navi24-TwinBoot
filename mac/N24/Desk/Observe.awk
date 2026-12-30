@@ -1,0 +1,136 @@
+# Read only known fields from networksetup, ifconfig, route, DNS and power tools.
+# Never echo a device identifier, an address, SSID, DNS suffix or process name.
+BEGIN { split("lan wifi phone",kind," "); d4="missing"; d6="missing" }
+function v4(x,    oct,i) {
+    if(split(x,oct,/[.]/)!=4)return 0
+    for(i=1;i<=4;i++)if(oct[i]!~/^[0-9]+$/||length(oct[i])>3||oct[i]+0>255)return 0
+    return oct[1]+0>0 && oct[1]+0<224 && oct[1]+0!=127 && !(oct[1]+0==169&&oct[2]+0==254)
+}
+function v6(x,    a,n,i,used,compressed) {
+    x=tolower(x)
+    if(x!~/^[23][0-9a-f][0-9a-f][0-9a-f]:[0-9a-f:]+$/ || length(x)>39 || x~/:::/ || x~/[^:]:$/)return 0
+    compressed=index(x,"::")
+    if(compressed && index(substr(x,compressed+2),"::"))return 0
+    n=split(x,a,/:/);used=0
+    for(i=1;i<=n;i++){
+        if(length(a[i])>4)return 0
+        if(length(a[i])>0)used++
+    }
+    return compressed?used<8:used==8
+}
+function route_kind(x){
+    if(x in dup)return "other"
+    if(x in port)return port[x]
+    if(x~/^utun[0-9]+$/)return "tunnel"
+    return "other"
+}
+function route_stat(k, family,   x) {
+    x=(family==4?i4:i6)
+    if((family==4?n4:n6)!=1 || !x || k=="tunnel" || k=="other" || (x in dup))return "unknown"
+    if(status[x]=="inactive")return "down"
+    if(status[x]!="active")return "unknown"
+    return ((family==4?ip4[x]:ip6[x])?"address":"noaddress")
+}
+/^#N24:(ports|links|route4|route6|dns|power|radio|audio|assert|usb|display|ethernet)$/ {
+    part=substr($0,6);k=dev=""
+    next
+}
+part=="ports" {
+    if(/^Hardware Port:/){
+        k=""
+        if(/^Hardware Port: (Wi-Fi|AirPort)[[:space:]]*$/)k="wifi"
+        else if(/^Hardware Port: (iPhone|iPad) USB[[:space:]]*$/)k="phone"
+        else if(/Ethernet/ && !/Bridge|Thunderbolt Bridge|FireWire|Bluetooth|Wi-Fi/)k="lan"
+    } else if(/^Device: en[0-9]+[[:space:]]*$/ && length($2)<=6){
+        if(++seen[$2]>1)dup[$2]=1
+        if(k!="")port[$2]=k
+        k=""
+    }
+    next
+}
+part=="links" {
+    if(/^[^[:space:]]/){
+        dev=""
+        if($1~/^en[0-9]+:$/ && length($1)<=7){
+            dev=substr($1,1,length($1)-1)
+            if(++block[dev]>1)dup[dev]=1
+        }
+    }
+    if(!dev)next
+    if($1=="status:" && $2~/^(active|inactive)$/){
+        if(dev in status)dup[dev]=1
+        status[dev]=$2
+    }
+    if($1=="inet"&&v4($2))ip4[dev]=1
+    if($1=="inet6"&&v6($2))ip6[dev]=1
+    if($1=="media:"){
+        line=tolower($0)
+        if(line~/[( ](2500base|2[.]5gbase)/)speed[dev]=2500
+        else if(line~/[( ](10000base|10gbase)/)speed[dev]=10000
+        else if(line~/[( ](5000base|5gbase)/)speed[dev]=5000
+        else if(line~/[( ]1000base/)speed[dev]=1000
+        else if(line~/[( ]100base/)speed[dev]=100
+        else if(line~/[( ]10base/)speed[dev]=10
+    }
+    next
+}
+part=="route4" && $1=="interface:" {n4++;i4=$2;d4=route_kind($2);next}
+part=="route6" && $1=="interface:" {n6++;i6=$2;d6=route_kind($2);next}
+part=="dns" && $1~/^nameserver\[[0-9]+\]$/ && $2==":" && $3~/^[.0-9a-fA-F:]+(%[a-z0-9]+)?$/ {dns=1;next}
+part=="power" && /^Wi-Fi Power \(en[0-9]+\): (On|Off)[[:space:]]*$/ {radio=tolower($NF);radioN++;next}
+part=="radio" && /^BT=(on|off)$/ {bt=substr($0,4);btN++;next}
+part=="radio" && /^BTCount=[0-9][0-9]?$/ {paired=substr($0,9);pairN++;next}
+part=="audio" && /^(out|in)=(builtin|hdmi|displayport|bluetooth|ble|usb|pci|aggregate|virtual|airplay|other|none|unknown)$/ {
+    split($0,values,"=");a[values[1]]=values[2];count[values[1]]++;next
+}
+part=="ethernet" && /^Builtin=(yes|no)$/ {builtin=substr($0,9);builtN++;next}
+part=="usb" && /^USB=[0-9][0-9]?[0-9]?$/ {nodes=substr($0,5);usbN++;next}
+part=="usb" && /^Radio=[0-9][0-9]?$/ {radioUSB=substr($0,7);usbR++;next}
+part=="display" && /^Screens=[0-9][0-9]?$/ {screens=substr($0,9);displayN++;next}
+part=="assert" {
+    if(/^Assertions? status system-wide:/){start=1;next}
+    if(/^Listed by owning process|^Kernel Assertions|^Idle sleep preventers/)start=0
+    if(start && NF==2 && $1~/^(PreventUserIdleSystemSleep|PreventSystemSleep|PreventUserIdleDisplaySleep|ExternalMedia|NetworkClientActive)$/ && $2~/^[01]$/){flag[$1]=$2;flagN[$1]++}
+    next
+}
+function emitFlag(key,title){print title "=" (flagN[key]==1?flag[key]:"?")}
+END {
+    for(d in port){
+        k=port[d];total[k]++
+        if((d in dup)||!(d in status)){unknown[k]=1;continue}
+        if(status[d]=="active"){
+            link[k]++
+            if(ip4[d])four[k]++
+            if(ip6[d])six[k]++
+            if(ip4[d]||ip6[d])addr[k]++
+            if(k=="lan")mb=speed[d]
+        }
+    }
+    for(i=1;i<=3;i++){
+        k=kind[i];value="?"
+        if(total[k] && !unknown[k]){
+            value=addr[k]?"address":link[k]?"link":"down"
+            print k "4=" (four[k]+0) "\n" k "6=" (six[k]+0)
+        }
+        print k "=" value
+    }
+    if(!unknown["lan"]&&link["lan"]==1&&mb)print "mb=" mb
+    if(n4>1)d4="ambiguous"
+    if(n6>1)d6="ambiguous"
+    print "default4=" d4 "\ndefault6=" d6
+    print "path4=" route_stat(d4,4) "\npath6=" route_stat(d6,6)
+    print "dns=" (dns?"listed":"?")
+    print "internal=" (builtN==1 && !("en0" in dup) && ("en0" in port)?builtin:"?")
+    print "primaryKind=" (!("en0" in dup) && ("en0" in port)?port["en0"]:"?")
+    print "radio=" (radioN==1?radio:"?")
+    print "bt=" (btN==1?bt:"?")
+    print "paired=" (btN==1&&bt=="on"&&pairN==1?paired+0:"?")
+    print "out=" (count["out"]==1?a["out"]:"?") "\nin=" (count["in"]==1?a["in"]:"?")
+    print "usb=" (usbN==1?nodes+0:"?") "\nusbBt=" (usbR==1?radioUSB+0:"?")
+    print "display=" (displayN==1?screens+0:"?")
+    emitFlag("PreventUserIdleSystemSleep","idle")
+    emitFlag("PreventSystemSleep","system")
+    emitFlag("PreventUserIdleDisplaySleep","screen")
+    emitFlag("ExternalMedia","external")
+    emitFlag("NetworkClientActive","client")
+}

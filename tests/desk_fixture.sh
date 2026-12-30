@@ -1,0 +1,234 @@
+#!/bin/bash
+# Run under Git Bash in an empty test directory. Every operating-system command
+# in the test copy is replaced before it can be started. No physical I/O.
+set -eu
+set -o pipefail
+cd "$(dirname "$0")"
+[ -d "$1" ] && [ ! -L "$1" ] && [ -z "$(ls -A "$1")" ] || exit 1
+export HOME="$1"
+export LC_ALL=C
+d="$HOME/Desk Test";m="$HOME/Fake Source"
+mkdir "$HOME/Desktop" "$d" "$m"
+src=../mac/N24/Desk
+cp "$src"/{Observe.awk,Report.awk} "$d/"
+cp "$src"/{Audio,Observe.awk,Report.awk,Panel.command} "$m/"
+cp "$src"/../{N24Probe,Player.command} "$m/"
+# First verify both real manifests, then substitute the hash tool in our
+# sandbox copy. The on-disk binary is never started.
+sed -n '/^CHECK$/!p' "$src/Install.command" | grep -E '^[a-f0-9]{64}  (Panel.command|Audio|Observe.awk|Report.awk|N24Probe|Player.command)$' > "$HOME/entries"
+[ "$(wc -l < "$HOME/entries")" -eq 12 ]
+head -n 6 "$HOME/entries" > "$HOME/first"
+tail -n 6 "$HOME/entries" > "$HOME/last"
+cmp "$HOME/first" "$HOME/last"
+(cd "$m"; sha256sum -c "$HOME/first")
+# Git Bash on NTFS cannot mark a Mach-O file executable. Verify the exact
+# chmod instruction statically, and read the actual bytes in this copy only.
+grep -Fq '/bin/chmod 700 "$dest/Audio" "$dest/Panel.command"' "$src/Install.command"
+sed -e 's@-x "$dest/Audio"@-s "$dest/Audio"@g' -e 's@-x "$dest/N24Probe"@-s "$dest/N24Probe"@g' -e 's@/usr/bin/id -u@echo 501@g' -e 's@/usr/bin/sw_vers -productVersion@echo 15.8.5@g' \
+ -e 's@/usr/bin/uname -m@echo x86_64@g' -e 's@/usr/bin/shasum -a 256@/usr/bin/sha256sum@g' \
+ "$src/Install.command" > "$m/Install.command"
+entry="$HOME/Desktop/Navi24 设备助手.command"
+finish="$HOME/Applications/Navi24-Desk-1.4.0"
+mkdir "$HOME/Media" "$HOME/Media/Desk" "$HOME/MacUser" "$HOME/MacUser/Desktop"
+cp "$m"/{Install.command,Panel.command,Audio,Report.awk,Observe.awk} "$HOME/Media/Desk/"
+cp "$m"/{N24Probe,Player.command} "$HOME/Media/"
+printf 'Y\n' | HOME="$HOME/MacUser" /bin/bash "$HOME/Media/Desk/Install.command" > "$HOME/embedded"
+(cd "$HOME/MacUser/Applications/Navi24-Desk-1.4.0";sha256sum -c "$HOME/last" >/dev/null)
+printf '\n' | /bin/bash "$m/Install.command" > "$HOME/skip"
+[ ! -e "$entry" ] && [ ! -d "$HOME/Applications" ]
+printf 'changed' >> "$m/Panel.command"
+if printf 'Y\n' | /bin/bash "$m/Install.command" > "$HOME/block" 2>&1;then exit 2;fi
+[ ! -e "$entry" ] && [ ! -d "$HOME/Applications" ]
+cp "$src/Panel.command" "$m/"
+printf 'Y\n' | /bin/bash "$m/Install.command" > "$HOME/install"
+[ -f "$entry" ] && [ -s "$finish/Panel.command" ] && /bin/bash -n "$entry"
+(cd "$finish";sha256sum -c "$HOME/last" >/dev/null)
+cp "$entry" "$HOME/copy"
+printf 'Y\n' | /bin/bash "$m/Install.command" > "$HOME/retry"
+cmp "$entry" "$HOME/copy"
+printf '\nexit 0\n' >> "$finish/Panel.command"
+if /bin/bash "$entry" > "$HOME/badentry" 2>&1;then exit 3;fi
+grep -q '校验未通过' "$HOME/badentry"
+echo 'PASS pinned installer and desktop reader, skip, consent, no overwrite, changed input and installed file refused.'
+cat > "$d/Audio" <<'SOUND'
+#!/bin/bash
+case "$1" in
+  status)
+    case "$SIM" in
+     broken) echo 'out=PRIVATE_SOUND';echo 'in=usb';echo 'in=bluetooth';;
+     *)echo 'out=bluetooth';echo 'in=bluetooth';echo 'Screens=2';;
+    esac;;
+  output|input) echo "$1" >> "$HOME/events";;
+  *) exit 50;;
+esac
+SOUND
+chmod +x "$d/Audio"
+cat > "$d/N24Probe" <<'PROBE'
+#!/bin/bash
+case "$1" in
+    devices) printf 'ActiveScreens=2\nMainScreen=2560x1440\nRefresh100=14398\nPRIVATE_DISPLAY\n';;
+    soft-h264|soft-hevc)
+        echo "soft $1" >> "$HOME/events"
+        codec=H264;[ "$1" != soft-hevc ] || codec=HEVC
+        color=1;force=0;rounds=3;rc=0
+        case "$SIM" in
+           badcolors)color=0;; hardware)force=1;; missingframe)rounds=2;;
+           softwareerror)rc=32;; extraresult)echo PRIVATE_VIDEO;;
+        esac
+        echo "$codec SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 ycbcr7=$color VideoToolboxHardware=$force"
+        echo "SoftwareOnly=$codec completed=$rounds target=3"
+        exit "$rc";;
+    stereo) if [ "$SIM" = shortaudio ];then echo fail;else head -c 384044 /dev/zero;fi;;
+    *) echo UNEXPECTED >> "$HOME/events";exit 44;;
+esac
+PROBE
+chmod +x "$d/N24Probe"
+echo 'echo player >> "$HOME/events"' > "$d/Player.command"
+cat > "$d/stubs" <<'STUBS'
+desk_play(){ [ -s "$1" ] && [ "$(wc -c < "$1")" = 384044 ] && echo stereo >> "$HOME/events"; }
+desk_slot(){ /usr/bin/mktemp -d "$HOME/n24-sound.XXXXXXXX"; }
+desk_ports(){
+    case "$1" in
+      -listallhardwareports)
+      printf 'Hardware Port: Ethernet\nDevice: en0\nEthernet Address: PRIVATE_MAC\n\nHardware Port: Wi-Fi\nDevice: en1\nEthernet Address: PRIVATE_MAC\nHardware Port: iPhone USB\nDevice: en7\n'
+      if [ "$SIM" = broken ];then printf 'Hardware Port: Wi-Fi\nDevice: en1\n';fi;;
+      -getairportpower) [ "$2" = en1 ] && echo 'Wi-Fi Power (en1): On';;
+      *) echo UNEXPECTED >> "$HOME/events";return 1;;
+    esac
+}
+desk_link(){
+    if [ "$SIM" = broken ]; then echo 'en0: flags';echo ' status: active';echo ' inet 169.254.5.1';echo ' inet 256.1.1.1';echo ' inet6 fe80::aa%en0';return 0;fi
+    printf 'en0: flags\n\tmedia: autoselect (2500Base-T <full-duplex>)\n\tstatus: active\n\tinet 192.0.2.10\n'
+    printf 'en1: flags\n\tstatus: active\n\tinet6 2001:db8::1\n\tinet 192.0.2.22\n\tencrypted: PRIVATE_WIFI\n'
+    printf 'en7: flags\n\tinet 169.254.0.2\n\tstatus: inactive\n'
+}
+desk_route(){
+    if [ "$SIM" = broken ]; then echo 'interface: en0';echo 'interface: en1';return;fi
+    if [ "$3" = -inet ];then echo ' interface: en0';else echo ' interface: utun1';fi
+}
+desk_dns(){ printf 'nameserver[0] : 192.0.2.99\ndomain: PRIVATE_DNS\n'; }
+desk_radio(){ printf 'PRIVATE_EARBUDS'; }
+desk_json(){
+    x=$(/bin/cat)
+    [ "$x" = PRIVATE_EARBUDS ] || return 1
+    case "$2" in
+       SPBluetoothDataType) echo 1;;
+       *controller_state) echo attrib_on;;
+       *device_connected) echo 3;;
+       *) return 1;;
+    esac
+}
+desk_pm(){
+    case "$2" in
+      assertions) printf 'Assertion status system-wide:\n   PreventUserIdleSystemSleep 1\n   PreventSystemSleep 0\n   PreventUserIdleDisplaySleep 0\n   ExternalMedia 0\n   NetworkClientActive 1\nListed by owning process:\nPRIVATE_APP\n';;
+      log) printf '2026-01-02 03:04:05 +0800 Sleep Entering Sleep state due to PRIVATE_REASON\n2026-01-02 03:04:07 +0800 DarkWake DarkWake from Normal Sleep\n'
+      if [ "$SIM" != dark ];then echo '2026-01-02 03:04:09 +0800 Wake Wake from Normal Sleep';fi;;
+    esac
+}
+desk_ios(){
+    case "$*" in
+    *IONetworkInterface*)
+        printf '+-o en1  <class IO80211Interface, id 0x123>\n "BSD Name" = "en1"\n "IOBuiltin" = No\n "Private field" = PRIVATE_UID\n'
+        printf '+-o en0  <class IOEthernetInterface, id 0x124>\n "BSD Name" = "en0"\n'
+        case "$SIM" in
+           other) echo ' "IOBuiltin" = No';;
+           broken) echo ' "IOBuiltin" = Yes';echo ' "IOBuiltin" = No';;
+           missing) :;;
+           offline) echo ' "IOBuiltin" = Yes';return 1;;
+           duplicate) printf ' "IOBuiltin" = Yes\n+-o node <class IOEthernetInterface, id 0x123>\n "BSD Name" = "en0"\n "IOBuiltin" = Yes\n';;
+           *)echo ' "IOBuiltin" = Yes';;
+        esac
+        printf '+-o en7  <class IOEthernetInterface, id 0x125>\n "IOBuiltin" = Yes\n "BSD Name" = "en7"\n';;
+    *IOUSBHostDevice*)printf '<class IOUSBHostDevice\n "idVendor" = 3034\n "idProduct" = 35106\n<class IOUSBHostDevice\n "idVendor" = 5\n "idProduct" = 4\n';;
+    *)exit 99;;
+    esac
+}
+desk_open(){
+    case "$1" in x-apple.systempreferences:com.apple.*) echo "pane $1" >> "$HOME/events";;*)return 1;;esac
+}
+desk_wait(){ [ "$1" = 15 ] && echo settle >> "$HOME/events"; }
+desk_keep(){ echo "keep $*" >> "$HOME/events"; }
+desk_curl(){
+    case "$*" in *--disable*--proto*https*--max-time*https://www.apple.com/library/test/success.html) :;;*)exit 66;;esac
+    echo query >> "$HOME/events"
+    case "$SIM" in
+       portal) printf 'PRIVATE_HTTPS\nN24=200\n';;
+       tls) printf 'Success\nN24=200\n';return 60;;
+       redirect) printf 'Success\nN24=302\n';;
+       *)printf '<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>\nN24=200\n';;
+    esac
+}
+STUBS
+sed -e '/^set -u$/a . "$(dirname "$0")/stubs"' -e 's@/usr/bin/id -u@echo 501@g' -e 's@/usr/bin/uname -m@echo x86_64@g' \
+    -e 's@/usr/bin/sw_vers -productVersion@echo 15.8.5@g' -e 's@\[ -t 0 \] \&\& \[ -t 1 \]@true@g' \
+    -e 's@/usr/sbin/networksetup@desk_ports@g' -e 's@/sbin/ifconfig@desk_link@g' -e 's@/sbin/route@desk_route@g' \
+    -e 's@/usr/sbin/scutil@desk_dns@g' -e 's@/usr/sbin/system_profiler@desk_radio@g' -e 's@/usr/bin/plutil@desk_json@g' \
+    -e 's@/usr/sbin/ioreg@desk_ios@g' -e 's@/usr/bin/pmset@desk_pm@g' -e 's@/usr/bin/open@desk_open@g' \
+    -e 's@/usr/bin/afplay@desk_play@g' -e 's@/usr/bin/mktemp -d /tmp/n24-sound.XXXXXXXX@desk_slot@g' \
+    -e 's@/usr/bin/curl@desk_curl@g' -e 's@/usr/bin/caffeinate@desk_keep@g' -e 's@/bin/sleep@desk_wait@g' \
+    -e 's@/bin/date .*%z.*)@echo 20260102030400+0800)@g' "$src/Panel.command" > "$d/Panel.command"
+if grep -Eq '/(s?bin)/(mktemp|afplay|caffeinate|curl|pmset|sleep|id|date|open|sw_vers|plutil|ioreg|system_profiler|scutil|route|ifconfig|networksetup)' "$d/Panel.command";then exit 65;fi
+: > "$HOME/events"
+run(){
+    export SIM="$1"
+    printf '%b' "$2" | /bin/bash "$d/Panel.command" > "$HOME/$1.txt"
+    if grep -Eq 'PRIVATE_|192[.]0[.]2|2001:db8|169[.]254|en[017]|utun1' "$HOME/$1.txt";then exit 47; fi
+}
+run quick '1\n3\nn\nC\nn\nV\nn\nT\n5\nT\n30\nn\nQ\n'
+[ ! -s "$HOME/events" ]
+for note in '首个接口    有线网    系统标为内置    是' '2500 Mb/s' '手机 USB    链路未连接' '蓝牙 USB 候选 1' '已连接 3' '同时用于麦克风' 'IPv4 有线网' 'IPv6 隧道' 'Wi-Fi 有地址' 'DNS 已列出' '阻止闲置睡眠    有' 'IPv6 × 1' '活动屏幕 2';do
+    grep -Fq "$note" "$HOME/quick.txt" || { echo "Expected $note";exit 6; }
+done
+run broken '1\nQ\n'
+for note in 'Wi-Fi    未知' '默认输出 未知' '默认输入 未知' 'IPv4 多条' '有线网    链路已起但未见可用地址';do grep -Fq "$note" "$HOME/broken.txt" || exit 7;done
+echo 'PASS local terminal checks, phone, dual-stack default route, VPN, 2.5G, active Bluetooth, invalid or duplicate readings and privacy.'
+run other '1\nQ\n'
+grep -Fq '系统标为内置    否' "$HOME/other.txt"
+for x in duplicate missing offline;do run "$x" '1\nQ\n';done
+for x in broken duplicate missing offline;do grep -Fq '系统标为内置    未知' "$HOME/$x.txt";done
+for addr in 2001:db8::1 2400:db8:: 3001:1:2:3:4:5:6:7 2001:1:2:3:4:5:6:: 2001::;do
+    printf '#N24:ports\nHardware Port: Ethernet\nDevice: en0\n#N24:links\nen0: flags\n\tinet6 %s\n\tstatus: active\n' "$addr" | awk -f "$d/Observe.awk" > "$HOME/v6"
+    grep -qx 'lan6=1' "$HOME/v6"
+done
+for addr in 2001:db8::1: 2001::1::2 2001:db8::: 2001::1:2:3:4:5:6:7 2001:db8 2001:db8:0:0:0:0:0: 2001:abbbb::2 2001:x::1 2001:1:2:3:4:5:6:7:: fe80::1 fd00::1;do
+    printf '#N24:ports\nHardware Port: Ethernet\nDevice: en0\n#N24:links\nen0: flags\n\tinet6 %s\n\tstatus: active\n' "$addr" | awk -f "$d/Observe.awk" > "$HOME/v6"
+    grep -qx 'lan6=0' "$HOME/v6"
+done
+for state in active inactive;do
+    printf '#N24:ports\nHardware Port: Ethernet\nDevice: en0\n#N24:links\nen0: flags\n\tinet 198.51.100.2\n\tstatus: %s\n#N24:route4\n interface: en0\n' "$state" | awk -f "$d/Observe.awk" > "$HOME/route"
+    if [ "$state" = active ];then grep -qx 'path4=address' "$HOME/route";else grep -qx 'path4=down' "$HOME/route";fi
+done
+printf 'out=bluetooth\nin=usb\nlan=address\nwifi=address\nusb=4\nusbBt=1\npaired=3\ndisplay=2\n#second\nout=none\nwifi=down\n#settled\nout=none\nin=none\nwifi=address\nlan=down\nusb=3\nusbBt=0\npaired=2\ndisplay=1\n' | awk -v mode=compare -f "$d/Report.awk" > "$HOME/loss"
+for note in '耳机未回到' '默认输入消失' '蓝牙连接变少' '蓝牙 USB 节点数量减少' '部分 USB 节点未归位' '屏幕数量减少' '网络地址未恢复' '已回到原观察值';do grep -Fq "$note" "$HOME/loss";done
+printf 'out=bluetooth\n#second\nout=none\n#settled\nout=?\n' | awk -v mode=compare -f "$d/Report.awk" > "$HOME/loss"
+if grep -q '耳机未回到' "$HOME/loss";then exit 55;fi
+echo 'PASS primary NIC flags, missing/duplicate interfaces, incomplete registry, IPv6 parsing, transient and persistent wake failures.'
+run all 'O\nI\nB\nN\nW\nD\nF\nA\nV\nY\nT\n30\ny\n2\nS\n\nQ\n'
+grep -q '已通过系统网络' "$HOME/all.txt" && grep -q '日志中有本次' "$HOME/all.txt" && grep -q '观察值相同' "$HOME/all.txt" || exit 8
+[ "$(grep -c '^pane ' "$HOME/events")" -eq 6 ]
+for item in output input 'keep -i -t 1800' settle query;do [ "$(grep -xc "$item" "$HOME/events")" = 1 ]; done
+[ "$(wc -l < "$HOME/events")" = 11 ]
+grep -Fq '主屏报告尺寸 2560x1440' "$HOME/all.txt"
+grep -Fq '143.98 Hz' "$HOME/all.txt"
+run video '3\nY\nC\nY\nP\nQ\n'
+[ "$(grep -c '3 / 3 通过' "$HOME/video.txt")" = 2 ]
+for x in badcolors hardware missingframe softwareerror extraresult;do
+    run "$x" '3\nY\nQ\n'
+    [ "$(grep -c '未确认系统软解' "$HOME/$x.txt")" = 2 ]
+    if grep -q '3 / 3 通过' "$HOME/$x.txt";then exit 11;fi
+done
+run shortaudio 'C\nY\nQ\n'
+grep -Fq '试听未完成' "$HOME/shortaudio.txt"
+[ "$(grep -xc 'stereo' "$HOME/events")" = 1 ] && [ "$(grep -xc 'player' "$HOME/events")" = 1 ] || exit 12
+[ "$(grep -xc 'soft soft-h264' "$HOME/events")" = 6 ] && [ "$(grep -xc 'soft soft-hevc' "$HOME/events")" = 6 ] || exit 13
+[ -z "$(find "$HOME" -name 'n24-sound.*' -print)" ]
+if grep -q UNEXPECTED "$HOME/events";then exit 14;fi
+echo 'PASS companion integrity in media and portable modes, software-only video evidence, display query, stereo consent/cleanup and player choice.'
+run dark '2\ns\n\nQ\n'
+grep -q '未能核实本次' "$HOME/dark.txt"
+for x in portal redirect tls; do run "$x" 'V\nY\nQ\n';grep -q '未确认 Apple' "$HOME/$x.txt";done
+run change '2\nR\n\nQ\n'
+grep -q '数量相同' "$HOME/change.txt"
+if grep -Eq '日志中有本次|未能核实本次' "$HOME/change.txt";then exit 9;fi
+echo 'PASS six panel targets, input and output menu, timer confirmation, HTTPS success, portal, redirect, TLS error, wake, dark wake and device-only mode.'
+echo 'Stubbed commands only, no host settings or media accessed.'

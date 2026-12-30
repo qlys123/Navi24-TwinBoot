@@ -111,6 +111,21 @@ def audit(d,path):
                 h.update(read(a,min(start+size-a,4194304)))
             assert h.digest()==digest
             count+=int(isinstance(src,P))
+        import media_seals
+        locations={};digests={}
+        for start,size,src,digest in rows:
+            if not isinstance(src,P):continue
+            name=src.relative_to(d).as_posix()
+            if name.startswith('Installer/'):key=name[len('Installer/'):]
+            elif name.startswith('Loader/EFI/'):key=name[len('Loader/'):]
+            else:continue
+            assert key not in locations
+            locations[key]=(start,size)
+            digests[key]=digest.hex()
+        def get_small(name):
+            start,size=locations[name];assert 0<size<1024*1024
+            return read(start,size)
+        media_seals.audit(get_small,digests,full=True,sata=True)
         print('PASS virtual sector read-back of all',count,'media files and filesystem records.',flush=True)
 def boot(qemu,d,p,key):
     assert key in ('a','b','r','t','f','w','s','m','c','l','k','h','ret')

@@ -1,7 +1,8 @@
 /* One-frame H.264 / HEVC smoke test with VideoToolbox.
    The hardware path MUST request hardware, report hardware use, deliver a frame
-   and pass size plus luma checks. A separate software run cannot satisfy it. */
+   and pass size and Y / Cb / Cr checks. A separate software run cannot satisfy it. */
 #include "VideoSample.h"
+#include "BarCheck.h"
 #include "VideoLoop.h"
 typedef struct {int64_t value;int32_t scale;uint32_t flags;int64_t epoch;} Time;
 typedef struct {int callback,pixels;Err status; } Result;
@@ -13,20 +14,20 @@ static void decoded(void *context,void *token,Err status,I flags,Ref image,Time 
     if(status||!image||(flags&2u))return;
     FUNC(U,CVPixelBufferGetWidth,Ref);FUNC(U,CVPixelBufferGetHeight,Ref);
     FUNC(I,CVPixelBufferGetPixelFormatType,Ref);
+    FUNC(U,CVPixelBufferGetPlaneCount,Ref);
+    FUNC(U,CVPixelBufferGetWidthOfPlane,Ref,U);
+    FUNC(U,CVPixelBufferGetHeightOfPlane,Ref,U);
     FUNC(Err,CVPixelBufferLockBaseAddress,Ref,U);FUNC(Err,CVPixelBufferUnlockBaseAddress,Ref,U);
     FUNC(Ref,CVPixelBufferGetBaseAddressOfPlane,Ref,U);
     FUNC(U,CVPixelBufferGetBytesPerRowOfPlane,Ref,U);
     if(CVPixelBufferGetWidth(image)!=1280||CVPixelBufferGetHeight(image)!=720||
-       CVPixelBufferGetPixelFormatType(image)!=0x34323076||CVPixelBufferLockBaseAddress(image,1))return;
-    size_t stride=CVPixelBufferGetBytesPerRowOfPlane(image,0);
-    unsigned char *pixels=CVPixelBufferGetBaseAddressOfPlane(image,0);
-    if(pixels&&stride>=1280&&stride<=65536){
-        static const int x[7]={80,266,450,633,815,1000,1190};
-        static const int expected[7]={180,162,131,112,84,65,35};
-        r->pixels=1;
-        for(int i=0;i<7;i++)if(abs((int)pixels[140*stride+x[i]]-expected[i])>4)r->pixels=0;
-    }
-    CVPixelBufferUnlockBaseAddress(image,1);
+       CVPixelBufferGetPixelFormatType(image)!=0x34323076||CVPixelBufferGetPlaneCount(image)!=2||CVPixelBufferLockBaseAddress(image,1))return;
+    r->pixels=check_bars(
+        CVPixelBufferGetBaseAddressOfPlane(image,0),CVPixelBufferGetBytesPerRowOfPlane(image,0),
+        CVPixelBufferGetWidthOfPlane(image,0),CVPixelBufferGetHeightOfPlane(image,0),
+        CVPixelBufferGetBaseAddressOfPlane(image,1),CVPixelBufferGetBytesPerRowOfPlane(image,1),
+        CVPixelBufferGetWidthOfPlane(image,1),CVPixelBufferGetHeightOfPlane(image,1));
+    if(CVPixelBufferUnlockBaseAddress(image,1))r->pixels=0;
 }
 static Ref dict(Ref key,Ref value) {
     FUNC(Ref,CFDictionaryCreate,Ref,Ref*,Ref*,long,Ref,Ref);
@@ -75,10 +76,14 @@ static int decode_once(int hevc,int hard,int verbose) {
        VTDecompressionSessionInvalidate(session);
     }
     int ok=!code&&!r.status&&r.callback==1&&r.pixels&&use==hard;
-    if(verbose)printf("%s %s result=%s status=%d callback=%d callback_status=%d luma7=%d VideoToolboxHardware=%d\n",
+    if(verbose)printf("%s %s result=%s status=%d callback=%d callback_status=%d ycbcr7=%d VideoToolboxHardware=%d\n",
        hevc?"HEVC":"H264",hard?"HW_REQUIRED":"SOFTWARE_REQUEST",ok?"PASS":"NO_PROOF",code,r.callback,r.status,r.pixels,use);
     drop(property);drop(sample);drop(block);drop(session);drop(fmt);drop(spec);drop(attr);drop(number);
     return ok;
+}
+static int software_video(int hevc){
+    FRAME(CoreMedia);FRAME(CoreVideo);FRAME(VideoToolbox);
+    return software_sessions(decode_once,hevc);
 }
 static int video(int hevc,int loop) {
     FRAME(CoreMedia);FRAME(CoreVideo);FRAME(VideoToolbox);

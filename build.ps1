@@ -1,6 +1,7 @@
 param([string]$Out = (Join-Path $PSScriptRoot '..\build'), [switch]$TestOnly, [switch]$Dev,[switch]$PublicBuild,[string]$IndexSha="")
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
+& "$root\build-seals.ps1" -Verify
 if(-not (Test-Path -LiteralPath "$root\data\AMD.plist")){$PublicBuild=$true}
 $Out=[IO.Path]::GetFullPath($Out)
 if(-not [Environment]::Is64BitOperatingSystem){ throw 'Windows x64 required' }
@@ -16,7 +17,7 @@ New-Item -ItemType Directory -Force -Path $gen | Out-Null
 if(Test-Path -LiteralPath "$root\resources\app.manifest"){$common+="/win32manifest:$root\resources\app.manifest"}
 $base=@("$root\src\Common.cs","$root\src\Hardware.cs")
 if(Test-Path -LiteralPath "$root\src\Switcher.cs"){
-  $switchArgs=$common+@('/target:winexe',"/out:$Out\$([char]0x8FDB)$([char]0x5165)macos.exe",'/main:TwinBoot.Switcher')+$base+@("$root\src\Switcher.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs","$root\src\ProfileXml.cs")
+  $switchArgs=$common+@('/target:winexe',"/out:$Out\$([char]0x8FDB)$([char]0x5165)macos.exe",'/main:TwinBoot.Switcher')+$base+@("$root\src\BootRead.cs","$root\src\Switcher.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs","$root\src\ProfileXml.cs")
   if(Test-Path -LiteralPath "$root\resources\app.ico"){$switchArgs+="/win32icon:$root\resources\app.ico"}
   & $compiler @switchArgs
   if($LASTEXITCODE){throw 'Switcher build failed'}

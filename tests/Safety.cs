@@ -41,6 +41,18 @@ namespace TwinBoot {
         Func<SwitchPlan> read=()=>SwitchPlan.Resolve(disks,seq,cur,next,key=>lst.ContainsKey(key)?lst[key]:null);
         var ok=read();
         Check(ok.Mac.Id==2&&ok.Win.Id==1&&ok.Same(read())&&!ok.Pending,"two distinct GPT disks and stable records");
+        int calls=0;
+        string preview=BootRead.Preview(()=>{calls++;return read();});
+        Check(calls==2&&preview.Contains("Boot0001")&&preview.Contains("Boot0002")&&preview.Contains("常规 SATA 菜单")&&
+            !preview.Contains(m.Parts[0].GptId.ToString())&&next==null,"read-only preview, two reads, no private identifiers");
+        int counter=0;
+        Reject(()=>BootRead.Preview(()=>{if(++counter==2)seq=new byte[]{1,0,2,0,9,0};return read();}),"unrelated BootOrder mutation");
+        seq=new byte[]{1,0,2,0};counter=0;
+        Reject(()=>BootRead.Preview(()=>{if(++counter==2)next=new byte[]{2,0};return read();}),"pending choice changed between reads");
+        Check(BootRead.Preview(read).Contains("一次性任务"),"already pending same selection, preview only");next=null;
+        lst[2]=Entry(m,@"\EFI\N24B\OpenCore.efi");
+        Check(BootRead.Preview(read).Contains("直达 OpenCore"),"explain direct OC route");
+        lst[2]=Entry(m,"");Check(BootRead.Preview(read).Contains("默认 UEFI"),"explain whole ESP path");lst[2]=Entry(m,def);
         var b=lst[2];Check(BootRecord.Parse(2,null)==null&&Enumerable.Range(0,b.Length).All(n=>BootRecord.Parse(2,b.Take(n).ToArray())==null),"all truncated UEFI load options rejected");
         next=new byte[]{2,0};Check(read().Pending&&!ok.Same(read()),"detect existing BootNext for same target");
         next=new byte[]{1,0};Reject(()=>read(),"preserve unrelated BootNext");next=null;

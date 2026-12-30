@@ -33,14 +33,19 @@ $env:ZIG_LOCAL_CACHE_DIR = Join-Path $work 'zig-local'
 .\build-menu.ps1 -Zig zig
 .\build-assistant.ps1 -Zig zig
 .\build-probe.ps1 -Zig zig
+.\build-desk.ps1 -Zig zig
+.\build-seals.ps1
+.\build-seals.ps1 -Verify
 & "$bin\Tests.exe" .\resources\app.ico icon
 ```
+
+更改音频工具、桌面脚本、Player.command 或 N24Probe 后，依次重新生成设备助手和 GO / POST 清单。build.ps1 先验证 GO 和 POST。mac 目录中的脚本须用 LF 和无 BOM 的 UTF-8。设备助手发行包在一个目录放入 mac/N24/Desk 中的五个文件、mac/N24/N24Probe、mac/N24/Player.command 和 docs/Desk.txt。原始介质使用父目录下相同的两个共用工具，安装前后各读一次六份摘要。
 
 编译器时间戳和程序集 ID 可能变化。核对已发行文件应使用 Release 中配套的摘要，不能用另一轮本地构建的二进制摘要替代。
 
 ### 本地原生测试
 
-下列程序用 Windows 的内存模拟接口或文件，不启动 EFI、macOS 或声卡。输出目录要全新。视频参考测试只检查会话控制流。
+下列程序用 Windows 的内存模拟接口或文件，不启动 EFI、macOS 或声卡。输出目录要全新。解码控制流、帧平面内容和设备选择使用可控输入。FFmpeg 测试在内存中解码项目自带的两帧静音色条，校对七组 Y/Cb/Cr。
 
 ```powershell
 $native = (New-Item -ItemType Directory -Path (Join-Path $work 'checks-native')).FullName
@@ -51,6 +56,11 @@ zig cc -std=c11 -O1 -Wall -Wextra -Werror .\tests\DeviceCases.c -o "$native\Devi
 python -B .\tests\stereo_test.py "$native\test.wav"
 zig cc -std=c11 -O1 -Wall -Wextra -Werror .\tests\LoopCases.c -o "$native\LoopCases.exe"
 & "$native\LoopCases.exe"
+zig cc -std=c11 -O1 -Wall -Wextra -Werror .\tests\BarCases.c -o "$native\BarCases.exe"
+& "$native\BarCases.exe"
+zig cc -std=c11 -O1 -Wall -Wextra -Werror .\tests\DeskAudioCases.c -o "$native\DeskAudioCases.exe"
+& "$native\DeskAudioCases.exe"
+python -B .\tests\video_reference.py ffmpeg
 ```
 
 可选运行 `python -B .\tests\verify_player.py 7z.exe 完整的原版Intel镜像路径`。该脚本通过 7-Zip 的标准输出检查签名版 VLC 3.0.24 的固定镜像摘要、格式与选项，未运行播放器。签名信任与系统准入仍须在目标 macOS 判断。
@@ -61,12 +71,12 @@ zig cc -std=c11 -O1 -Wall -Wextra -Werror .\tests\LoopCases.c -o "$native\LoopCa
 .\build-launcher.ps1 -Out $bin -Pack
 ```
 
-- 首次打包在空输出位置生成 Navi24-Runtime-1.3.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
+- 首次打包在空输出位置生成 Navi24-Runtime-1.4.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
 - 为现有 Release 重建启动器时，请把正式运行包原件放进 $bin，或传入 -Runtime 加绝对路径。下面从公开 Release 读取该包的数值资产 ID，并与 GitHub 返回的大小和 SHA-256 核对。
 
 ```powershell
-$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.3.0'
-$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.3.0.zip'
+$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.4.0'
+$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.4.0.zip'
 $archive = Join-Path $bin $asset.name
 if ((Get-Item -LiteralPath $archive).Length -ne $asset.size) { throw 'size' }
 if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -ne $asset.digest) { throw 'digest' }
@@ -77,16 +87,18 @@ if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -
 
 本地重新打包的版本若与正式原件不同，仅用于本地测试。在单独的目录内使用自己的包和 -Test 测试程序，勿声称与正式包一致。准备新 Release 时，先固定新版本并上传公开运行包草稿，再把草稿中实际分配的资产 ID 交给 build-launcher.ps1。不要向程序传递 GitHub 令牌。将 LauncherTests.exe 单独放在无同名 ZIP 的空目录，在全新工作目录执行 install，能测试匿名联网下载、解包和回读。该测试不会执行解包得到的程序。
 
-## 1.3.0 启动器复测
+## 1.4.0 启动器复测
 
-启动器内只放版本锁、Apple 文件公开校验信息、脚本索引、菜单和界面。制作时从运行包读取切换程序的摘要，直接从 mac 目录生成当前脚本索引。旧版脚本摘要来自 data/Stage11.tsv 和 data/Stage12.tsv。发布程序内没有制作机的硬件报告或生成的机器身份。
+启动器内只放版本锁、Apple 文件公开校验信息、脚本索引、菜单和界面。制作时从运行包读取切换程序的摘要，直接从 mac 目录生成当前脚本索引。旧版脚本摘要来自 data/Stage11.tsv、data/Stage12.tsv 和 data/Stage13.tsv。发布程序内没有制作机的硬件报告或生成的机器身份。
 
 以下示例假定本地运行包就在 LauncherTests.exe 旁边。使用较短的非系统盘路径，每次选一个新的测试目录。gates 使用普通文件与合成设备，localstatus 仅输出本机检查项计数。sources 会匿名获取并验证组件，probeapple 接收两个 Apple 来源的片段。checkpack 接受完整 N24Offline 目录，stagesample 接受包含原版运行包和 N24Offline 的上一级目录。
 
 ```powershell
-$case = (New-Item -ItemType Directory -Path (Join-Path $work 'case13')).FullName
+$case = (New-Item -ItemType Directory -Path (Join-Path $work 'case14')).FullName
 & "$bin\LauncherTests.exe" $case gates
 & "$bin\LauncherTests.exe" $case hardware
+& "$bin\LauncherTests.exe" $case contract
+& "$bin\LauncherTests.exe" $case classinfo
 & "$bin\LauncherTests.exe" $case ranges
 & "$bin\LauncherTests.exe" $case localstatus
 & "$bin\LauncherTests.exe" $case sources
@@ -103,10 +115,14 @@ Copy-Item -LiteralPath "$case\release-tools\进入macos.exe" -Destination "$fixt
 ```
 
 - checkstage 只核对普通文件模拟的已完成安装区。切换工具须取自本次运行包。工具本身不会启动。真实部署由启动器把它放在 NAVI24 根目录。
-- 测试封装和续传时，使用新目录，提供 input/N24Offline 及 input/Navi24-Runtime-1.3.0.zip，运行 `LauncherTests.exe 测试目录 makepack`。output 下的文件可用于 stagesample。autokit 以测试程序所在位置为来源，可能下载整个安装器。
+- 测试封装和续传时，使用新目录，提供 input/N24Offline 及 input/Navi24-Runtime-1.4.0.zip，运行 `LauncherTests.exe 测试目录 makepack`。output 下的文件可用于 stagesample。autokit 以测试程序所在位置为来源，可能下载整个安装器。
 - 用 Git Bash 执行 `bash tests/diagnostic_fixture.sh 全新空目录`，用 POSIX 绝对路径。夹具只在自己的副本内替换系统命令，生成模拟桌面入口和五份本地报告，最后确认改动摘要会阻止启动。此测试不会运行原生程序。实机报告需要另行保存，不应提交到仓库。
 - 另给 devices_fixture.sh、player_fixture.sh、profile_fixture.sh 各一个新空目录。构造模拟的显示、声道、睡眠与唤醒、蓝牙开关和连接数、iPhone USB、下载、校验和播放结果，不调用真实播放器或网络。
-- `hardware` 使用模拟 USB 根集线器。单独可选的 `usbhost` 查询本机控制器和端口，日志只输出计数。板载蓝牙位置、前置面板接线和 USB-C 转向能力仍须实测。`boardmatrix` 用临时生成的一套身份和本地组件目录，调用 ocvalidate 校验 140 份组合，检查 16 个篡改样本。
+- `hardware` 使用模拟 USB 根集线器。单独可选的 `usbhost` 查询本机控制器和端口，日志只输出计数。板载蓝牙位置、前置面板接线和 USB-C 转向能力仍须实测。`boardmatrix` 用临时生成的一套身份和本地组件目录，调用 ocvalidate 校验 164 份组合，检查 22 个篡改样本。
+- `contract` 使用 124 个模拟类定义和参数案例。`classinfo` 只检查本机存储类的元数据，不枚举磁盘实例或执行存储方法。切换条件的测试在 `safety` 中使用模拟 UEFI 数据。不要对真实设备运行分区入口或切换程序来做回归。
+- Git Bash 运行 `bash tests/desk_fixture.sh 全新空目录`。目录名使用绝对 POSIX 路径。检查两个安装布局，全程用替身模拟配对、核心音频、显示器、软解、联网、系统设置和唤醒。不会使用系统声卡。
+- `bash tests/recovery_fixture.sh 全新空目录` 检查 GO 参数转发、只读模式及中断顺序，仅使用临时目录和模拟命令。此测试中重建的清单仅用于模拟，正式入口的依赖摘要由下一项另行检查。
+- `bash tests/assemble_fixture.sh 全新空目录` 使用小文件检查 3 个进度边界、损坏回退、完整文件复用、目录冲突、改动 GO 和 POST 的依赖。第二个可选参数为配套测试资料的 N24FULL 普通目录，用于验证真实四段与 8 GB 续合并，需要另约 24 GB 空间。Git Bash 的普通副本不验证 APFS 写时复制。
 - 只有在正式运行包对应同一份源码时才组合使用启动器和核心工具。对于已发行版本，checkstage 示例中的切换文件应从该 ZIP 中提取。
 
 ## 直装模式的文件测试
@@ -128,7 +144,7 @@ $pair = (Get-ChildItem -LiteralPath $work -Directory -Filter 'Twin-*' | Sort-Obj
 
 - satamedia 使用上一步 drivers 的本地缓存和三份 Apple 原件，模拟硬件扫描和供给数据块。sataoffline 接受工作目录及配套 N24Offline 目录，使用正式离线读取路径。两者都只创建普通文件。清单意外中断测试只会在新生成的模拟目录内更名。 将 sataoffline 换为 satamapped 并使用新目录，可生成带一组完整模拟端口的样本。两种入口都会用进程内 WebRequest 拦截器拒绝驱动和 Apple 下载请求。
 - satapins 回读引导目录，在内存里逐项改动非动态摘要，验证发行版内置限制。satamap 生成包含虚拟分区布局和文件偏移的 SataTest.map。镜像测试消耗额外约 16 GiB。多项完整测试同时保留时请分别计算空间。
-- 在具有配套空白固件变量模板的 QEMU Windows x64 上，执行 `python -B .\tests\sata_vm.py $pair QEMU目录 build`。脚本构建约 1 TB 逻辑容量的独立 QCOW2、回读所有介质数据、使用断网的 Q35 SATA 快照启动。省略制作缓存和临时资料。最后一个参数替换成 a、b、r、t、w、f、s、m、c、l、k、h、ret，可复核不同菜单路径。没有在虚拟机里安装系统。
+- 在具有配套空白固件变量模板的 QEMU Windows x64 上，执行 `python -B .\tests\sata_vm.py $pair QEMU目录 build`。脚本构建约 1 TB 逻辑容量的独立 QCOW2、回读所有介质数据、使用断网的 Q35 SATA 快照启动。省略制作缓存和临时资料。media_seals.py 从镜像内的文件复核 GO、POST、设备助手、Mach-O 架构、分段与内置网卡路径。最后一个参数替换成 a、b、r、t、w、f、s、m、c、l、k、h、ret，可复核不同菜单路径。没有在虚拟机里安装系统。
 - 用 Bash 运行 `tests/sata_fixture.sh`，参数为上述测试目录内 Installer 的 POSIX 绝对路径和一个全新的空测试目录。脚本替换所有 diskutil 调用，只把重试凭据和模拟用户目录写进第二个目录。另用一个空目录作为 `tests/profile_fixture.sh` 的参数，验证十二个偏好与旧版菜单。二者均不将路径传递给物理设备。
 - 固件菜单仅允许读同一设备路径上位置、长度、分区标识和本地凭据匹配的安装资料分区。要复现 S 偏好，在一份未建图的模拟 Installer 里以纯 ASCII 创建 N24MODE.TXT，内容为 N24MODE=S 加一个 LF。重新生成 satamap 和隔离镜像。截图应显示 Default S。使用新的独立目录，不修改已有设备。
 

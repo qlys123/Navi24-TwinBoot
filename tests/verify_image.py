@@ -120,6 +120,8 @@ def audit(path):
   def get(key):
    addr,length=files[key];require(length<32*1024**2,'entry too large')
    return read(addr,length)
+  import media_seals
+  media_seals.audit(get,hashes,full=mode==2)
   for key in sorted(files):
    if key.lower().endswith('.efi'):
     pe=get(key);i=u32(pe,60);require(pe[:2]==b'MZ' and pe[i:i+4]==b'PE\0\0' and u16(pe,i+4)==0x8664 and u16(pe,i+92) in [10,11,12],'PE32+ '+key)

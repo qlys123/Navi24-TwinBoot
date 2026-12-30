@@ -20,10 +20,9 @@ static int scalar(Fetch get,I device,I selector,void *value,I len){
     Address addr={selector,kGlobal,0};I size=len;
     return !get(device,&addr,0,NULL,&size,value)&&size==len;
 }
-static AudioLink audio_link(Fetch get,LengthOf len,int output){
+static AudioLink audio_endpoint(Fetch get,LengthOf len,int output,I target){
     AudioLink a={0,0,0,-1};
-    I target=0,live=0;
-    if(!scalar(get,1,output?kDefOut:kDefIn,&target,4))return a;
+    I live=0;
     if(!target){a.state=0;return a;}
     if(!scalar(get,target,kAlive,&live,4)||live>1)return a;
     if(!live){a.state=0;return a;}
@@ -60,6 +59,15 @@ static const char *transport(I t){
         case N24TAG('g','r','u','p'):return "aggregate";
         default:return "other";
     }
+}
+#ifndef N24_ROUTE
+static AudioLink audio_link(Fetch get,LengthOf len,int output){
+    I target=0;
+    if(!scalar(get,1,output?kDefOut:kDefIn,&target,4)){
+        AudioLink unavailable={0,0,0,-1};
+        return unavailable;
+    }
+    return audio_endpoint(get,len,output,target);
 }
 static void audio_summary(const char *name,AudioLink a){
     printf("%s=%s\n",name,a.state<0?"unknown":a.state?"active":"none");
@@ -117,4 +125,5 @@ static int devices(void){
     return 0;
 }
 #endif
+#endif /* !N24_ROUTE */
 #undef N24TAG

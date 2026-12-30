@@ -7,6 +7,14 @@ static int repeat_sessions(CheckFrame step,int hevc,int hard,int loop){
     for(int n=0;n<goal;n++)if(!step(hevc,hard,n==0))return n;
     return goal;
 }
+/* Three new sessions, all explicitly requesting software. No hardware
+   probe and no retry with automatic selection in this path. */
+static int software_sessions(CheckFrame step,int hevc){
+    int n=0;
+    while(n<3 && step(hevc,0,n==0))n++;
+    printf("SoftwareOnly=%s completed=%d target=3\n",hevc?"HEVC":"H264",n);
+    return n==3?0:32;
+}
 static int report_sessions(CheckFrame step,int hevc,int loop){
     int goal=loop?n24Rounds:1;
     int hard=repeat_sessions(step,hevc,1,loop);

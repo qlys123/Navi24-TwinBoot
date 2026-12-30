@@ -54,6 +54,7 @@ namespace TwinBoot {
     }
     static void Invoke(ManagementObject obj,string name,params object[] pairs){
         SataBind.RequireAdmin();
+        StorageContract.CheckArgs(obj.ClassPath.ClassName,name,pairs);
         using(var input=obj.GetMethodParameters(name)){
             for(int i=0;i<pairs.Length;i+=2)input[(string)pairs[i]]=pairs[i+1];
             using(var output=obj.InvokeMethod(name,input,new InvokeMethodOptions{Timeout=TimeSpan.FromMinutes(3)})){

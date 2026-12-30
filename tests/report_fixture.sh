@@ -18,13 +18,13 @@ MetalChecked=8388608 mismatches=0 checksum=0040009472239a00
 MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY
 ProbeExit_metal=0
 Codec=H264 advertisedHardwareDecode=1. A flag alone is insufficient.
-H264 HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=1
-H264 SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0
+H264 HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=1
+H264 SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=0
 VideoSummary=HW_CONFIRMED SW_CONFIRMED
 ProbeExit_h264=0
 Codec=HEVC advertisedHardwareDecode=0. A flag alone is insufficient.
-HEVC HW_REQUIRED result=NO_PROOF status=-1 callback=0 callback_status=0 luma7=0 VideoToolboxHardware=-1
-HEVC SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0
+HEVC HW_REQUIRED result=NO_PROOF status=-1 callback=0 callback_status=0 ycbcr7=0 VideoToolboxHardware=-1
+HEVC SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=0
 VideoSummary=HW_UNCONFIRMED SW_CONFIRMED
 ProbeExit_hevc=31'
 expect "$buf" '8 轮计算通过'
@@ -39,7 +39,7 @@ for l in 'ProbeExit_metal=1' 'MetalDeviceCount=2' 'MetalGPU 1 unknown' 'MetalChe
     expect "$buf
 $l" '缺少计算'
 done
-for v in 's/luma7=1/luma7=0/' 's/VideoToolboxHardware=1/VideoToolboxHardware=0/' '/^ProbeExit_h264/d' 's/ProbeExit_h264=0/ProbeExit_h264=31/' '/^VideoSummary=/d' 's/^H264 HW_REQUIRED/HEVC HW_REQUIRED/' 's/confirmed/unknown/;s/HW_CONFIRMED/HW_UNCONFIRMED/'; do
+for v in 's/ycbcr7=1/luma7=1/' 's/ycbcr7=1/ycbcr7=0/' 's/VideoToolboxHardware=1/VideoToolboxHardware=0/' '/^ProbeExit_h264/d' 's/ProbeExit_h264=0/ProbeExit_h264=31/' '/^VideoSummary=/d' 's/^H264 HW_REQUIRED/HEVC HW_REQUIRED/' 's/confirmed/unknown/;s/HW_CONFIRMED/HW_UNCONFIRMED/'; do
     expect "$(change "$v")" 'H.264    未证实硬解'
 done
 expect "$buf

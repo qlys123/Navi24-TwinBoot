@@ -11,7 +11,7 @@ namespace TwinBoot {
  // disk number. Its only write locations are derived from the two mounted areas.
  internal static class SataRuntime {
     public static int Run(string[] args,string start) {
-        if(start!="1.3.0")return 10;
+        if(start!="1.4.0")return 10;
         using(var output=new StreamWriter(Console.OpenStandardOutput(),Util.Utf8){AutoFlush=true})
         using(var cancel=new CancellationTokenSource()){
             Action<string> send=line=>{lock(output)output.WriteLine(line);};
@@ -32,7 +32,7 @@ namespace TwinBoot {
                 string root=SataBind.StageFolder(p);
                 var app=new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
                 Util.Require(app.Parent!=null && String.Equals(app.Parent.FullName,root,StringComparison.OrdinalIgnoreCase)&&
-                    app.Name.StartsWith("Tools-1.3.0-",StringComparison.Ordinal)&&String.Equals(Environment.GetEnvironmentVariable("N24_WORK"),root,StringComparison.OrdinalIgnoreCase),
+                    app.Name.StartsWith("Tools-1.4.0-",StringComparison.Ordinal)&&String.Equals(Environment.GetEnvironmentVariable("N24_WORK"),root,StringComparison.OrdinalIgnoreCase),
                     "直装只能从本次新建的安装区启动。");
                 var watch=new SataWatch(p);
                 var hw=Inventory.Scan();p.Unchanged(SataPlan.Read(hw.Disks));

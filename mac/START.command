@@ -4,6 +4,7 @@ set -eu
 set -o pipefail
 cd "$(dirname "$0")" || exit 1
 media=$(pwd -P)
+case "$#/${1:-}" in 0/) check_only=0;; 1/CHECK) check_only=1;; *) echo '只接受可选参数 CHECK。';exit 1;;esac
 . "$media/N24/guard.sh"
 scratch=$(/usr/bin/mktemp -d /tmp/n24-start.XXXXXXXX) || fail "无法准备临时目录。"
 finish() { /bin/rm -f "$scratch/volume" "$scratch/apfs" "$scratch/store" "$scratch/physical" "$scratch/source" "$scratch/slice" "$scratch/parts"; /bin/rmdir "$scratch" 2>/dev/null || :; }
@@ -13,26 +14,28 @@ trap finish EXIT
 case "$(/usr/bin/sw_vers -productVersion)" in 15.*) :;; *) fail "请使用配套的 Sequoia 恢复环境。";; esac
 [ -x "/Install macOS Sequoia.app/Contents/MacOS/InstallAssistant" ] || fail "没有识别到 Sequoia 恢复环境。"
 source_dir="$media/N24FULL"
-for k in 0 1 2 3; do
-    part="$source_dir/InstallAssistant.pkg.$k"
-    size=4000000000
-    if [ "$k" = 3 ]; then size=3653327810; fi
-    [ -f "$part" ] && [ ! -L "$part" ] && [ "$(/usr/bin/stat -f %z "$part")" = "$size" ] || fail "第 $k 段缺失或长度错误。"
-done
+. "$media/N24/assemble.sh"
 printf '\n双盘引导助手    macOS Sequoia 15.8.5 · 24H350\n'
 printf '请确认已经备份。PM9A1 必须保持独立，禁止选择 Windows 盘。\n'
-/usr/sbin/diskutil list
+if [ "$check_only" = 0 ];then /usr/sbin/diskutil list;fi
 target=/Volumes/MacLab
 boot_source='F12 选择原 U 盘'
-if [ -e "$media/N24DISK.TXT" ] || [ -e "$media/N24READY.TXT" ]; then
+direct=0
+if [ -e "$media/N24DISK.TXT" ] || [ -e "$media/N24READY.TXT" ] || [ -L "$media/N24DISK.TXT" ] || [ -L "$media/N24READY.TXT" ]; then
     . "$media/N24/sata.sh"
+    direct=1
     boot_source='F12 选择 870 EVO 上的 UEFI 入口'
-    printf '正在按固定版本核对四个分段后再创建 APFS，约需读取 15.65 GB。\n'
-    k=0
-    for digest in "e8cfac870fd1c429d2cb7f2ac7523931e92c301e034c417f23d49aca7e5538d7" "f65cacc59449881778595d8276f18a208704c4797f3d841cff5de30b3fc86bd8" "3b07145987a6f84da582f6780c34878a4970652c967a2fada8c188815cf8967e" "6160981a7670d48bb5c3e55e04985a236c55a80461cba3c9de34f9a3eea5f48c"; do
-        [ "$(sha "$source_dir/InstallAssistant.pkg.$k")" = "$digest" ] || fail "第 $k 段内容受损，未改动系统区。"
-        k=$((k+1))
-    done
+    inspect_direct
+else
+    check_blank "$target"
+fi
+check_parts
+if [ "$check_only" = 1 ];then
+    if [ "$direct" = 1 ];then inspect_direct;else check_blank "$target";fi
+    printf '介质与目标检查通过。本次只检查，未创建分区、合并安装包或启动安装器。\n'
+    exit 0
+fi
+if [ "$direct" = 1 ];then
     direct_work
     record_conversion || printf '未能保存分区标识变更记录。之后可在 macOS 运行 POST 管理启动菜单。\n'
 else
@@ -46,19 +49,7 @@ else
 fi
 attempt=$(/usr/bin/mktemp -d "$work/attempt-XXXXXXXX") || fail "无法分配本次安装目录。"
 printf '临时安装器目录为 %s。中途出错会保留目录以便检查。\n' "$work"
-pkg="$work/InstallAssistant.pkg"
-if [ -e "$pkg" ] || [ -L "$pkg" ]; then
-    [ -f "$pkg" ] && [ ! -L "$pkg" ] && [ "$(/usr/bin/stat -f %z "$pkg")" = 15653327810 ] || fail "原安装包有异常，保留现场。"
-    printf '1 / 4    复用之前合并的安装包。不会执行旧的安装器应用。\n'
-else
-    printf '1 / 4    正在合并 15,653,327,810 字节的 Apple 完整安装包。请勿断电或移除介质。\n'
-    set -C
-    /bin/cat "$source_dir/InstallAssistant.pkg.0" "$source_dir/InstallAssistant.pkg.1" "$source_dir/InstallAssistant.pkg.2" "$source_dir/InstallAssistant.pkg.3" > "$attempt/Combined.pkg" || fail "分段读取或写入失败。"
-    set +C
-    /bin/ln "$attempt/Combined.pkg" "$pkg" || fail "本次安装包名称产生冲突。"
-fi
-printf '2 / 4    校验完整 SHA-256，可能需要几分钟。\n'
-[ "$(sha "$pkg")" = 545eaf52ee93ba09f5a6be082736d8f92ee6cd65062fd7a471e1e4434125e4ad ] || fail "完整包校验不通过。请回 Windows 重新验证介质。"
+assemble_pkg
 # This exact .pkg is a valid UDIF container as well. Its Apple postinstall links the entire package.
 printf '3 / 4    正在准备安装器应用。\n'
 fast="$source_dir/Assistant.cpio"

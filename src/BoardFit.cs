@@ -9,9 +9,9 @@ namespace TwinBoot {
  // These choices never specify a disk, device path, firmware variable, command
  // line or driver location. The worker resolves all IDs again on the target.
  internal sealed class BoardFit {
-    public const string Settings="Board-13.txt";
+    public const string Settings="Board-14.txt";
     public int AudioId;
-    public bool Bt,Wifi,Map,VirtualMap,Debug,Rebar;
+    public bool Bt,Wifi,Map,VirtualMap,Debug,Rebar,InternalLan;
     public bool Locked;
     public string Stamp;
     public static string Codec(Hardware h){
@@ -49,16 +49,17 @@ namespace TwinBoot {
           .Select(x=>x.Split(' ')[1]).Distinct().Count()==1&&h.Ports.Count(p=>Hardware.IsRadio(p.Device))<=1;
     }
     public static bool CanMap(Hardware h,PortSurvey survey){
-        return h.Exact&&survey!=null&&survey.Ready&&(!h.Bt||survey.Radio==1);
+        return h.Exact&&survey!=null&&survey.Conflict==0&&survey.Ready&&(!h.Bt||survey.Radio==1);
     }
     public static BoardFit Auto(Hardware h,PortSurvey survey){
-        return new BoardFit{AudioId=Layouts(h)[0],Bt=CanBt(h),Wifi=h.Wifi&&h.Exact,Rebar=h.GpuOK&&h.WideWindow,
+        return new BoardFit{AudioId=Layouts(h)[0],Bt=CanBt(h)&&(survey==null||survey.Conflict==0),Wifi=h.Wifi&&h.Exact,InternalLan=h.BuiltInPath.Length!=0,Rebar=h.GpuOK&&h.WideWindow,
             Map=CanMap(h,survey)&&survey.Radio==1&&survey.Confirmed==1&&survey.Ignored==0};
     }
     public void Check(Hardware h,PortSurvey survey){
         Util.Require(h.Exact&&h.GpuOK&&h.CpuOK,"主机与本次适配目标不符。");
         Util.Require(Layouts(h).Contains(AudioId),"声卡、布局与本次设备不符。");
-        Util.Require(!Bt||CanBt(h),"没有唯一匹配的板载蓝牙候选。请复核 USB 设备。");
+        Util.Require(!Bt||(CanBt(h)&&(survey==null||survey.Conflict==0)),"没有唯一匹配的板载蓝牙候选。请复核 USB 设备。");
+        Util.Require(!InternalLan||h.BuiltInPath.Length!=0,"没有唯一匹配的技嘉板载有线网卡位置。");
         Util.Require(!Wifi||h.Wifi,"无线芯片未匹配。");
         Util.Require(!Map||CanMap(h,survey),"所需 USB 映射不可用，检查内部端口和控制器。");
         Util.Require(!Map||!Bt||survey.Radio==1,"采用端口映射时需保留唯一的内置蓝牙端口。");
@@ -69,20 +70,22 @@ namespace TwinBoot {
         var ids=h.Devices.Where(x=>x.StartsWith("PCI 10EC:")||x.StartsWith("HDA 10EC:")||
             (x.StartsWith("USB ")&&Hardware.IsRadio(x.Substring(4)))).OrderBy(x=>x,StringComparer.Ordinal);
         string fingerprint=Util.Sha(Util.Utf8.GetBytes(h.Board+"\n"+h.Revision+"\n"+h.Cpu+"\n"+h.Cards[0].Id+"\n"+
-            String.Join("\n",ids)+"\n"+(Map?survey.Fingerprint():"no-map")));
-        return "B13/"+AudioId.ToString(CultureInfo.InvariantCulture)+"/"+Bit(Bt)+Bit(Wifi)+Bit(Map)+Bit(VirtualMap)+Bit(Debug)+Bit(Rebar)+"/"+fingerprint;
+            String.Join("\n",ids)+"\n"+(Map?survey.Fingerprint():"no-map")+"\n"+(InternalLan?h.BuiltInPath:"no-lan-tag")));
+        return "B14/"+AudioId.ToString(CultureInfo.InvariantCulture)+"/"+Bit(Bt)+Bit(Wifi)+Bit(Map)+Bit(VirtualMap)+Bit(Debug)+Bit(Rebar)+Bit(InternalLan)+"/"+fingerprint;
     }
     public static BoardFit Decode(string input,Hardware h,PortSurvey survey){
-        var m=Regex.Match(input??"",@"\AB13/([0-9]{1,2})/([01]{6})/([a-f0-9]{64})\z");
+        var m=Regex.Match(input??"",@"\AB14/([0-9]{1,2})/([01]{7})/([a-f0-9]{64})\z");
         Util.Require(m.Success,"硬件选项格式不符合本版要求。");
         var q=m.Groups[2].Value;
         var v=new BoardFit{AudioId=Int32.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture),Bt=q[0]=='1',Wifi=q[1]=='1',
-            Map=q[2]=='1',VirtualMap=q[3]=='1',Debug=q[4]=='1',Rebar=q[5]=='1',Stamp=input};
+            Map=q[2]=='1',VirtualMap=q[3]=='1',Debug=q[4]=='1',Rebar=q[5]=='1',InternalLan=q[6]=='1',Stamp=input};
         Util.Require(v.Encode(h,survey)==input,"硬件、板载无线或 USB 端口发生变化。请保持原始连接再复查。");
         return v;
     }
     public static BoardFit Load(string kit,Hardware h,PortSurvey survey){
         Util.CheckDir(kit);string path=Path.Combine(kit,Settings);Util.NoLink(path);
+        string earlier=Path.Combine(kit,"Board-13.txt");Util.NoLink(earlier);
+        Util.Require(!File.Exists(earlier)&&!Directory.Exists(earlier),"检测到 1.3.0 未完成的任务。请用原版启动器继续，不要混用介质。");
         Util.Require(!Directory.Exists(path),"硬件设置的位置被占用，未修改。");
         if(!File.Exists(path))return Auto(h,survey);
         using(var f=Util.Read(path)){
@@ -93,7 +96,7 @@ namespace TwinBoot {
     }
     internal static string Summary(BoardFit cfg,Hardware h){
         return (cfg.AudioId>0?"音频 "+cfg.AudioId+" / 备选 "+Alternate(h,cfg.AudioId):"不注入音频")+"    "+(cfg.Map?"实测 USB":"系统枚举")+
-          (cfg.Bt?"    蓝牙":"")+(cfg.Wifi?"    无线":"")+(cfg.VirtualMap?"    虚拟映射":"")+(cfg.Debug?"    显卡日志":"")+(cfg.Rebar?"    ReBAR":"");
+          (cfg.InternalLan?"    内置有线":"")+(cfg.Bt?"    蓝牙":"")+(cfg.Wifi?"    无线":"")+(cfg.VirtualMap?"    虚拟映射":"")+(cfg.Debug?"    显卡日志":"")+(cfg.Rebar?"    ReBAR":"");
     }
  }
 }

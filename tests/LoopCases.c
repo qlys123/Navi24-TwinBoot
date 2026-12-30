@@ -18,10 +18,15 @@ static void check(int loop,int hw,int sw,int rc){
 }
 int main(void){
     for(codec=0;codec<=1;codec++){
+        for(int i=0;i<=3;i++){
+            calls[0]=calls[1]=0;pass[0]=i;pass[1]=60;
+            assert(software_sessions(mock,codec)==(i==3?0:32));
+            assert(calls[0]==(i==3?3:i+1) && calls[1]==0);
+        }
         check(1,60,60,0);check(1,0,60,31);check(1,1,59,32);
         check(1,59,60,31);check(1,60,2,0);check(1,0,0,32);
         check(0,1,1,0);check(0,0,1,31);check(0,0,0,32);
     }
-    puts("PASS 18 simulated decode-loop cases, including fail on 60th, unsupported, single and partial sessions");
+    puts("PASS 8 software-only and 18 simulated dual decode-loop cases, including fail on 60th, unsupported, single and partial sessions");
     return 0;
 }

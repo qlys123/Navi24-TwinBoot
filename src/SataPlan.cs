@@ -23,7 +23,8 @@ namespace TwinBoot {
     public const string Stamp="N24DISK.TXT";
     public readonly Disk Target, Windows;
     public readonly Part Loader, Setup, SystemArea;
-    public long OsSize {get{return (Target.Bytes-OsOffset-256*MiB)/MiB*MiB;}}
+    internal static long SystemBytes(long capacity){return (capacity-OsOffset-256*MiB)/MiB*MiB;}
+    public long OsSize {get{return SystemBytes(Target.Bytes);}}
     public string Challenge {get{return "SATA "+Target.Number+" 870";}}
     public string Fingerprint {get{return Util.Sha(Util.Utf8.GetBytes("N24/11\n"+Target.Key+"\n"+Target.Number+"\n"+Target.Bytes+"\n"+Target.Sector+"\n"+Windows.Key+"\n"+Windows.Number));}}
     public string LayoutKey {get{

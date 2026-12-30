@@ -27,15 +27,50 @@ namespace TwinBoot {
         }
     }
     static bool IsHash(string x){return Regex.IsMatch(x??"",@"\A[a-f0-9]{64}\z");}
+    static string ReadBoard(SataPlan p,Hardware hw){
+        SataPlan.CheckHardware(hw);
+        var selected=BoardFit.Load(SataBind.StageFolder(p),hw,RootPorts.TryCapture(hw));
+        Util.Require(selected.Locked,"未发现本版设置，保留原有布局。请用最初的启动器继续。");
+        return selected.InternalLan?hw.BuiltInPath:"";
+    }
+    internal const int CheckedBoot=83;
+    internal static int InspectBoot(string key){
+        Util.Require(SataBind.Elevated&&IsHash(key),"需要管理员读取固件启动记录。");
+        try{
+            SataBind.Preflight();
+            var selected=Support.Open();
+            Util.Require(selected.ToolsKey()==key,"盘符、分区或切换工具已变化，请重新打开启动管理。");
+            BootRead.FirmwareAccess();
+            string message=BootRead.Preview(()=>{
+                var pair=BootRead.Read();
+                Util.Require(pair.Sata.Key==selected.Plan.Target.Key&&pair.Windows.Key==selected.Plan.Windows.Key&&
+                    pair.Sata.Number==selected.Plan.Target.Number&&pair.Windows.Number==selected.Plan.Windows.Number,
+                    "固件与选中的两块盘不一致。");
+                return pair;
+            });
+            Util.Require(key==selected.ToolsKey(),"检查期间安装资料发生变化，未确认切换条件。");
+            MessageBox.Show(message,"切换条件  ·  只读检查",MessageBoxButton.OK,MessageBoxImage.Information);
+            return CheckedBoot;
+        }catch(Exception ex){
+            MessageBox.Show(Util.SafeError(ex)+"\n\n未写入固件或请求重启。请用 F12 检查两块盘的 UEFI 入口。",
+                "暂未确认切换条件",MessageBoxButton.OK,MessageBoxImage.Warning);
+            return 1;
+        }
+    }
     public static int Finish(string layout,string digest){
         Util.Require(IsHash(layout)&&IsHash(digest),"引导参数不正确。");
         SataBind.RequireAdmin();SataBind.Preflight();
         var hw=Inventory.Scan();SataPlan.CheckHardware(hw);
         var p=SataBind.Reopen(layout);p.Unchanged(SataPlan.Read(hw.Disks));
+        StorageContract.Preflight(p);
         string selector=Util.Sha(Util.Resource("Selector"));
         Action review=()=>{
-            SataReview.Ready(p.StageRoot,digest);Support.CheckSwitcher(p.StageRoot,false);
-            SataReview.Review(p.LoaderRoot,digest,selector,Util.Resource("Pins"));
+            SataReview.Ready(p.StageRoot,digest);
+            string expectedMenu=SataReview.Menu(File.Exists(Path.Combine(p.LoaderRoot,"EFI","N24R","OpenCore.efi")),
+                File.Exists(Path.Combine(p.LoaderRoot,"EFI","N24W","OpenCore.efi")),
+                File.Exists(Path.Combine(p.LoaderRoot,"EFI","N24C","OpenCore.efi")));
+            Support.ConfirmCurrent(p.StageRoot,expectedMenu);
+            SataReview.Review(p.LoaderRoot,digest,selector,Util.Resource("Pins"),ReadBoard(p,hw));
         };
         review();
         if(MessageBox.Show(p.Description()+"\n\n仅把这块 SATA 盘上已核验的 512 MiB 引导区改为 EFI 类型。\n保留 PM9A1、Windows BCD 和固件默认启动顺序。不会重启。\n\n确认完成引导？",
@@ -102,7 +137,7 @@ namespace TwinBoot {
             digest=RunWorker(app,p,rebar,job.Range(6,97),data);
         });
         watch.Check();SataReview.Ready(p.StageRoot,digest);
-        SataReview.Review(p.LoaderRoot,digest,Util.Sha(Util.Resource("Selector")),Util.Resource("Pins"));
+        SataReview.Review(p.LoaderRoot,digest,Util.Sha(Util.Resource("Selector")),Util.Resource("Pins"),ReadBoard(p,Inventory.Scan(false)));
         watch.Check();job.Say(98,"文件已通过核验。下一步只标记这块盘的独立 EFI。");return digest;
     }
     public static void Seal(SataPlan p,string digest){

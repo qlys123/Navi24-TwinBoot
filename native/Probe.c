@@ -187,6 +187,8 @@ int main(int argc,char **argv){
     Ref pool=objc_autoreleasePoolPush();
     int rc=argc==2&&!strcmp(argv[1],"devices")?devices():
       argc==2&&!strcmp(argv[1],"metal")?metal():
+      argc==2&&!strcmp(argv[1],"soft-h264")?software_video(0):
+      argc==2&&!strcmp(argv[1],"soft-hevc")?software_video(1):
       argc==2&&!strcmp(argv[1],"h264")?video(0,0):
       argc==2&&!strcmp(argv[1],"loop-h264")?video(0,1):
       argc==2&&!strcmp(argv[1],"loop-hevc")?video(1,1):

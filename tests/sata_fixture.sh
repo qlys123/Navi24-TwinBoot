@@ -79,6 +79,7 @@ oso=26575110144
 fourth=""
 existing=""
 mount=""
+inspect_direct
 inspect_plan
 [ "$plan_key" != "" ] && [ "$mock" = 0 ] || exit 8
 printf 'PASS all partition IDs match Windows test output\n'
@@ -149,6 +150,14 @@ if [ -n "${2:-}" ];then
     mkdir "$target/.Navi24-24H350"
     printf '%s\n' "$bound" > "$target/.Navi24-24H350/Identity"
     check_blank(){ store=disk2s4;physical=disk2; check_empty "$1" "$2"; }
+    inspect_direct
+    [ "$mock" = 1 ] || exit 34
+    printf '%s\nextra' "$bound" > "$target/.Navi24-24H350/Identity"
+    if (inspect_direct) >/dev/null 2>&1;then exit 35;fi
+    printf '%s\nextra\n' "$bound" > "$target/.Navi24-24H350/Identity"
+    if (direct_work <<< 'RESUME disk2s4') >/dev/null 2>&1;then exit 36;fi
+    printf '%s\n' "$bound" > "$target/.Navi24-24H350/Identity"
+    echo 'PASS read-only preflight before APFS or resume and rejection of extended receipts'
     direct_work <<< 'RESUME disk2s4'
     [ "$mock" = 1 ] || exit 17
     echo 'PASS existing work resumed without another APFS request'
@@ -161,4 +170,3 @@ if [ -n "${2:-}" ];then
     echo 'PASS previous users or installation files refused'
 fi
 echo 'PASS all recovery fixture checks. No diskutil or format call.'
-

@@ -204,16 +204,19 @@ namespace TwinBoot {
         Yes(true,"172 seeded fragmentation patterns including tails above 4 GiB");
     }
     public static bool Handles(string action){
-        return new[]{"hardware","usbhost","gates","ranges","sources","checkpack","makepack","checkstage","probeapple","localstatus","autokit","stagesample"}.Contains(action);
+        return new[]{"contract","classinfo","hardware","usbhost","gates","ranges","sources","checkpack","makepack","checkstage","probeapple","localstatus","autokit","stagesample"}.Contains(action);
     }
     internal static int Run(string path,string action){
         int last=-10;
         var job=new Job{Progress=(p,msg)=>{if(p>=last+5||p==100){Console.WriteLine(p+" "+msg);last=p;}}};
+        if(action=="contract")return StorageCases.Run(path);
+        if(action=="classinfo"){StorageContract.Inspect(true,true);Console.WriteLine("PASS three storage classes, five methods and 12 exact scalar parameters. No disk instances or method invocation.");return 0;}
         if(action=="hardware")return BoardCases.Run(path);
         if(action=="gates"){Gates();Pref(path);SourceTests(path);}
         else if(action=="usbhost"){
             var hw=Inventory.Scan(false);
             var v=RootPorts.Capture(hw);
+            Console.WriteLine("Described root connections={0}, internal cross-checks={1}, resolved missing paths={2}, conflicts={3}.",v.Responses,v.Direct,v.Recovered,v.Conflict);
             Console.WriteLine("Read-only USB root queries, no storage inventory. PCI controller count="+hw.Controllers.Count);
             foreach(var hub in v.Roots){
                 Console.WriteLine("root ports="+hub.Count+" complete responses="+hub.Ports.Count+" paired="+hub.Ports.Count(p=>p.Companion!=0)+" type-c="+hub.Ports.Count(p=>p.IsC)+" internal-flag="+hub.Ports.Count(p=>!p.External));

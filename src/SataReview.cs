@@ -128,7 +128,7 @@ namespace TwinBoot {
                 Util.Require(files.ContainsKey(prefix+key),"启动配置不完整。");
         }
     }
-    public static void Review(string root,string expected,string selectorHash,byte[] pins){
+    public static void Review(string root,string expected,string selectorHash,byte[] pins,string lanPath=""){
         string index=Path.Combine(root,Sums);
         Util.NoLink(index);Util.Require(Regex.IsMatch(expected??"",@"\A[0-9a-f]{64}\z")&&File.Exists(index)&&new FileInfo(index).Length<256*1024,"引导索引不存在。");
         var data=File.ReadAllBytes(index);Util.Require(Util.Sha(data)==expected,"引导索引发生变化。");
@@ -154,7 +154,7 @@ namespace TwinBoot {
             }
         }
         ValidatePins(allowed,selectorHash,pins,mapped);
-        var gate=new ProfileGate();
+        var gate=new ProfileGate(lanPath);
         bool audio=allowed.ContainsKey("EFI/N24C/config.plist"),radio=allowed.ContainsKey("EFI/N24R/config.plist");
         bool lan=allowed.ContainsKey("EFI/OC/Kexts/LucyRTL8125Ethernet.kext/Contents/MacOS/LucyRTL8125Ethernet");
         foreach(string mode in new[]{"OC","N24B","N24R","N24T","N24W","N24F","N24S","N24M","N24C","N24L","N24K","N24H"}){

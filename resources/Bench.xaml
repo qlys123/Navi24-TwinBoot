@@ -24,7 +24,7 @@
   <Border Background="#112739" Padding="24,15">
    <StackPanel>
     <DockPanel>
-     <TextBlock Text="NAVI 24   /   1.3.0" DockPanel.Dock="Right" Foreground="#92DFC9" VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="SemiBold"/>
+     <TextBlock Text="NAVI 24   /   1.4.0" DockPanel.Dock="Right" Foreground="#92DFC9" VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="SemiBold"/>
      <TextBlock Name="Title" Foreground="White" FontSize="22" FontWeight="Bold"/>
     </DockPanel>
     <TextBlock Name="Lead" Style="{StaticResource Sub}" Foreground="#CCE0EF" Margin="0,6,0,0"/>
@@ -62,6 +62,8 @@
           </WrapPanel>
           <TextBlock Style="{StaticResource Sub}" Text="按芯片 ID 选择。W / F 使用实验驱动，系统可能拒绝加载。先用网线。"/>
           <Separator Margin="0,8"/>
+          <CheckBox Name="BoardLan" Margin="0,2,0,3" VerticalContentAlignment="Center" Content="将确认的 RTL8125 标记为内置有线网卡"/>
+          <TextBlock Name="BoardLanHint" Margin="19,0,0,6" Style="{StaticResource Sub}"/>
           <CheckBox Name="BoardBar" Margin="0,3,0,3" VerticalContentAlignment="Center" Content="适配已启用的 Resizable BAR"/>
           <TextBlock Style="{StaticResource Sub}" Text="根据 Windows 显存窗口建议，按 BIOS 实际状态核对。只影响 macOS 引导。"/>
           <WrapPanel>
@@ -84,6 +86,11 @@
        <TextBlock Text="下次从这块 SATA 启动时，首层菜单默认选择" Style="{StaticResource Sub}" Margin="0,0,0,7"/>
        <ComboBox Name="Modes" Padding="10,7" MinHeight="37" AutomationProperties.Name="默认入口"/>
        <TextBlock Text="需要排查黑屏时先选 A。恢复稳定后再逐项试用蓝牙或 Wi-Fi。" Style="{StaticResource Sub}" Margin="0,6,0,2"/>
+       <WrapPanel Margin="0,8,0,1">
+        <Button Name="ReadBoot" Content="只读检查切换条件" Padding="12,7" Margin="0,0,10,5" />
+        <Button Name="LocateSwitch" Content="定位进入macos.exe" Padding="12,7" Margin="0,0,0,5"/>
+       </WrapPanel>
+       <TextBlock Style="{StaticResource Sub}" Text="读取 UEFI 记录需要管理员权限。两个按钮均不会重启。"/>
       </StackPanel>
      </StackPanel>
     </Border>

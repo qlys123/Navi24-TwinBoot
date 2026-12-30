@@ -40,7 +40,7 @@ namespace TwinBoot {
     internal Options Minimal(bool invert){
         var x=(Options)MemberwiseClone();
         x.UseNetwork=x.UseSound=x.WantBluetooth=x.WantWifi=x.Map=x.DebugGpu=x.HidTrial=false;
-        x.Layout=0;x.VirtualMap=VirtualMap!=invert;x.Check();return x;
+        x.LanPath="";x.Layout=0;x.VirtualMap=VirtualMap!=invert;x.Check();return x;
     }
     internal Options AlternateAudio(){
         Util.Require(UseSound,"未启用板载声卡。");
@@ -55,6 +55,7 @@ namespace TwinBoot {
     public bool Radio {get{return WantBluetooth&&(Hw==null||(BoardFit.CanBt(Hw)&&(!Map||Hw.Ports.Any(x=>x.Selected&&x.Kind==255&&Hardware.IsRadio(x.Device)))));}}
     public int Layout=3;
     public string BoardChoice;
+    internal string LanPath="";
     public Hardware Hw;
     public string Destination,RecoveryFolder,PackagePath,OfflineComponents;
     public int Mode; // 0 EFI, 1 Apple recovery, 2 full
@@ -62,6 +63,7 @@ namespace TwinBoot {
     public string Profile {get{return Experimental?"B-Navi24":"A-Basic";}}
     public void Check() {
         Util.Require(!UseSound||Layout!=0&&BoardFit.Layouts(Hw).Contains(Layout),"请选择适用于 ALC1220 的布局。");
+        Util.Require(LanPath==""||(Direct&&UseNetwork&&Hw!=null&&LanPath==Hw.BuiltInPath),"内置网卡属性必须来自匹配的本机有线接口。");
         Util.Require(Mode>=0 && Mode<=2,"系统来源无效。");
         if(Hw!=null){
             Hw.Validate();
@@ -124,7 +126,7 @@ namespace TwinBoot {
         foreach(string path in new[]{"ACPI/Add","ACPI/Delete","ACPI/Patch","Booter/MmioWhitelist","Booter/Patch","Kernel/Add","Kernel/Block","Kernel/Force","Misc/Entries","Misc/Tools","UEFI/Drivers","UEFI/ReservedMemory"})c.Set(path,Pl.List());
         foreach(string a in Aml)c.At("ACPI/Add").Add(Pl.Dict("Comment","B550 desktop","Enabled",true,"Path",a));
         c.SetMany("Booter/Quirks","EnableWriteUnprotector",false,"RebuildAppleMemoryMap",true,"SyncRuntimePermissions",true,"SetupVirtualMap",o.VirtualMap,"ResizeAppleGpuBars",o.Rebar?0:-1);
-        c.Set("DeviceProperties/Add",Pl.Dict());
+        c.Set("DeviceProperties/Add",ProfileGate.Properties(o.LanPath,extensions.Contains("LucyRTL8125Ethernet")&&extensions.Contains("RestrictEvents")));
         c.Set("Kernel/Emulate/DummyPowerManagement",true);
         c.Set("Kernel/Patch",Zen(kit.Get("AMD.plist")));
         c.SetMany("Kernel/Quirks","ProvideCurrentCpuInfo",true,"PanicNoKextDump",true,"PowerTimeoutKernelPanic",true,"XhciPortLimit",false);
@@ -183,7 +185,7 @@ namespace TwinBoot {
         }
         string cfg=Path.Combine(path,"config.plist");
         Util.Save(cfg,Pl.Export(Config(options,trial,extensions)));
-        Audit(folder,trial,kit);
+        Audit(folder,trial,kit,options.LanPath,options.UseNetwork&&(trial||radio||wireless));
         string proof;
         using(var lockFile=Util.Read(validate)){
             Util.Require(Util.ShaFile(validate)==Util.Sha(kit.Get("ocvalidate.exe")),"ocvalidate 完整性检查失败。");
@@ -197,7 +199,7 @@ namespace TwinBoot {
         Util.Text(Path.Combine(folder,"EFI.SHA256"),String.Join("\n",files.Select(f=>Util.ShaFile(f)+"  "+f.Substring(folder.Length+1).Replace('\\','/')))+"\n");
         return result;
     }
-    public static void Audit(string root,bool trial,Assets kit){
+    public static void Audit(string root,bool trial,Assets kit,string lanPath="",bool tag=false){
         string path=Path.Combine(root,"EFI","OC");
         var cfg=Pl.Parse(File.ReadAllBytes(Path.Combine(path,"config.plist")));
         var core=cfg.At("Kernel/Patch").Elements().Where(d=>d.At("Comment").Value.Contains("Force cpuid_cores_per_package"));
@@ -205,7 +207,7 @@ namespace TwinBoot {
         Util.Require(XNode.DeepEquals(cfg.At("Kernel/Patch"),Zen(kit.Get("AMD.plist"))),"AMD 补丁清单不一致。");
         Util.Require(cfg.On("Kernel/Quirks/ProvideCurrentCpuInfo") && cfg.On("Kernel/Emulate/DummyPowerManagement") && !cfg.On("Kernel/Quirks/XhciPortLimit") && cfg.At("PlatformInfo/Generic/SystemProductName").Value==Model,"关键引导设置异常。");
         Util.Require(cfg.At("Misc/Security/ScanPolicy").Value==Scan.ToString() && cfg.At("Misc/Boot/LauncherOption").Value=="Disabled" && !cfg.On("Misc/Security/AllowSetDefault") && !cfg.On("NVRAM/WriteFlash"),"双盘保护设置不完整。");
-        Util.Require(!cfg.At("DeviceProperties/Add").Elements().Any() && cfg.At("Misc/Security/DmgLoading").Value=="Signed" && cfg.Data("NVRAM/Add/"+Nv+"/csr-active-config").SequenceEqual(new byte[4]),"属性或验证配置异常。");
+        Util.Require(XNode.DeepEquals(cfg.At("DeviceProperties/Add"),ProfileGate.Properties(lanPath,tag)) && cfg.At("Misc/Security/DmgLoading").Value=="Signed" && cfg.Data("NVRAM/Add/"+Nv+"/csr-active-config").SequenceEqual(new byte[4]),"属性或验证配置异常。");
         string args=cfg.At("NVRAM/Add/"+Nv+"/boot-args").Value;
         Util.Require(cfg.At("Kernel/Block").Elements().Any(v=>v.On("Enabled")&&v.At("Identifier").Value=="com.apple.iokit.IONVMeFamily"&&v.At("Strategy").Value=="Disable"&&v.At("MinKernel").Value=="24.0.0"&&v.At("MaxKernel").Value=="24.99.99"),"缺少双盘 SATA 模式的 NVMe 驱动停用规则。");
         Util.Require(args.Contains("-radvesa")!=trial && !Regex.IsMatch(args,@"radeontrial|radeonoff|radeonbeta|wegnoegpu|agdpmod"),"显卡实验与回退配置混用。");

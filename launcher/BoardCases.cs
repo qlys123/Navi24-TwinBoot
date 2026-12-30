@@ -29,14 +29,80 @@ namespace TwinBoot {
     }
     internal static void View(Action<Window,string,int,int> shot){
         var h=LabChecks.Sample();var ports=Populate(h);
+        h.Devices[0]="PCI 10EC:8125 SUBSYS E0001458 REV 05 Net";h.LanLocation=LanTest;
+        ports.Roots[0].Ports[0].Attached="0BDA:8922";ports.Evaluate(h);
         h.Hdmi=1;h.ApertureMiB=4096;h.FastBootSetting=1;
         var screen=new Bench(PageKind.Check);screen.Describe(Assessment.Inspect(h,null,ports));
         shot(screen.Window,"Check",784,865);
         ((Expander)screen.Window.FindName("BoardOpen")).IsExpanded=true;
-        shot(screen.Window,"Board",790,1190);
+        shot(screen.Window,"Board",790,1250);
         shot(screen.Window,"BoardCompact",574,515);
     }
+    const string LanTest="PCIROOT(0)#PCI(0102)#PCI(0000)#PCI(1C07)#PCI(0000)";
+    const string LanTarget="PciRoot(0x0)/Pci(0x1,0x2)/Pci(0x0,0x0)/Pci(0x1C,0x7)/Pci(0x0,0x0)";
+    static void NetworkCases(){
+        var h=LabChecks.Sample();var scan=Populate(h);h.LanLocation=LanTest;
+        Expect(h.BuiltInPath==""&&!BoardFit.Auto(h,scan).InternalLan,"unknown subsystem keeps standard LAN driver");
+        h.Devices[0]="PCI 10EC:8125 SUBSYS E0001458 REV 05 Net";
+        Expect(h.BuiltInPath==LanTarget,"location path to bounded PCI device and function pairs");
+        var chosen=BoardFit.Auto(h,scan);var token=chosen.Encode(h,scan);
+        Expect(chosen.InternalLan&&BoardFit.Decode(token,h,scan).InternalLan&&!token.Contains("Pci"),"sealed local onboard Ethernet selection");
+        string snapshot=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(h);
+        Expect(!snapshot.Contains("PCIROOT(")&&!snapshot.Contains("PciRoot("),"no physical route in exported reports");
+        var properties=ProfileGate.Properties(h.BuiltInPath,true);
+        Expect(properties.Elements("key").Single().Value==LanTarget&&properties.Elements("dict").Single().Data("built-in").SequenceEqual(new byte[]{1}),"exact one-byte built-in marker");
+        Expect(!ProfileGate.Properties(h.BuiltInPath,false).Elements().Any(),"fallback profiles have no PCI properties");
+        chosen.InternalLan=false;Expect(!BoardFit.Decode(chosen.Encode(h,scan),h,scan).InternalLan,"LAN tagging optional");
+        h.LanLocation=LanTest.Replace("1C07","1D07");Bad(()=>BoardFit.Decode(token,h,scan),"changed PCI location invalidates previous selection");
+        h.LanLocation=LanTest;h.Devices.Add("PCI 10EC:8125 SUBSYS FFFF1458 Net");
+        Expect(h.BuiltInPath=="","ambiguous Ethernet kept untagged");
+        foreach(string invalid in new[]{null,"",LanTest.Replace("ROOT(0)","ROOT(1)"),LanTest.Replace("0102","2000"),
+                LanTest.Replace("1C07","1C08"),LanTest+"#USB(1)",LanTest+"\n",LanTest+" ",LanTest.ToLowerInvariant(),
+                "PCIROOT(0)#PCI(0100)","PCIROOT(0)"+String.Concat(Enumerable.Repeat("#PCI(0000)",9))})
+            Expect(Hardware.ToEthernetPath(invalid)=="","unsupported location ignored");
+        foreach(var malformed in new[]{null,LanTarget+"/bad",LanTarget.Replace("0x1C","0x20"),LanTarget.Replace("0x7","0x8"),
+               LanTarget.Replace("0x1C","0x01"),LanTarget+"\n",LanTarget.Replace("Root(0x0)","Root(0x1)")})
+            Bad(()=>ProfileGate.Properties(malformed,true),"invalid OC path rejected");
+    }
+    static void DescriptorCases(){
+        foreach(string id in Hardware.BtKeys){
+            var parts=id.Split(':');var b=new byte[64];
+            b[0]=1;b[4]=18;b[5]=1;b[8]=224;b[21]=1;b[23]=2;b[31]=1;
+            Array.Copy(BitConverter.GetBytes(Convert.ToUInt16(parts[0],16)),0,b,12,2);
+            Array.Copy(BitConverter.GetBytes(Convert.ToUInt16(parts[1],16)),0,b,14,2);
+            Expect(RootPorts.Attachment(1,b,35)==id,"mapped radio descriptor "+id);
+            for(int len=0;len<35;len++)if(RootPorts.Attachment(1,b,len)!=null)throw new Exception("short descriptor accepted");
+            Expect(RootPorts.Attachment(1,b,65)==null&&RootPorts.Attachment(2,b,35)==null,"descriptor size and requested index");
+            var h=LabChecks.Sample();var survey=Populate(h);
+            var root=survey.Roots[0].Ports[0];h.Devices[3]="USB "+id+" Bluetooth";h.Ports[0].Device=id+" BT";
+            root.Attached=RootPorts.Attachment(1,b,35);survey.Evaluate(h);
+            Expect(survey.Direct==1&&survey.Recovered==0&&survey.Radio==1&&survey.Confirmed==1,"live descriptor matches SetupAPI "+id);
+            var token=BoardFit.Auto(h,survey).Encode(h,survey);
+            h.Ports.Clear();survey.Evaluate(h);
+            var fit=BoardFit.Auto(h,survey);
+            Expect(survey.Recovered==1&&survey.Radio==1&&fit.Map&&fit.Bt&&fit.Encode(h,survey)==token&&
+              survey.Proposed.Single(x=>x.Kind==255).Device==id,"restore internal port without inventing a radio or changing user identity");
+            root.Flags=1;survey.Evaluate(h);
+            Expect(survey.Recovered==0&&survey.Radio==0&&!BoardFit.CanMap(h,survey),"external socket cannot fill a missing path");
+            root.Flags=0;survey.Roots[0].Ports[3].Attached=id;survey.Evaluate(h);
+            Expect(survey.Conflict>0&&!BoardFit.Auto(h,survey).Bt&&!BoardFit.CanMap(h,survey),"conflicting identical USB radios");
+            survey.Roots[0].Ports[3].Attached=null;h.Devices[3]="USB FFFF:1234 Other";survey.Evaluate(h);
+            Expect(survey.Recovered==0&&!BoardFit.Auto(h,survey).Bt,"no descriptor-only inference");
+            foreach(int index in new[]{4,5,8,12,14,21,23,24,27,31}){
+                var tamper=(byte[])b.Clone();tamper[index]=(byte)(index==8?9:index==21?0:255);
+                if(Hardware.IsRadio(RootPorts.Attachment(1,tamper,35)))throw new Exception("malformed descriptor "+index);
+            }
+            b[31]=0;Expect(RootPorts.Attachment(1,b,35)=="","disconnected socket is not a descriptor");
+        }
+        Case((h,v,r)=>r.Ports[0].Attached="-","device disappeared during scan");
+        Case((h,v,r)=>r.Ports[0].Attached="13D3:3616","changed radio identifier");
+        Case((h,v,r)=>r.Ports[3].Attached="0BDA:8922","reported socket moved");
+        Case((h,v,r)=>{h.Ports.Clear();r.Ports[1].Flags=0;r.Ports[1].Attached="0BDA:8922";},"paired external root socket is not internal");
+        Case((h,v,r)=>{h.Ports.Clear();r.Ports[0].Flags=8;r.Ports[0].Attached="0BDA:8922";},"Type-C root is not an internal radio");
+        Case((h,v,r)=>{h.Ports[0].Device="1234:5678";r.Ports[0].Attached="0BDA:8922";},"reused physical location");
+    }
     internal static int Run(string path){
+        DescriptorCases();NetworkCases();
         var hw=LabChecks.Sample();var snap=Populate(hw);
         var fit=BoardFit.Auto(hw,snap);string stamp=fit.Encode(hw,snap);var decoded=BoardFit.Decode(stamp,hw,snap);
         const ulong high=0x100000000UL;
@@ -68,7 +134,7 @@ namespace TwinBoot {
         Expect(snap.Ready&&snap.Valid==1&&snap.Confirmed==1&&snap.Radio==1&&snap.Mirrors==4&&snap.CPorts==2,"one direct xHCI controller, confirmed internal radio and two paired sockets");
         Expect(snap.Proposed.Select(t=>t.Kind).SequenceEqual(new[]{255,3,9,0,3,9}),"internal, paired USB-A, USB-C and USB 2 types");
         Expect(decoded.AudioId==3&&decoded.Map&&decoded.Bt&&decoded.Wifi&&!decoded.VirtualMap&&!decoded.Debug,"automatic three-jack audio and non-debug defaults");
-        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B13/")&&stamp.Length<128,"bounded settings without raw identifiers");
+        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B14/")&&stamp.Length<128,"bounded settings without raw identifiers");
         foreach(var id in BoardFit.Layouts(hw)){
             fit.AudioId=id;Expect(BoardFit.Decode(fit.Encode(hw,snap),hw,snap).AudioId==id,"audio selection "+id);
         }
@@ -79,7 +145,7 @@ namespace TwinBoot {
         other.Devices.Clear();
         Expect(!BoardFit.Auto(other,null).Wifi&&!BoardFit.Auto(other,null).Bt&&BoardFit.Auto(other,null).AudioId==0,"unknown peripherals not injected");
         Bad(()=>BoardFit.Decode(stamp,other,null),"settings from another hardware inventory refused");
-        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B13/","B12/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
+        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B14/","B13/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
             Bad(()=>BoardFit.Decode(bad,hw,snap),"invalid settings");
         var before=hw.Revision;hw.Revision="1.1";Bad(()=>BoardFit.Decode(stamp,hw,snap),"changed board revision");hw.Revision=before;
         var cached=Util.Fresh(path,"Config");

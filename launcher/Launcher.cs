@@ -139,6 +139,7 @@ namespace TwinBoot {
             var app=new Application();
             if(args.Length!=0){
                 app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+                if(args.Length==2&&args[0]=="--inspect-boot")return LaunchSata.InspectBoot(args[1]);
                 if(args.Length==2&&args[0]=="--sata-layout")return SataDialog.Layout(args[1]);
                 if(args.Length==3&&args[0]=="--sata-finish")return LaunchSata.Finish(args[1],args[2]);
                 return 1;

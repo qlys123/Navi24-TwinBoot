@@ -15,16 +15,16 @@ echo "$1" >> "$HOME/order"
 case "$1" in
   metal) echo "MetalCompute=NO_DEVICE";exit 11;;
   h264) echo 'Codec=H264 advertisedHardwareDecode=0.'
-        echo 'H264 HW_REQUIRED result=NO_PROOF status=-1 callback=0 callback_status=0 luma7=0 VideoToolboxHardware=-1'
-        echo 'H264 SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0'
+        echo 'H264 HW_REQUIRED result=NO_PROOF status=-1 callback=0 callback_status=0 ycbcr7=0 VideoToolboxHardware=-1'
+        echo 'H264 SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=0'
         echo 'VideoSummary=HW_UNCONFIRMED SW_CONFIRMED'
         exit 31;;
   hevc) exit 32;;
   loop-h264|loop-hevc)
         c=H264;[ "$1" != loop-hevc ] || c=HEVC
         echo "Codec=$c advertisedHardwareDecode=1."
-        echo "$c HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=1"
-        echo "$c SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0"
+        echo "$c HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=1"
+        echo "$c SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=0"
         echo "VideoRounds=$c HW=59 SW=60 target=60"
         echo 'VideoSummary=HW_UNCONFIRMED SW_CONFIRMED'
         exit 31;;

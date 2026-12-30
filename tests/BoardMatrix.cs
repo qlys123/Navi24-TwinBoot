@@ -48,10 +48,15 @@ namespace TwinBoot {
             if(map){var data=File.ReadAllBytes(plist);PortMap.Check(data);usb++;}
             string mode=group;
             if(mode.Length==0)mode=wire?(trial?"N24W":"N24F"):radio?(trial?"N24R":"N24T"):trial?"N24B":"OC";
-            if(mode=="OC"){normal=o;gate=new ProfileGate();}
+            if(mode=="OC"){normal=o;gate=new ProfileGate(o.LanPath);}
             var modules=SataReview.Components(mode,normal.UseNetwork,normal.UseSound,normal.Radio,normal.Map);
             var bytes=File.ReadAllBytes(Path.Combine(root,"config.plist"));
             gate.Inspect(mode,bytes,modules);checkedShapes++;
+            var properties=c.At("DeviceProperties/Add");
+            bool tagged=normal.LanPath!=""&&(trial||radio||wire);
+            Util.Require(properties.Elements().Any()==tagged,"LAN fallback scope");
+            if(tagged)Util.Require(properties.Elements().First().Value==normal.LanPath&&
+                properties.Elements("dict").Single().Data("built-in").SequenceEqual(new byte[]{1}),"built-in LAN");
             if(n==1){
                 Action<Action<System.Xml.Linq.XElement>> reject=edit=>{
                     var v=Pl.Parse(bytes);edit(v);
@@ -72,6 +77,7 @@ namespace TwinBoot {
                 reject(x=>x.Set("NVRAM/Add/"+BootKit.Nv+"/boot-args",args+" unrecognized"));
                 reject(x=>x.At("NVRAM/Add/"+BootKit.Nv).Add(Pl.Dict()));
                 reject(x=>x.Set("Misc/Boot/Timeout",42));
+                reject(x=>x.Set("DeviceProperties/Add",Pl.Dict("PciRoot(0x0)",Pl.Dict("built-in",new byte[]{1}))));
                 reject(x=>x.At("Kernel/Add").Elements().First().Set("ExecutablePath","unmatched"));
                 reject(x=>x.At("Kernel/Add").Elements().First().Set("Enabled",false));
                 reject(x=>x.At("ACPI/Add").Elements().First().Set("Path","Other.aml"));
@@ -114,7 +120,30 @@ namespace TwinBoot {
             if(mode=="unknown-codec"||mode=="no-audio")Util.Require(!opt.UseSound,"unknown codec");
             one(opt,false,false,false);one(opt,true,opt.Radio,opt.Wireless);compatibility(opt);
         }
-        Util.Require(checkedShapes==n&&negative==16,"profile template checks");
+        foreach(bool want in new[]{false,true}){
+            var hw=SataMedia.Sample();
+            hw.Devices[0]="PCI 10EC:8125 SUBSYS E0001458 REV 05 Net";
+            hw.LanLocation="PCIROOT(0)#PCI(0102)#PCI(0000)#PCI(0800)#PCI(0000)";
+            var survey=Ports(hw);var fit=BoardFit.Auto(hw,survey);fit.InternalLan=want;
+            var o=SataFiles.OptionsFor(hw,survey,fit);
+            Util.Require((o.LanPath!="")==want,"real endpoint option");
+            one(o,false,false,false);one(o,true,false,false);
+            if(want){
+                var b=File.ReadAllBytes(Path.Combine(lab,"P"+n.ToString("D3"),"EFI","OC","config.plist"));
+                var l=SataReview.Components("N24B",true,true,true,true);
+                foreach(var change in new[]{Pl.Dict(),Pl.Dict(o.LanPath,Pl.Dict("built-in","01")),
+                  Pl.Dict(o.LanPath,Pl.Dict("built-in",new byte[]{2})),Pl.Dict(o.LanPath,Pl.Dict("another",1)),
+                  Pl.Dict(o.LanPath.Replace("0x8","0xA"),Pl.Dict("built-in",new byte[]{1}))}){
+                    var bad=Pl.Parse(b);bad.Set("DeviceProperties/Add",change);
+                    try{gate.Inspect("N24B",Pl.Export(bad),l);}
+                    catch(InvalidDataException){negative++;continue;}
+                    throw new Exception("unrecognized built-in property accepted");
+                }
+            }
+            one(o,true,true,false);one(o,false,true,false);
+            one(o,true,true,true);one(o,false,true,true);compatibility(o);
+        }
+        Util.Require(checkedShapes==n&&negative==22,"profile template checks");
         Console.WriteLine("PASS structural validation of "+checkedShapes+" generated OC configs, "+negative+" altered templates rejected");
         Util.Require(keys.Count==1,"identity split");
         Console.WriteLine("PASS "+n+" real OpenCore configurations accepted by bundled ocvalidate, one shared local identity");

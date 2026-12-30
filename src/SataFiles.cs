@@ -51,7 +51,7 @@ namespace TwinBoot {
     internal static Options OptionsFor(Hardware h,PortSurvey ports,BoardFit fit){
         SataPlan.CheckHardware(h);string key=fit.Encode(h,ports);
         var o=new Options{Mode=2,Direct=true,Image=false,Hw=h,Experimental=true,Download=true,
-            UseSound=fit.AudioId!=0,Layout=fit.AudioId,UseNetwork=h.Lan,BoardChoice=key,Map=fit.Map,
+            UseSound=fit.AudioId!=0,Layout=fit.AudioId,UseNetwork=h.Lan,LanPath=fit.InternalLan?h.BuiltInPath:"",BoardChoice=key,Map=fit.Map,
             WantWifi=fit.Wifi,WantBluetooth=fit.Bt,VirtualMap=fit.VirtualMap,Rebar=fit.Rebar,DebugGpu=fit.Debug};
         if(fit.Map)h.Ports=ports.Proposed.ToList();
         o.Check();return o;
@@ -78,10 +78,10 @@ namespace TwinBoot {
                 .Where(x=>Regex.IsMatch(Path.GetFileName(x),@"\AN24TMP-[0-9a-f]{12}\z"))
                 .Where(x=>{Util.NoLink(x);return File.Exists(Path.Combine(x,Sums))&&ReadDigest(x)==digest&&Directory.Exists(Path.Combine(x,"EFI"));}).ToArray();
             Util.Require(found.Length==1,"引导文件不完整，未找到唯一的已核验临时目录。");
-            Review(found[0],digest,a);validate();Directory.Move(Path.Combine(found[0],"EFI"),efi);
+            Review(found[0],digest,a,o.LanPath);validate();Directory.Move(Path.Combine(found[0],"EFI"),efi);
         }
         j.Say(93,"重新核验 EFI、恢复环境与桌面工具。");
-        validate();FinishReceipt(root,loader,digest,a);validate();
+        validate();FinishReceipt(root,loader,digest,a,o.LanPath);validate();
         j.Say(100,"可继续标记 EFI，不重复分区。");return digest;
     }
     static string LocalFile(string root,string name,long size){
@@ -176,20 +176,20 @@ namespace TwinBoot {
         foreach(var f in set){j.Poll();Put(temp,f.Name,f.Data);}
         Put(temp,Sums,sums);
         string digest=Util.Sha(sums);
-        Review(temp,digest,a);
+        Review(temp,digest,a,o.LanPath);
         validate();j.Say(98,"文件校验通过。最后放置 UEFI 引导目录。");
         // Both moves stay inside the newly allocated boot volume.
         Put(loader,Sums,sums);validate();Directory.Move(Path.Combine(temp,"EFI"),final);
-        Review(loader,digest,a);
-        FinishReceipt(root,loader,digest,a);validate();
+        Review(loader,digest,a,o.LanPath);
+        FinishReceipt(root,loader,digest,a,o.LanPath);validate();
         j.Say(100,"SATA 文件已就绪。下一步确认将本次新建的 512 MiB 分区标记为 EFI。");
         return digest;
     }
-    public static void Review(string root,string expected,Assets kit){
-        SataReview.Review(root,expected,Util.Sha(kit.Get("selector.efi")),kit.Get("Pinned.tsv"));
+    public static void Review(string root,string expected,Assets kit,string lanPath=""){
+        SataReview.Review(root,expected,Util.Sha(kit.Get("selector.efi")),kit.Get("Pinned.tsv"),lanPath);
     }
-    public static void FinishReceipt(string root,string loader,string digest,Assets a){
-        Review(loader,digest,a);
+    public static void FinishReceipt(string root,string loader,string digest,Assets a,string lanPath=""){
+        Review(loader,digest,a,lanPath);
         string profiles=SataReview.Menu(File.Exists(Path.Combine(loader,"EFI","N24R","OpenCore.efi")),
             File.Exists(Path.Combine(loader,"EFI","N24W","OpenCore.efi")),File.Exists(Path.Combine(loader,"EFI","N24C","OpenCore.efi")));
         var modes=Util.Utf8.GetBytes(profiles+"\n");CheckSmall(Path.Combine(root,"N24MENU.TXT"),Util.Sha(modes),modes.Length);

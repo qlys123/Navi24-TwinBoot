@@ -60,6 +60,15 @@ namespace TwinBoot {
     const string Expected="d66dfda1dab87e6f09e24689ea27d266fb9aa54ebf8954e140471b93743e8e3b";
     string machine,bars,primary,alternate,diagnostics;
     bool map,hasA;
+    readonly string lanPath;
+    internal ProfileGate(string ethernet=""){lanPath=ethernet;}
+    // The only optional property is the real board's integrated RTL8125.
+    // Reconstruct the entire dictionary, including key, type, value and order.
+    internal static XElement Properties(string path,bool use){
+        Util.Require(path!=null&&(path==""||(path.Length<=150&&Regex.IsMatch(path,@"\APciRoot\(0x0\)(?:/Pci\(0x(?:[0-9A-F]|1[0-9A-F]),0x[0-7]\)){2,8}\z"))),
+            "有线网卡 PCI 路径无效。");
+        return !use||path.Length==0?Pl.Dict():Pl.Dict(path,Pl.Dict("built-in",new byte[]{1}));
+    }
     const string PathNv="NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82";
     static void Same(XElement a,XElement b){
         Util.Require(XNode.DeepEquals(a,b),"引导变量类型、内容或位置错误。");
@@ -98,6 +107,7 @@ namespace TwinBoot {
                 "MaxKernel","24.99.99","MinKernel","24.0.0","PlistPath","Contents/Info.plist"));
         }
         Same(c.At("Kernel/Add"),add);
+        Same(c.At("DeviceProperties/Add"),Properties(lanPath,modules.Contains("LucyRTL8125Ethernet")&&modules.Contains("RestrictEvents")));
         var boot=c.At(PathNv);
         bool radio=modules.Contains("RealtekBluetoothFirmware");
         if(radio){
@@ -131,6 +141,7 @@ namespace TwinBoot {
     internal static string Template(XElement source,bool bluetooth){
         var c=new XElement(source);
         c.Set("Kernel/Add",Pl.List());
+        c.Set("DeviceProperties/Add",Pl.Dict());
         c.SetMany("Booter/Quirks","SetupVirtualMap",false,"ResizeAppleGpuBars",-1);
         c.SetMany("PlatformInfo/Generic","SystemSerialNumber","LOCAL","MLB","LOCAL","SystemUUID","LOCAL","ROM",new byte[6]);
         var boot=c.At("NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82");

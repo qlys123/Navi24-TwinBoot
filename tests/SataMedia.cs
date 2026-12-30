@@ -5,11 +5,12 @@ using System.Text;
 using System.Collections.Generic;
 namespace TwinBoot {
  internal static class SataMedia {
+    const string FakeRoute="PCIROOT(0)#PCI(0102)#PCI(0000)#PCI(0800)#PCI(0000)";
     internal static int CheckFiles(string lab){
         Util.CheckDir(lab);
         var loader=Path.Combine(lab,"Loader");string root=Path.Combine(lab,"Installer");
         var assets=new Assets();string digest=SataFiles.ReadDigest(loader);
-        SataFiles.Review(loader,digest,assets);SataReview.Ready(root,digest);
+        SataFiles.Review(loader,digest,assets,File.Exists(Path.Combine(loader,"EFI","N24B",PortMap.Item))?Hardware.ToEthernetPath(FakeRoute):"");SataReview.Ready(root,digest);
         var data=File.ReadAllLines(Path.Combine(loader,SataReview.Sums),Util.Utf8).ToDictionary(line=>line.Substring(66),line=>line.Substring(0,64),StringComparer.OrdinalIgnoreCase);
         string map;data.TryGetValue("EFI/N24B/"+PortMap.Item,out map);
         Action validate=()=>SataReview.ValidatePins(data,Util.Sha(assets.Get("selector.efi")),assets.Get("Pinned.tsv"),map);
@@ -51,7 +52,9 @@ namespace TwinBoot {
         Action validate=()=>{plan.Unchanged(m.Scan());foreach(var path in new[]{loader,root})SataBind.VerifyNote(path,plan);calls++;};
         var j=new Job{Progress=(p,msg)=>{if(p>=last+8||p==100){Console.WriteLine(p+" "+msg);last=p;}}};
         var hw=Sample();var o=SataFiles.OptionsFor(hw);
-        if(mapped){var survey=BoardMatrix.Ports(hw);o=SataFiles.OptionsFor(hw,survey,BoardFit.Auto(hw,survey));Util.Require(o.Map&&o.Radio&&o.Wireless&&o.Layout==3,"board path");}
+        if(mapped){
+            hw.Devices[0]="PCI 10EC:8125 SUBSYS E0001458 REV 05 Net";hw.LanLocation=FakeRoute;
+            var survey=BoardMatrix.Ports(hw);o=SataFiles.OptionsFor(hw,survey,BoardFit.Auto(hw,survey));Util.Require(o.Map&&o.Radio&&o.Wireless&&o.Layout==3&&o.LanPath!="","board path");}
         using(var pkg=portable==null?Util.Read(Path.Combine(src,Apple.FullFile)):null){
             string digest=SataFiles.Prepare(root,loader,o,j,validate,(i,c,b,r)=>{lock(pkg){pkg.Position=c.Start;Util.ReadAll(pkg,b,c.Length);pulls++;}},portable);
             Util.Require(SataFiles.ReadDigest(loader)==digest&&pulls==(portable==null?1493:0)&&calls>=8,"readback or packet count");
@@ -65,9 +68,9 @@ namespace TwinBoot {
             var a=new Assets();bool bad=false;
             try{SataFiles.Review(loader,new string('0',64),a);}catch(InvalidDataException){bad=true;}Util.Require(bad,"injected manifest");
             string fake=Path.Combine(loader,"EFI","EXTRA.test");Util.Text(fake,"fixture\n");bad=false;
-            try{SataFiles.Review(loader,digest,a);}catch(InvalidDataException){bad=true;}Util.Require(bad,"unexpected file");
+            try{SataFiles.Review(loader,digest,a,o.LanPath);}catch(InvalidDataException){bad=true;}Util.Require(bad,"unexpected file");
             // Leave the negative fixture outside EFI for inspection.
-            File.Move(fake,Path.Combine(lab,"negative-case.txt"));SataFiles.Review(loader,digest,a);
+            File.Move(fake,Path.Combine(lab,"negative-case.txt"));SataFiles.Review(loader,digest,a,o.LanPath);
             Console.WriteLine("PASS extra file and changed manifest refused. No actual formatting or firmware operation.");
             SataReview.Ready(root,digest);bad=false;
             try{SataReview.Ready(root,new string('a',64));}catch(InvalidDataException){bad=true;}

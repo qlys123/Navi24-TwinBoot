@@ -28,8 +28,8 @@ BEGIN { print "双盘引导助手    本次验收摘要"; print "" }
  if($2=="HW_REQUIRED") hardlines[$1]++
  else softlines[$1]++
 }
-/^(H264|HEVC) HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=1$/ { hw[$1]=1 }
-/^(H264|HEVC) SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0$/ { sw[$1]=1 }
+/^(H264|HEVC) HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=1$/ { hw[$1]=1 }
+/^(H264|HEVC) SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 ycbcr7=1 VideoToolboxHardware=0$/ { sw[$1]=1 }
 /^VideoRounds=/ {
  rounds[codec]++
  if($0 !~ /^VideoRounds=(H264|HEVC) HW=(0|[1-9][0-9]?) SW=(0|[1-9][0-9]?) target=60$/ || $1!="VideoRounds=" codec || summaries[codec] || hardlines[codec]!=1 || softlines[codec]!=1)bad[codec]=1
