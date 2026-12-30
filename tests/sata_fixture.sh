@@ -128,7 +128,24 @@ if (store=disk3s4 direct_identity) >/dev/null 2>&1;then exit 15;fi
 echo 'PASS reject other volume'
 if [ -n "${2:-}" ];then
     [ -d "$2" ] && [ ! -e "$2/.Navi24-24H350" ] || exit 16
-    target="$2"
+    (
+        media="$2"
+        record_conversion
+        [ ! -e "$media/N24APFS.TXT" ] || exit 30
+        approved_store=8f7c6611-436a-471d-8d2b-000000001200
+        bound="N24-24H350/$setup_guid/$esp_guid/$planned_guid/$approved_store/$approved_volume"
+        record_conversion
+        record_conversion
+        [ "$(cat "$media/N24APFS.TXT")" = "$bound" ] || exit 31
+        prior="$bound"
+        approved_store=8f7c6611-436a-471d-8d2b-000000001201
+        bound="N24-24H350/$setup_guid/$esp_guid/$planned_guid/$approved_store/$approved_volume"
+        if record_conversion;then exit 32;fi
+        [ "$(cat "$media/N24APFS.TXT")" = "$prior" ] || exit 33
+    )
+    printf 'PASS optional service-only identity before and after APFS conversion, no overwrite\n'
+    mkdir "$2/target"
+    target="$2/target"
     mkdir "$target/.Navi24-24H350"
     printf '%s\n' "$bound" > "$target/.Navi24-24H350/Identity"
     check_blank(){ store=disk2s4;physical=disk2; check_empty "$1" "$2"; }

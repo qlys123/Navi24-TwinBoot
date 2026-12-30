@@ -31,6 +31,52 @@ else
         ;;
     esac
 fi
+# Write a small local launcher only after consent. It checks the original
+# media components again on each use. No fixed user paths in the public build.
+diagnostic="$HOME/Desktop/Navi24 体检.command"
+if [ ! -e "$diagnostic" ] && [ ! -L "$diagnostic" ]; then
+    printf '\n可选安装“Navi24 体检.command”，双击可选快速检查、视频解码或完整测试。需保留 NAVI24。\n'
+    printf '输入 Y 并回车创建，直接回车跳过    '
+    IFS= read -r choice || choice=""
+    case "$choice" in
+    Y|y)
+        (
+          set -eu
+          umask 077
+          for key in Verify.command N24/Summary.awk N24/Checklist.txt N24/N24Probe N24/Probe.sha; do
+              [ -f "$media/$key" ] && [ ! -L "$media/$key" ] || exit 1
+          done
+          hashes=$(/usr/bin/shasum -a 256 Verify.command N24/Summary.awk N24/Checklist.txt N24/N24Probe N24/Probe.sha) || exit 1
+          [ "$(printf '%s\n' "$hashes" | /usr/bin/wc -l)" -eq 5 ] || exit 1
+          set -C
+          {
+            printf '#!/bin/bash\nset -eu\nexport PATH=/usr/bin:/bin:/usr/sbin:/sbin\n'
+            printf 'media=%q\nexpected=%q\n' "$media" "$hashes"
+            /bin/cat <<'N24_END'
+if ! cd "$media" || [ -L N24 ] || [ -L Verify.command ] || ! printf '%s\n' "$expected" | /usr/bin/shasum -a 256 -c - >/dev/null; then
+    printf '请接好原始 NAVI24 安装区，核对文件完整性，勿更改目录名。\n'
+    exit 1
+fi
+printf '1    快速体检    查看显示、网线、无线、蓝牙、音频、USB 与磁盘状态\n'
+printf '2    视频体检    加测 H.264 与 HEVC 的硬件及软件解码\n'
+printf '3    完整体检    最后测试 Metal，实验驱动可能导致黑屏或重启\n'
+printf '请先保存工作。输入 1、2 或 3 并回车，直接回车默认快速体检    '
+IFS= read -r answer
+case "$answer" in
+  1|"") mode=quick;;
+  2) mode=video;;
+  3) mode=full;;
+  *) echo '已退出。';exit 0;;
+esac
+exec /bin/bash ./Verify.command "$mode"
+N24_END
+          } > "$diagnostic" || exit 1
+          /bin/bash -n "$diagnostic" && /bin/chmod 700 "$diagnostic" || exit 1
+          echo '已创建体检入口。结果仅保存在本机桌面。'
+        ) || printf '未能创建体检入口，仍可直接运行安装区的 Verify.command。\n'
+        ;;
+    esac
+fi
 if [ -f "$media/N24DISK.TXT" ] && [ -f "$media/N24READY.TXT" ]; then
     printf '检测到 SATA 直装资料区。独立 EFI 已在 Windows 准备，不会再次写入。请保留 NAVI24 以便恢复。\n'
     . "$media/N24/profile.sh"

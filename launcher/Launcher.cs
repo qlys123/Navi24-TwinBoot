@@ -42,7 +42,13 @@ namespace TwinBoot {
     public static Dictionary<string,byte[]> Unpack(string file) {
         Util.NoLink(file);
         using(var s=Util.Read(file)){
-            Util.Require(s.Length==Pin.Bytes&&Util.ShaFile(file)==Pin.Digest,"工具包摘要与本启动器不符，已停止。");
+            Util.Require(s.Length==Pin.Bytes,"工具包大小不正确。");
+            return UnpackBytes(Util.Bytes(s,(int)s.Length));
+        }
+    }
+    internal static Dictionary<string,byte[]> UnpackBytes(byte[] bytes){
+        Util.Require(bytes!=null&&bytes.LongLength==Pin.Bytes&&Util.Sha(bytes)==Pin.Digest,"工具包摘要与本启动器不符，已停止。");
+        using(var s=new MemoryStream(bytes,false)){
             var result=new Dictionary<string,byte[]>(StringComparer.Ordinal);
             using(var z=new ZipArchive(s,ZipArchiveMode.Read,true,Encoding.UTF8)){
                 Util.Require(z.Entries.Count==Members.Length,"工具包文件数不符。");
@@ -127,7 +133,7 @@ namespace TwinBoot {
             var app=new Application();
             if(args.Length!=0){
                 app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
-                if(args.Length==1&&args[0]=="--sata-layout")return SataDialog.Layout();
+                if(args.Length==2&&args[0]=="--sata-layout")return SataDialog.Layout(args[1]);
                 if(args.Length==3&&args[0]=="--sata-finish")return LaunchSata.Finish(args[1],args[2]);
                 return 1;
             }
@@ -155,12 +161,14 @@ namespace TwinBoot {
             Window.Dispatcher.InvokeAsync(delegate{Get<ScrollViewer>("Body").ScrollToEnd();},System.Windows.Threading.DispatcherPriority.Loaded);
         };
         Get<Button>("Direct").Click+=async delegate{await DirectInstall();};
+        Get<Button>("Manage").Click+=delegate{new Bench(PageKind.Service).Open(Window);};
+        Get<Button>("Portable").Click+=delegate{new Bench(PageKind.Portable).Open(Window);};
         Window.Closing+=(s,e)=>{if(directBusy){e.Cancel=true;return;}if(cancel!=null){e.Cancel=true;cancel.Cancel();Status.Text="正在暂停…";}};
         Update();
     }
     void Update(){
         bool busy=cancel!=null||directBusy;bool ready=false;
-        Get<Button>("Direct").IsEnabled=!busy;
+        Get<Button>("Direct").IsEnabled=Get<Button>("Manage").IsEnabled=Get<Button>("Portable").IsEnabled=!busy;
         Get<Expander>("Alternative").IsEnabled=!directBusy;
         if(directBusy){Go.IsEnabled=false;return;}
         Get<Button>("Choose").IsEnabled=Get<CheckBox>("Auto").IsEnabled=Get<CheckBox>("Agree").IsEnabled=Field.IsEnabled=!busy;
@@ -181,13 +189,20 @@ namespace TwinBoot {
         bool done=false;
         try{
             directBusy=true;Update();
-            Status.Text="请核对管理员窗口里的磁盘信息。取消可返回。";
+            Status.Text="正在只读检测本机。取消后可回到首页。";
+            using(var source=new SourceSet())
             using(var single=new Mutex(false,@"Local\N24_11_SataSession")){
                 bool got=false;
                 try{
                     try{got=single.WaitOne(0);}catch(AbandonedMutexException){got=true;}
                     Util.Require(got,"另一窗口正在准备 SATA 安装盘。");
-                    int rc=await Task.Run(()=>LaunchSata.Elevate("--sata-layout"));
+                    var pre=new Bench(PageKind.Check);
+                    if(!pre.Before(Window,source)){
+                        Status.Text="已返回。没有提交新的分区请求。";return;
+                    }
+                    var previous=pre.Inspection.Plan;
+                    Status.Text="请核对管理员窗口里两块物理盘的信息。";
+                    int rc=await Task.Run(()=>LaunchSata.Elevate("--sata-layout "+source.Key));
                     Status.Text="已返回。若已完成分区，可再次选择 SATA 继续准备。";
                     if(rc==0||rc==1)return;
                     bool rebar=rc>=128;
@@ -196,9 +211,11 @@ namespace TwinBoot {
                     Status.Text="复核分区凭据与挂载关系…";
                     var plan=await Task.Run(()=>{
                         var p=SataBind.Current();Util.Require(p.Complete&&!p.Activated&&p.StageRoot[0]==ch,"分区信息有变化，停止。");
+                        previous.SamePhysical(p);
+                        if(!previous.Empty)previous.Unchanged(p);
                         return SataBind.Reopen(p.LayoutKey);
                     });
-                    done=new SataDialog().Start(Window,plan,rebar);
+                    done=new SataDialog().Start(Window,plan,rebar,source);
                 }finally{if(got)single.ReleaseMutex();}
             }
         }catch(Exception ex){

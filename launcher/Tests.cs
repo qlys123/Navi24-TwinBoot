@@ -7,16 +7,16 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 namespace TwinBoot {
  internal static class LauncherTests {
-    static void Shot(Window w,string path,int width,int height){
+    internal static void Shot(Window w,string path,int width,int height){
         var view=(FrameworkElement)w.Content;
         view.Measure(new Size(width,height));view.Arrange(new Rect(0,0,width,height));view.UpdateLayout();
         var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bmp.Render(view);
         var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));
         using(var f=File.Create(path)){enc.Save(f);}
     }
-    static SataPlan Mock(bool prepared){
+    internal static SataPlan Mock(bool prepared){
         var win=new Disk{Model="Samsung PM9A1",Number=0,Boot=true,System=true,Bus="NVMe",Checked=true,Style=2,Key=new string('a',64),Bytes=1024209543168,Sector=512};
-        win.Parts.Add(new Part{GptType=SataPlan.Esp,GptId=Guid.NewGuid()});
+        win.Parts.Add(new Part{Number=1,Type="EFI",Bytes=104857600,Offset=1048576,GptType=SataPlan.Esp,GptId=Guid.NewGuid()});
         var target=new Disk{Model="Samsung SSD 870 EVO 1TB",Number=2,Checked=true,Bus="SATA",Style=0,Key=new string('b',64),Bytes=1000204886016,Sector=512,Provisionable=true};
         var disks=new System.Collections.Generic.List<Disk>{win,target};var p=SataPlan.Read(disks);
         if(prepared){
@@ -78,10 +78,12 @@ namespace TwinBoot {
         try {
             if(args.Length!=2)throw new Exception("Specify a test directory and render, install, or negative");
             string path=Path.GetFullPath(args[0]);
+            if(LabChecks.Handles(args[1]))return LabChecks.Run(path,args[1]);
             if(args[1]=="inventory"){ReadOnlyStorage();return 0;}
             if(args[1]=="render"){
                 new Application();var gui=new Launcher();
-                Shot(gui.Window,path,704,620);
+                Shot(gui.Window,path,720,676);
+                LabChecks.Views(Path.GetDirectoryName(path));
                 string folder=Path.GetDirectoryName(path);
                 var choose=new SataDialog();var h=new Hardware();
                 h.Devices.AddRange(new[]{"PCI 10EC:8125 Wired","HDA 10EC:1220 Sound","PCI 10EC:8922 WiFi","USB 0BDA:8922 Bluetooth"});

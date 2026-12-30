@@ -34,6 +34,7 @@ if [ -e "$media/N24DISK.TXT" ] || [ -e "$media/N24READY.TXT" ]; then
         k=$((k+1))
     done
     direct_work
+    record_conversion || printf '未能保存分区标识变更记录。之后可在 macOS 运行 POST 管理启动菜单。\n'
 else
     printf 'U 盘模式只使用用户已准备的 APFS 空卷 MacLab。\n'
     check_blank "$target"

@@ -44,12 +44,12 @@ $env:ZIG_LOCAL_CACHE_DIR = Join-Path $work 'zig-local'
 .\build-launcher.ps1 -Out $bin -Pack
 ```
 
-- 首次打包在空输出位置生成 Navi24-Runtime-1.1.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
+- 首次打包在空输出位置生成 Navi24-Runtime-1.2.0.zip，只收录三份公开 EXE 和 docs/Guide.txt。为防覆盖，目标压缩包必须尚不存在。
 - 为现有 Release 重建启动器时，请把正式运行包原件放进 $bin，或传入 -Runtime 加绝对路径。下面从公开 Release 读取该包的数值资产 ID，并与 GitHub 返回的大小和 SHA-256 核对。
 
 ```powershell
-$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.1.0'
-$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.1.0.zip'
+$release = Invoke-RestMethod 'https://api.github.com/repos/qlys123/Navi24-TwinBoot/releases/tags/v1.2.0'
+$asset = $release.assets | Where-Object name -eq 'Navi24-Runtime-1.2.0.zip'
 $archive = Join-Path $bin $asset.name
 if ((Get-Item -LiteralPath $archive).Length -ne $asset.size) { throw 'size' }
 if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -ne $asset.digest) { throw 'digest' }
@@ -59,6 +59,30 @@ if (('sha256:' + (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()) -
 ```
 
 本地重新打包的版本若与正式原件不同，仅用于本地测试。在单独的目录内使用自己的包和 -Test 测试程序，勿声称与正式包一致。准备新 Release 时，先固定新版本并上传公开运行包草稿，再把草稿中实际分配的资产 ID 交给 build-launcher.ps1。不要向程序传递 GitHub 令牌。将 LauncherTests.exe 单独放在无同名 ZIP 的空目录，在全新工作目录执行 install，能测试匿名联网下载、解包和回读。该测试不会执行解包得到的程序。
+
+## 1.2.0 启动器复测
+
+启动器内只放版本锁、Apple 文件公开校验信息、脚本索引、菜单和界面。制作时从运行包读取切换程序的摘要，直接从 mac 目录生成当前脚本索引。旧版脚本摘要来自 data/Stage11.tsv。发布程序内没有制作机的硬件报告或生成的机器身份。
+
+以下示例假定本地运行包就在 LauncherTests.exe 旁边。使用较短的非系统盘路径，每次选一个新的测试目录。gates 使用普通文件与合成设备，localstatus 仅输出本机检查项计数。sources 会匿名获取并验证组件，probeapple 接收两个 Apple 来源的片段。checkpack 接受完整 N24Offline 目录，stagesample 接受包含原版运行包和 N24Offline 的上一级目录。
+
+```powershell
+$case = (New-Item -ItemType Directory -Path (Join-Path $work 'case12')).FullName
+& "$bin\LauncherTests.exe" $case gates
+& "$bin\LauncherTests.exe" $case localstatus
+& "$bin\LauncherTests.exe" $case sources
+& "$bin\LauncherTests.exe" $case probeapple
+$offline = Join-Path $work 'N24Offline'
+& "$bin\LauncherTests.exe" $offline checkpack
+& "$bin\Tests.exe" sataoffline $case $offline
+$fixture = (Get-ChildItem -LiteralPath $case -Directory -Filter 'Twin-*').FullName
+Copy-Item -LiteralPath "$bin\进入macos.exe" -Destination "$fixture\Installer"
+& "$bin\LauncherTests.exe" "$fixture\Installer" checkstage
+```
+
+- checkstage 只核对普通文件模拟的已完成安装区。切换工具须取自本次运行包。工具本身不会启动。真实部署由启动器把它放在 NAVI24 根目录。
+- 测试封装和续传时，使用新目录，提供 input/N24Offline 及 input/Navi24-Runtime-1.2.0.zip，运行 `LauncherTests.exe 测试目录 makepack`。output 下的文件可用于 stagesample。autokit 以测试程序所在位置为来源，可能下载整个安装器。
+- 用 Git Bash 执行 `bash tests/diagnostic_fixture.sh 全新空目录`，用 POSIX 绝对路径。夹具只在自己的副本内替换系统命令，生成模拟桌面入口和三种本地报告，最后确认改动摘要会阻止启动。此测试不会运行原生程序。实机报告需要另行保存，不应提交到仓库。
 
 ## 直装模式的文件测试
 

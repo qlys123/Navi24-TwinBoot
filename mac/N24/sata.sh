@@ -12,16 +12,18 @@ read_plan() {
         IFS= read -r planned_guid && IFS= read -r planned_bytes && IFS= read -r os_bytes || fail "分区凭据缺项。"
         if IFS= read -r extra;then fail "凭据包含多余内容。";fi
     } < "$r"
+    [ -z "$extra" ] || fail "布局凭据结尾有多余数据。"
     [ "$header" = N24-SATA-11 ] || fail "凭据版本不符。"
     {
         IFS= read -r ready_header && IFS= read -r ready_hash || fail "缺少引导校验结果。"
         if IFS= read -r extra;then fail "完成凭据包含多余内容。";fi
     } < "$media/N24READY.TXT"
+    [ -z "$extra" ] || fail "完成凭据结尾有多余数据。"
     [ "$ready_header" = N24-SATA-11 ] && [[ "$ready_hash" =~ ^[0-9a-f]{64}$ ]] || fail "引导尚未核验完成。"
     for u in "$table_guid" "$esp_guid" "$setup_guid" "$planned_guid"; do uuid_ok "$u" || fail "GUID 格式异常。"; done
     [ "$planned_guid" != "$setup_guid" ] && [ "$planned_guid" != "$esp_guid" ] && [ "$esp_guid" != "$setup_guid" ] || fail "发现重复分区标识。"
     [[ "$planned_bytes" =~ ^[0-9]{12,13}$ && "$os_bytes" =~ ^[0-9]{12}$ ]] || fail "容量字段有误。"
-    [ "$planned_bytes" -gt 990000000000 ] && [ "$planned_bytes" -lt 1010000000000 ] &&
+    [ "$planned_bytes" -ge 990000000000 ] && [ "$planned_bytes" -le 1010000000000 ] &&
     [ "$os_bytes" = "$(((planned_bytes-26843545600)/1048576*1048576))" ] || fail "目标容量不符合安装布局。"
 }
 list_parts(){ /usr/sbin/diskutil list -plist "$physical" > "$scratch/parts" || fail "分区表读取失败。"; }
@@ -114,6 +116,7 @@ direct_identity(){
     uuid_ok "$vol" && uuid_ok "$approved_store" && is_slice "$approved_slice" || fail "没有可靠的 APFS 唯一标识。"
     inspect_plan resume
     [ "$physical" = "$whole" ] && [ "$original" = "$dest_slice" ] || fail "MacLab 与 NAVI24 不在同一块批准的 SATA。"
+    approved_volume="$vol"
     bound="N24-24H350/$setup_guid/$esp_guid/$planned_guid/$approved_store/$vol"
 }
 direct_work(){
@@ -138,4 +141,22 @@ direct_work(){
         /bin/mkdir "$work" || fail "无法新建安装目录。"
         (set -C; printf '%s\n' "$bound" > "$marker") || fail "无法保存本地安装记录。"
     fi
+}
+
+# Some APFS conversions replace the GPT partition ID. Preserve both identities
+# locally so the Windows service can still validate this exact layout. This
+# optional hint is never consulted by a partitioner, formatter or BootNext.
+record_conversion(){
+    local receipt="$media/N24APFS.TXT" expected="$bound" line tail
+    [ "$approved_store" != "$planned_guid" ] || return 0
+    [ "$expected" = "N24-24H350/$setup_guid/$esp_guid/$planned_guid/$approved_store/$approved_volume" ] || return 1
+    [ -d "$media" ] && [ ! -L "$media" ] && [ ! -L "$receipt" ] || return 1
+    if [ ! -e "$receipt" ]; then
+        (set -C; printf '%s\n' "$expected" > "$receipt") || return 1
+    fi
+    [ -f "$receipt" ] && [ ! -L "$receipt" ] || return 1
+    { IFS= read -r line && [ "$line" = "$expected" ] || return 1
+      if IFS= read -r tail; then return 1; fi
+      [ -z "$tail" ] || return 1
+    } < "$receipt"
 }

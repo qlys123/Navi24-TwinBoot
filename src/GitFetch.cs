@@ -20,7 +20,7 @@ namespace TwinBoot {
             j.Poll();Util.Require(Accept(u),"下载地址必须是 GitHub 官方 HTTPS。");
             var req=(HttpWebRequest)WebRequest.Create(u);
             req.Method="GET";req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.KeepAlive=true;
-            req.UserAgent="Navi24-TwinBoot/1.1";
+            req.UserAgent="Navi24-TwinBoot/1.2";
             req.Timeout=23000;req.ReadWriteTimeout=42000;
             req.CachePolicy=new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
             req.Accept=raw&&u.Host=="api.github.com"?"application/vnd.github.raw+json":"application/octet-stream";
@@ -34,6 +34,37 @@ namespace TwinBoot {
             u=new Uri(u,next);
         }
         throw new InvalidDataException("重定向次数过多，请检查 GitHub 连接。");
+    }
+    // Used only for a bounded, pinned runtime or driver archive. Never writes a staging file.
+    internal static byte[] Memory(string title,string[] urls,long size,string hash,bool raw,Job j){
+        Util.Require(size>0&&size<=33554432&&hash.Length==64&&urls!=null&&urls.Length>0,"下载清单有误。");
+        ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+        string last="";int retry=0;
+        foreach(var url in urls.Concat(urls)){
+            j.Poll();byte[] data=new byte[checked((int)size)];
+            try{
+                using(var rsp=Connect(url,0,raw,j))
+                using(j.Token.Register(()=>{try{rsp.Close();}catch{}}))
+                using(var stream=rsp.GetResponseStream()){
+                    Util.Require(rsp.ContentLength==size||rsp.ContentLength==-1,"附件长度与固定版本不符。");
+                    if(rsp.StatusCode==HttpStatusCode.PartialContent)
+                        Util.Require(rsp.Headers["Content-Range"]=="bytes 0-"+(size-1)+"/"+size,"附件范围有误。");
+                    int pos=0;
+                    while(pos<size){
+                        j.Poll();int k=stream.Read(data,pos,Math.Min(131072,data.Length-pos));
+                        if(k==0)throw new EndOfStreamException("附件未传完。");
+                        pos+=k;j.Tick((int)(pos*99L/size),title+"   "+Util.Size(pos)+" / "+Util.Size(size));
+                    }
+                    Util.Require(stream.ReadByte()==-1&&Util.Sha(data)==hash,title+" 内容校验不符。");
+                    j.Say(100,title+" 已核验。");return data;
+                }
+            }catch(Exception e){
+                j.Poll();
+                if(!(e is WebException||e is IOException||e is InvalidDataException))throw;
+                last=Util.SafeError(e);if(++retry<urls.Length*2&&j.Token.WaitHandle.WaitOne(400*retry))j.Poll();
+            }
+        }
+        throw new InvalidDataException("无法取得 "+title+"。"+last+" 可以使用完整离线包。");
     }
     public static string FilePath(string folder,string digest){return Path.Combine(folder,digest+".blob");}
     static void Quarantine(string file){

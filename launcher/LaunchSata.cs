@@ -34,7 +34,7 @@ namespace TwinBoot {
         var p=SataBind.Reopen(layout);p.Unchanged(SataPlan.Read(hw.Disks));
         string selector=Util.Sha(Util.Resource("Selector"));
         Action review=()=>{
-            SataReview.Ready(p.StageRoot,digest);
+            SataReview.Ready(p.StageRoot,digest);Support.CheckSwitcher(p.StageRoot,false);
             SataReview.Review(p.LoaderRoot,digest,selector,Util.Resource("Pins"));
         };
         review();
@@ -44,7 +44,7 @@ namespace TwinBoot {
     }
     // The verified worker only receives a layout fingerprint, never an arbitrary
     // path. Standard input is a cancellation line. Output is strictly data.
-    internal static string RunChild(string app,SataPlan plan,bool rebar,Job job){
+    static string RunWorker(string app,SataPlan plan,bool rebar,Job job,SourceSet source){
         string folder=Path.GetDirectoryName(app);
         var si=new ProcessStartInfo{FileName=app,WorkingDirectory=folder,UseShellExecute=false,
             CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardInput=true,StandardOutputEncoding=Util.Utf8};
@@ -53,10 +53,8 @@ namespace TwinBoot {
         si.EnvironmentVariables.Remove("N24_LOCAL");
         if(plan!=null){
             si.EnvironmentVariables["N24_WORK"]=SataBind.StageFolder(plan);
-            var sibling=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"N24Offline");
-            if(Directory.Exists(sibling)){
-                Util.CheckDir(sibling);si.EnvironmentVariables["N24_LOCAL"]=sibling;
-            }
+            Util.Require(source!=null,"缺少本次来源确认。");source.ConfirmLocation();
+            if(source.Local!=null)si.EnvironmentVariables["N24_LOCAL"]=source.Local;
             si.Arguments="--sata "+plan.LayoutKey+(rebar?" 1":" 0");
         }else si.Arguments="--sata-probe";
         string result=null,error=null;
@@ -84,12 +82,21 @@ namespace TwinBoot {
             }
         }
     }
-    internal static string Prepare(SataPlan p,bool rebar,Job job){
+    internal static string RunChild(string app,SataPlan plan,bool rebar,Job job){
+        Util.Require(plan==null,"缺少本次来源确认。");
+        return RunWorker(app,null,rebar,job,null);
+    }
+    internal static string Prepare(SataPlan p,bool rebar,Job job,SourceSet data){
         SataBind.Preflight();var watch=new SataWatch(p);job.Guard=watch.Poll;
         string digest=null;
-        ReleaseInstaller.Install(SataBind.StageFolder(p),job.Range(0,6),false,false,p,app=>{
+        Util.Require(data!=null,"请从安装前体检重新开始。");data.ConfirmLocation();
+        if(data.Runtime!=null){
+            job.Say(0,"复用分区前已校验的组件…");
+            data.Seed(SataBind.StageFolder(p),job.Range(0,3),watch.Check);
+        }
+        ReleaseInstaller.Install(SataBind.StageFolder(p),job.Range(3,6),false,false,p,app=>{
             watch.Check();job.Say(6,"工具已验证。开始准备完整安装文件…");
-            digest=RunChild(app,p,rebar,job.Range(6,97));
+            digest=RunWorker(app,p,rebar,job.Range(6,97),data);
         });
         watch.Check();SataReview.Ready(p.StageRoot,digest);
         SataReview.Review(p.LoaderRoot,digest,Util.Sha(Util.Resource("Selector")),Util.Resource("Pins"));

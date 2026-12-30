@@ -52,7 +52,13 @@ namespace TwinBoot {
     public static bool Model(Disk d){
         return d.Bus=="SATA" && d.Is1T && d.IsEvo && !d.IsPm && Regex.IsMatch(d.Model??"", @"(?i)^(?:(?:SAMSUNG[ _-]+)?(?:SSD[ _-]+)?870[ _-]+EVO[ _-]+1[ _-]*TB|(?:SAMSUNG[ _-]+)?MZ[ _-]?77E1T0[A-Z0-9_-]*)(?: ATA Device)?$");
     }
-    public static SataPlan Read(List<Disk> disks){
+    public static SataPlan Read(List<Disk> disks){return ReadCore(disks,false);}
+    // Existing APFS belongs to service inspection only. Provisioning always
+    // enters through Read(), which continues to reject any APFS partition.
+    internal static SataPlan Installed(List<Disk> disks){
+        var p=ReadCore(disks,true);p.VerifyPrepared(true);return p;
+    }
+    static SataPlan ReadCore(List<Disk> disks,bool service){
         Util.Require(disks!=null&&disks.Count>=2 && disks.All(x=>x!=null && x.Checked&&x.Parts!=null)&&disks.Select(x=>x.Number).Distinct().Count()==disks.Count,"未取得唯一完整的存储信息。请确认磁盘管理服务和存储读取权限。");
         var win=disks.Where(d=>d.Boot||d.System).ToArray();
         Util.Require(win.Length==1 && win[0].Boot&&win[0].System && win[0].IsPm && win[0].Bus=="NVMe" && win[0].Style==2 && Id(win[0])&&win[0].Parts.Count(p=>p.GptType==Esp)==1,"要求 Windows 和唯一的 Windows EFI 位于当前 PM9A1 NVMe。未改变任何启动设置。");
@@ -66,9 +72,9 @@ namespace TwinBoot {
         Util.Require((dsk.Style==0 && dsk.Parts.Count==0 && dsk.DiskId==Guid.Empty) || (dsk.Style==2 && dsk.DiskId!=Guid.Empty && disks.Count(d=>d.DiskId==dsk.DiskId)==1),"目标分区表信息异常或磁盘 GUID 重复。");
         var ids=disks.SelectMany(d=>d.Parts).Where(p=>p.GptId!=Guid.Empty).Select(p=>p.GptId).ToList();
         Util.Require(ids.Count==ids.Distinct().Count(),"发现重复分区 GUID。");
-        return new SataPlan(dsk,win[0]);
+        return new SataPlan(dsk,win[0],service);
     }
-    SataPlan(Disk d,Disk win){
+    SataPlan(Disk d,Disk win,bool service){
         Windows=win;Target=d;
         Util.Require(d.Parts.Count<=4 && d.Parts.Select(x=>x.Number).Distinct().Count()==d.Parts.Count && d.Parts.Select(x=>x.Offset).Distinct().Count()==d.Parts.Count,"目标已有多余或重复的分区。");
         int msr=0;
@@ -79,7 +85,7 @@ namespace TwinBoot {
             }else if(p.Offset==BootOffset && p.Bytes==BootSize && (p.GptType==Data||p.GptType==Esp)){
                 Util.Require(p.GptType==Esp||!p.Protected,"引导暂存区受保护。");Loader=p;
             }else if(p.Offset==SetupOffset && p.Bytes==SetupSize && p.GptType==Data&&!p.Protected)Setup=p;
-            else if(p.Offset==OsOffset && p.Bytes==OsSize && p.GptType==Apple && String.IsNullOrEmpty(p.Letter))SystemArea=p;
+            else if(p.Offset==OsOffset && p.Bytes==OsSize && (p.GptType==Apple||(service&&p.GptType==Apfs)) && String.IsNullOrEmpty(p.Letter))SystemArea=p;
             else throw new InvalidDataException("磁盘 "+d.Number+" 已有分区或布局不符合本版本。已有数据、EFI、APFS 均不清除、不缩容。");
         }
         Util.Require((Loader!=null||Setup==null)&&(Setup!=null||SystemArea==null)&&(!Activated||Complete),"已有布局不完整或不属于本次流程，禁止继续写入。");

@@ -13,7 +13,8 @@ namespace TwinBoot {
     int result;
     bool busy,done,runtime;
     CancellationTokenSource cancel;
-    string digest;
+    string digest,matched;
+    SourceSet prepared;
     T Get<T>(string n) where T:FrameworkElement{return (T)Window.FindName(n);}
     void Display(string n,bool b){Get<FrameworkElement>(n).Visibility=b?Visibility.Visible:Visibility.Collapsed;}
     void Text(string n,string s){Get<TextBlock>(n).Text=s;}
@@ -57,9 +58,10 @@ namespace TwinBoot {
             Stop.IsEnabled=false;State("正在暂停。保留已验证的数据…");cancel.Cancel();
         }
     }
-    public static int Layout(){
+    public static int Layout(string key){
         SataBind.RequireAdmin();
-        var page=new SataDialog();
+        Util.Require(System.Text.RegularExpressions.Regex.IsMatch(key??"",@"\A[a-f0-9]{64}\z"),"请先完成安装前体检。");
+        var page=new SataDialog{matched=key};
         page.Window.Loaded+=async delegate{await page.Scan();};
         page.Window.ShowDialog();
         return page.result;
@@ -86,7 +88,7 @@ namespace TwinBoot {
         Device.Items.Add(p.Target.Title);Device.SelectedIndex=0;Device.IsEnabled=selectable;
         Text("Capacity",Util.Size(p.OsSize));
         Text("Description",p.Empty?(p.Target.Style==0?"未初始化的 RAW 空盘，将新建 GPT 分区表。":"无数据分区的 GPT 盘，保留原有保留区。"):
-            "已核对专用布局   ·   NAVI24 ("+p.Setup.Letter+":)   ·   "+(p.Activated?"EFI 已标记":"可从上次中断处继续"));
+            "已核对专用布局    ·   NAVI24 ("+p.Setup.Letter+":)   ·   "+(p.Activated?"EFI 已标记":"可从上次中断处继续"));
         Text("Devices",h==null?"以本机设备 ID 为准。无线和蓝牙驱动使用独立测试入口。":Detected(h));
         Display("Choice",selectable);
         if(!selectable)return;
@@ -95,7 +97,7 @@ namespace TwinBoot {
         Text("Hint","独立双盘   /   主板与显卡已匹配   /   不写入 Windows 盘");
         Text("Challenge","输入   "+p.Challenge+"   确认空盘");
         Text("Notice",(p.Empty?"分区会覆盖目标盘上的残留数据。需要恢复旧文件请取消。":"已核对两份本地凭据，不重复创建或格式化分区。")+
-          "下载约 16.6 GB。Apple 标准许可限 Apple 品牌硬件。安装仍需在恢复环境确认 APFS 和目标卷。");
+          "安装仍需在恢复环境确认 APFS 和目标卷。Apple 标准许可限 Apple 品牌硬件。");
         Next.Content=p.Empty?"分区并准备   →":"继续准备   →";Enable();
     }
     async Task Scan(){
@@ -107,6 +109,7 @@ namespace TwinBoot {
             var p=await Task.Run(()=>{
                 SataBind.RequireAdmin();SataBind.Preflight();h=Inventory.Scan();SataPlan.CheckHardware(h);
                 var n=SataPlan.Read(h.Disks);
+                Util.Require(Assessment.Bind(n,h)==matched,"设备与刚刚体检时不一致。请返回首页重新检测。");
                 Util.Require(n.Empty||n.Complete,"发现未完整创建的分区。为保护已有内容，停止自动操作。请核对磁盘管理中的分区，不要清盘。");
                 if(n.Activated)SataReview.ActiveStamp(n);
                 else if(n.Complete)n.Unchanged(SataBind.Reopen(n.LayoutKey));
@@ -136,6 +139,7 @@ namespace TwinBoot {
         try{
             var ready=await Task.Run(()=>{
                 SataBind.Preflight();var h=Inventory.Scan();SataPlan.CheckHardware(h);p.Unchanged(SataPlan.Read(h.Disks));
+                Util.Require(Assessment.Bind(p,h)==matched,"来源预检后的硬件信息发生变化。已停止。");
                 var z=p.Empty?SataProvision.Execute(new SataStorage(),p,phrase,v=>Window.Dispatcher.InvokeAsync(()=>State(v))):p;
                 return SataBind.Reopen(z.LayoutKey);
             });
@@ -145,7 +149,8 @@ namespace TwinBoot {
     }
     bool rebar;
     internal void Preview(){runtime=true;}
-    public bool Start(Window owner,SataPlan p,bool bar){
+    public bool Start(Window owner,SataPlan p,bool bar,SourceSet inputs){
+        prepared=inputs;
         runtime=true;Window.Owner=owner;rebar=bar;Describe(p,null,false);
         Window.Loaded+=async delegate{await RunFiles();};
         Window.ShowDialog();return done;
@@ -170,7 +175,7 @@ namespace TwinBoot {
                     var job=new Job{Token=cancel.Token,Progress=(p,m)=>Window.Dispatcher.InvokeAsync(delegate{
                         if(cancel!=null&&!cancel.IsCancellationRequested)ShowProgress(p,m);
                     })};
-                    digest=await Task.Run(()=>LaunchSata.Prepare(plan,rebar,job));
+                    digest=await Task.Run(()=>LaunchSata.Prepare(plan,rebar,job,prepared));
                     job.Token.ThrowIfCancellationRequested();
                 }finally{cancel.Dispose();cancel=null;}
             }

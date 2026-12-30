@@ -1,25 +1,87 @@
 #!/bin/bash
-# Deliberately synthetic. No PowerShell, diskutil, GPU, installer or network access.
+# Pure synthetic transcripts. No diskutil, hardware, network or GPU access.
 set -eu
 cd "$(dirname "$0")"
-verify() { awk -f ../mac/N24/Summary.awk; }
-buf='HypervisorIndicator=none_detected CPUID=0 sysctl=0
+count=0
+expect() {
+    summary=$(printf '%s\n' "$1" | awk -f ../mac/N24/Summary.awk)
+    printf '%s\n' "$summary" | grep -Fq "$2" || { echo "Missing $2";echo "$summary";exit 1; }
+    count=$((count+1))
+}
+change(){ printf '%s\n' "$buf" | sed "$1"; }
+buf='CheckMode=full
+HypervisorIndicator=none_detected CPUID=0 sysctl=0
 MetalDeviceCount=1
 MetalGPU 0 Synthetic PCI=1002:743f SUBSYS=00000000 REV=00
 Display=1920x1080 active_target_gpu=yes
 MetalChecked=8388608 mismatches=0 checksum=0040009472239a00
 MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY
 ProbeExit_metal=0
+Codec=H264 advertisedHardwareDecode=1. A flag alone is insufficient.
 H264 HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=1
-ProbeExit_h264=0'
-echo "$buf" | verify | grep -q '8 轮计算通过'
-echo "$buf" | verify | grep -q 'H.264    已验证'
-bad="HypervisorIndicator=present CPUID=1 sysctl=1"
-printf '%s\n%s\n' "$buf" "$bad" | verify | grep -q '虚拟化迹象'
-echo "$buf" | sed s/0040009472239a00/0000000000000000/ | verify | grep -q '缺少计算'
-echo "$buf" | sed s/active_target_gpu=yes/active_target_gpu=no/ | verify | grep -q '缺少计算'
-echo "$buf" | sed s/1002:743f/1002:ffff/ | verify | grep -q '缺少计算'
-echo "$buf" | sed s/luma7=1/luma7=0/ | verify | grep -q 'H.264    未证实硬解'
-echo 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY' | verify | grep -q '缺少计算'
-echo 'IO NVMe controllers=1' | verify | grep -q '存储警告'
-echo 'PASS 9 synthetic report parser cases. No real hardware result.'
+H264 SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0
+VideoSummary=HW_CONFIRMED SW_CONFIRMED
+ProbeExit_h264=0
+Codec=HEVC advertisedHardwareDecode=0. A flag alone is insufficient.
+HEVC HW_REQUIRED result=NO_PROOF status=-1 callback=0 callback_status=0 luma7=0 VideoToolboxHardware=-1
+HEVC SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0
+VideoSummary=HW_UNCONFIRMED SW_CONFIRMED
+ProbeExit_hevc=31'
+expect "$buf" '8 轮计算通过'
+expect "$buf" 'H.264    已验证合成样本硬解    /    已验证样本软解'
+expect "$buf" 'HEVC     未证实硬解    /    已验证样本软解'
+expect "$buf
+HypervisorIndicator=present CPUID=1 sysctl=1" '虚拟化迹象'
+for v in 's/0040009472239a00/0000000000000000/' 's/active_target_gpu=yes/active_target_gpu=no/' 's/1002:743f/1002:ffff/' 's/1920x1080/0x0/' '/^MetalGPU /d' 's/ProbeExit_metal=0/ProbeExit_metal=11/'; do
+    expect "$(change "$v")" '缺少计算'
+done
+for l in 'ProbeExit_metal=1' 'MetalDeviceCount=2' 'MetalGPU 1 unknown' 'MetalChecked=0' 'MetalCompute=unexpected' 'HypervisorIndicator=unknown'; do
+    expect "$buf
+$l" '缺少计算'
+done
+for v in 's/luma7=1/luma7=0/' 's/VideoToolboxHardware=1/VideoToolboxHardware=0/' '/^ProbeExit_h264/d' 's/ProbeExit_h264=0/ProbeExit_h264=31/' '/^VideoSummary=/d' 's/^H264 HW_REQUIRED/HEVC HW_REQUIRED/' 's/confirmed/unknown/;s/HW_CONFIRMED/HW_UNCONFIRMED/'; do
+    expect "$(change "$v")" 'H.264    未证实硬解'
+done
+expect "$buf
+ProbeExit_h264=0" 'H.264    未证实硬解'
+expect "$(change 's/ProbeExit_hevc=31/ProbeExit_hevc=32/')" 'HEVC     未证实硬解    /    未证实软解'
+expect 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY' '缺少计算'
+expect 'IO NVMe controllers=1' '存储警告'
+expect '870_EVO_pattern=seen PM9A1_pattern=seen' '存储警告'
+expect 'com.apple.iokit.IONVMeFamily (1)' '存储警告'
+expect 'CheckMode=quick' '快速体检跳过解码'
+expect 'CheckMode=video' '本次未运行计算'
+expect 'MetalCompute=NO_DEVICE' '没有列出 Metal 设备'
+expect 'MetalCompute=NO_UNIQUE_743F' '未能关联唯一'
+expect 'MetalCompute=CORRECT_BUT_INSUFFICIENT_PHYSICAL_DISPLAY_EVIDENCE' '计算完成'
+expect 'MetalError=GPU_fault_or_timeout' '初始化失败'
+expect 'org.test.HackbookRadeon (1)' '未确认设备服务'
+expect 'HBRService=present' '观察到实验驱动服务'
+expect 'com.test.HackbookRadeon (1)
+com.test.WhateverGreen (1)' '两套显卡扩展'
+network='Wi-Fi en9
+Ethernet en10
+en10: inactive
+en9: active'
+expect "$network" '有线     有接口，链路未激活'
+expect "$network" '无线     观察到活动链路'
+expect "$network
+en9: inactive" '状态不明确'
+expect "$network
+Ethernet en9" '无线     有接口，链路状态不明确'
+expect 'org.test.AirportRTW (1)' '扩展已加载，未确认原生接口'
+expect 'USB 0BDA:D922
+BTState=on' '系统报告蓝牙已开启'
+expect 'USB 13D3:3616
+BTState=off' '系统报告蓝牙已关闭'
+expect 'USB 0489:E130
+BTState=on
+BTState=off' '控制器状态未确认'
+expect 'USB 0BDA:D922
+USB 0BDA:D923' '多个候选设备'
+expect 'USB 0BDA:9999
+BTState=on' '未观察到匹配 USB ID'
+expect 'AudioEngines=1' '检测到音频引擎'
+expect 'ignored test NETWORK_LABEL_FAKE' '未确认音频引擎'
+if printf '%s\n' "$summary" | grep -q 'NETWORK_LABEL_FAKE';then exit 3;fi
+echo "PASS $count synthetic report parser cases. No real hardware result."

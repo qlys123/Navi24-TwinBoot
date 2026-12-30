@@ -1,0 +1,77 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Navi 24   ·   设备与安装资料" Width="784" Height="744" MinWidth="566" MinHeight="500" WindowStartupLocation="CenterScreen"
+ FontSize="14" FontFamily="Microsoft YaHei UI" Foreground="#183347" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" Background="#F4F7FA">
+ <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="17,10"/><Setter Property="Background" Value="#E5EFF4"/><Setter Property="Foreground" Value="#18425A"/><Setter Property="BorderBrush" Value="#C5D9E5"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="7" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
+         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="bg" Property="BorderBrush" Value="#2096B1"/></Trigger>
+         <Trigger Property="IsPressed" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.67"/></Trigger>
+         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bg" Property="Opacity" Value="0.45"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Sub" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="#536D81"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="21"/></Style>
+ </Window.Resources>
+ <Grid Background="#F4F7FA">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border Background="#112739" Padding="24,15">
+   <StackPanel>
+    <DockPanel>
+     <TextBlock Text="NAVI 24   /   1.2.0" DockPanel.Dock="Right" Foreground="#92DFC9" VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="SemiBold"/>
+     <TextBlock Name="Title" Foreground="White" FontSize="22" FontWeight="Bold"/>
+    </DockPanel>
+    <TextBlock Name="Lead" Style="{StaticResource Sub}" Foreground="#CCE0EF" Margin="0,6,0,0"/>
+   </StackPanel>
+  </Border>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Name="Body">
+   <StackPanel Margin="22,12">
+    <Border Name="Banner" CornerRadius="10" Padding="15,10" Margin="0,0,0,12" Background="#E1F1F2">
+     <StackPanel>
+      <TextBlock Name="Heading" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#0D5E61"/>
+      <TextBlock Name="Hint" Margin="0,4,0,0" Style="{StaticResource Sub}" Foreground="#2A555E"/>
+     </StackPanel>
+    </Border>
+    <Border CornerRadius="10" Padding="15,10" Background="White" BorderBrush="#C9DCE6" BorderThickness="1">
+     <StackPanel>
+      <TextBlock Name="Section" FontWeight="SemiBold" FontSize="15"/>
+      <StackPanel Name="Rows" Margin="0,6,0,0"/>
+      <StackPanel Name="ExportPanel" Visibility="Collapsed" Margin="0,10,0,0">
+       <DockPanel>
+        <Button Name="Pick" DockPanel.Dock="Right" Content="选择文件夹" Padding="14,8" Margin="10,0,0,0"/>
+        <TextBox Name="Folder" MaxLength="90" AutomationProperties.Name="离线包存放位置" VerticalContentAlignment="Center" Background="#F6FAFC" BorderBrush="#B8CEDB" Padding="8,8"/>
+       </DockPanel>
+       <TextBlock Name="Space" Style="{StaticResource Sub}" Text="仅使用非系统的 NTFS 或 exFAT 工作盘。" Margin="0,7,0,0"/>
+      </StackPanel>
+      <StackPanel Name="ModesPanel" Visibility="Collapsed" Margin="0,10,0,2">
+       <TextBlock Text="下次从这块 SATA 启动时，首层菜单默认选择" Style="{StaticResource Sub}" Margin="0,0,0,7"/>
+       <ComboBox Name="Modes" Padding="10,7" MinHeight="37" AutomationProperties.Name="默认入口"/>
+       <TextBlock Text="需要排查黑屏时先选 A。恢复稳定后再逐项试用蓝牙或 Wi-Fi。" Style="{StaticResource Sub}" Margin="0,6,0,2"/>
+      </StackPanel>
+     </StackPanel>
+    </Border>
+    <Border Name="NoticePanel" Background="#FFF3DF" Padding="14,8" CornerRadius="8" Margin="0,12,0,0">
+     <TextBlock Name="Notice" Style="{StaticResource Sub}" Foreground="#814915"/>
+    </Border>
+   </StackPanel>
+  </ScrollViewer>
+  <Border Grid.Row="2" Background="White" Padding="22,13" BorderThickness="0,1,0,0" BorderBrush="#CCDFE7">
+   <StackPanel>
+    <CheckBox Name="Consent" Margin="1,0,0,9" VerticalContentAlignment="Center"><TextBlock Name="ConsentText" TextWrapping="Wrap" Text="已核对版本、备份与适用授权，允许核验所需的文件。"/></CheckBox>
+    <ProgressBar Height="5" Name="Bar" Maximum="100" Foreground="#17877E" Background="#E1ECEF" BorderThickness="0"/>
+    <TextBlock Name="Status" Style="{StaticResource Sub}" Text="准备中…" Margin="0,7,0,10"/>
+    <DockPanel>
+      <Button Name="Back" DockPanel.Dock="Left" Content="返回" Padding="16,9"/>
+      <Button Name="Primary" DockPanel.Dock="Right" Background="#0D7071" Foreground="White" BorderBrush="#0D7071" Padding="17,9" IsEnabled="False"/>
+      <Button Name="Secondary" HorizontalAlignment="Right" Margin="8,0,10,0" Padding="14,9" IsEnabled="False"/>
+    </DockPanel>
+   </StackPanel>
+  </Border>
+ </Grid>
+</Window>

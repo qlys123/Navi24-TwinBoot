@@ -12,8 +12,33 @@ namespace TwinBoot {
         Util.Require(Regex.IsMatch(digest??"",@"\A[a-f0-9]{64}\z")&&File.Exists(path)&&new FileInfo(path).Length<128&&
             File.ReadAllText(path,Util.Utf8)=="N24-SATA-11\n"+digest+"\n","安装资料核验标记不符。");
     }
+    // Service only. The raw provisioner still requires the exact original
+    // receipt. A converted slice never becomes eligible for another format.
+    internal static bool Converted(SataPlan p,string original,string note){
+        if(!p.Complete||!p.Activated||p.SystemArea.GptType!=SataPlan.Apfs||original==null||note==null)return false;
+        string[] ids=note.Split('/');
+        if(ids.Length!=6||ids[0]!="N24-24H350"||ids[1]!=p.Setup.GptId.ToString("D")||ids[2]!=p.Loader.GptId.ToString("D")||
+           ids[4]!=p.SystemArea.GptId.ToString("D")||ids[5].Length!=37||ids[5][36]!='\n')return false;
+        Guid former,volume;
+        if(!Guid.TryParseExact(ids[3],"D",out former)||ids[3]!=former.ToString("D")||
+           !Guid.TryParseExact(ids[5].Substring(0,36),"D",out volume)||ids[5]!=volume.ToString("D")+"\n")return false;
+        var distinct=new[]{p.Target.DiskId,p.Loader.GptId,p.Setup.GptId,p.SystemArea.GptId,former,volume};
+        if(distinct.Contains(Guid.Empty)||distinct.Distinct().Count()!=distinct.Length)return false;
+        var fields=p.Receipt().Split('\n');fields[4]=ids[3];
+        return original==String.Join("\n",fields);
+    }
+    static void ActiveReceipt(SataPlan p){
+        if(p.SystemArea.GptType!=SataPlan.Apfs){SataBind.VerifyNote(p.StageRoot,p);return;}
+        string a=Path.Combine(p.StageRoot,SataPlan.Stamp);Util.NoLink(a);
+        Util.Require(File.Exists(a)&&new FileInfo(a).Length<512,"缺少原始 SATA 凭据。请保留磁盘，勿重新分区。");
+        string original=File.ReadAllText(a,Util.Utf8);
+        if(original==p.Receipt())return;
+        string r=Path.Combine(p.StageRoot,"N24APFS.TXT");Util.NoLink(r);
+        Util.Require(File.Exists(r)&&new FileInfo(r).Length<256&&Converted(p,original,File.ReadAllText(r,Util.Utf8)),
+            "无法确认 APFS 转换后的磁盘标识。保留现有布局，使用 F12 或在 macOS 运行 POST。");
+    }
     public static string ActiveStamp(SataPlan p){
-        p.VerifyPrepared(true);SataBind.VerifyNote(p.StageRoot,p);
+        p.VerifyPrepared(true);ActiveReceipt(p);
         string path=Path.Combine(p.StageRoot,Done);Util.NoLink(path);
         var vol=new DriveInfo(p.StageRoot);
         Util.Require(vol.IsReady&&vol.DriveFormat=="FAT32"&&vol.VolumeLabel==SataPlan.TargetLabel&&vol.DriveType==DriveType.Fixed&&

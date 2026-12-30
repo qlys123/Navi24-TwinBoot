@@ -69,6 +69,8 @@ namespace TwinBoot {
         other.Bus="USB";other.Parts[0].GptId=m.Parts[0].GptId;Reject(()=>read(),"cloned ESP GUID");disks.Remove(other);
         m.Sector=w.Sector=4096;lst[2]=Entry(m,def);lst[1]=Entry(w,win);
         Check(read().Mac.StartLba==256,"4096-byte logical sectors");
+        m.Model="Samsung SSD 870 EVO Plus 1TB";Reject(()=>read(),"ambiguous PLUS model cannot receive BootNext");
+        m.Model="Samsung SSD 870 EVO 1TB Copy";Reject(()=>read(),"lookalike model cannot receive BootNext");
         m.Model="Samsung 870 QVO 1TB";Reject(()=>read(),"QVO is not EVO");m.Model="870 EVO 1TB";
         m.System=true;Reject(()=>read(),"secondary disk also contains system files");m.System=false;
         lst[1]=Entry(w,def);Reject(()=>read(),"Windows first entry is not bootmgfw");

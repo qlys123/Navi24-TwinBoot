@@ -263,9 +263,11 @@ namespace TwinBoot {
             }catch(AggregateException ex){job.Poll();throw ex.Flatten().InnerExceptions[0];}
             flush();plan.Verify(dest,job.Range(80,100));
     }
+#if !N24_BOOTSTRAP
     internal static void FillPieces(PieceStream dest,Reader source,Job job,int workers){
         Fill(dest,Package(),dest.Present,source,job,workers,dest.Sync);
     }
+#endif
     internal static Reader OfficialReader(Job job){
         string ck;
         var integrity=Small(Request(PackageUrl+".integrityDataV1",null,35000),2000000,out ck,job);
@@ -273,12 +275,32 @@ namespace TwinBoot {
         var link=new Link(PackageUrl,null);
         return (i,c,b,j)=>GetChunk(link,c,PackageBytes,b,j);
     }
+#if !N24_BOOTSTRAP
     public static void AcquirePieces(PieceStream dest,Job job){
         // No network is needed when all chunks already validate. The first missing
         // chunk obtains the official integrity document, exactly once per attempt.
         object gate=new object();Reader network=null;
         FillPieces(dest,(i,c,b,j)=>{lock(gate){if(network==null)network=OfficialReader(j);}network(i,c,b,j);},job,5);
     }
+#else
+    // A signed manifest plus a real, verified range from each server. A probe is
+    // not a substitute for verifying all 1,493 + 85 chunks during the transfer.
+    internal static long Probe(Job job) {
+        job.Say(0,"Apple 恢复服务   ·   签名清单及首段");
+        byte[] raw;
+        var link=RecoveryLink(job,out raw);
+        var r=Manifest.Recovery(raw,Modulus());var first=r.Chunks[0];
+        var data=new byte[first.Length];
+        GetChunk(link,first,r.Total,data,job);
+        Util.Require(r.Matches(0,data),"Apple 恢复首段与固定清单不符。");
+        job.Say(45,"Apple 完整安装包   ·   核验清单和下载区间");
+        var p=Package();int last=p.Chunks.Count-1;var tail=p.Chunks[last];
+        data=new byte[tail.Length];OfficialReader(job)(last,tail,data,job);
+        Util.Require(p.Matches(last,data),"完整安装包的远端分段不匹配。");
+        job.Say(100,"已核对两个 Apple 来源与抽样片段。下载中将逐段复核。");
+        return first.Length+tail.Length;
+    }
+#endif
     public static void Acquire(string root,bool full,Job job) {
         Util.CheckDir(root);Directory.CreateDirectory(root);
         string list=Path.Combine(root,ListFile),dmg=Path.Combine(root,DmgFile);

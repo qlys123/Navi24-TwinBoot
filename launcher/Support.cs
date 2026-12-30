@@ -1,0 +1,196 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Security.Cryptography;
+
+namespace TwinBoot {
+ internal sealed class Assessment {
+    public readonly List<string> Lines=new List<string>();
+    public readonly List<string> Issues=new List<string>();
+    public SataPlan Plan;
+    public Hardware Hardware;
+    public bool CanPrepare{get{return Issues.Count==0&&Plan!=null&&!Plan.Activated;}}
+    internal void Test(bool ok,string name,string pass,string error) {
+        Lines.Add((ok?"通过    ":"阻止    ")+name+"     "+(ok?pass:error));
+        if(!ok)Issues.Add(name+" · "+error);
+    }
+    internal static string Bind(SataPlan p, Hardware h){
+        return Util.Sha(Util.Utf8.GetBytes(p.LayoutKey+"\n"+p.Target.Style+"\n"+p.Target.Model+"\n"+p.Windows.DiskId+"\n"+
+          h.Cpu+"\n"+h.Board+"\n"+h.Brand+"\n"+h.Cards[0].Id+"\n"+h.Cards[0].VRamMiB+"\n"+h.Lan+h.Audio+h.Wifi+h.Bt));
+    }
+    internal static Assessment Inspect(Hardware h,string firmware){
+        h.Validate();
+        var a=new Assessment{Hardware=h};
+        a.Test(firmware==null,"固件","UEFI，满足当前 EFI 要求",firmware);
+        a.Test(h.CpuOK,"处理器","Ryzen 5 5600XT，6 核 12 线程","需要 Ryzen 5 5600XT 六核十二线程，请核对实际型号。");
+        a.Test(h.Exact,"主板","技嘉 B550M X AORUS ELITE WIFI7","请核对主板丝印、修订号和 BIOS 里的完整型号。");
+        a.Test(h.GpuOK&&h.Cards[0].VRamMiB>=3900&&h.Cards[0].VRamMiB<=4352,"独显","单张 RX 6500 XT 4 GB，硬件加速待测","需要单卡 RX 6500 XT 4 GB，请核对显卡或安装 Windows 显卡驱动。");
+        try{
+            SataPlan p;
+            if(h.Disks.Any(d=>SataPlan.Model(d)&&d.Parts.Any(t=>t.GptType==SataPlan.Apfs)))p=SataPlan.Installed(h.Disks);
+            else p=SataPlan.Read(h.Disks);
+            a.Plan=p;
+            a.Test(p.Empty||p.Complete,"双盘",p.Empty?"Windows 和 EFI 同在 PM9A1，目标为独立 870 EVO 空盘。":
+               p.Activated?"检测到独立 EFI，请打开启动管理核对实际资料。":"识别到未完成的专用布局，按本机凭据继续。",
+               "分区未完整创建。请保留数据，不要重新初始化。");
+        }catch(Exception e){a.Test(false,"双盘","",Util.SafeError(e));}
+        a.Lines.Add((h.Lan?"匹配    ":"待核    ")+"网线     "+(h.Lan?"RTL8125，优先使用有线联网":"未看到 8125，请准备兼容的有线网络。"));
+        a.Lines.Add((h.Wifi?"试验    ":"待核    ")+"无线     "+(h.Wifi?"RTL8922，W / F 入口，需实测连接":"未匹配到 8922 系列，不强制注入。"));
+        a.Lines.Add((h.Bt&&h.Wifi?"试验    ":"待核    ")+"蓝牙     "+(h.Bt&&h.Wifi?"已发现候选蓝牙 USB 标识，R / T 入口":"未确认板载套件，检查内部 USB 端口。"));
+        a.Lines.Add((h.Audio?"匹配    ":"待核    ")+"音频     "+(h.Audio?"ALC1220 系列，需实测播放和录音":"未匹配参考声卡，先核实设备 ID。"));
+        a.Lines.Add("待测    显示     B 为实验驱动。A 可回退到基础显示。视频先按软件解码预期。");
+        return a;
+    }
+    internal static Assessment Current(){
+        string fw=null;try{SataBind.Preflight();}catch(Exception e){fw=Util.SafeError(e);}
+        var a=Inspect(Inventory.Scan(),fw);
+        if(a.Plan!=null&&!a.Plan.Empty&&a.Plan.Complete){
+            try{
+                if(a.Plan.Activated)SataReview.ActiveStamp(a.Plan);else a.Plan.Unchanged(SataBind.Reopen(a.Plan.LayoutKey));
+                a.Lines.Add("通过    凭据     设备、分区布局与本地标记相符。完整文件需另行核验。");
+            }catch(Exception e){a.Test(false,"凭据","",Util.SafeError(e));}
+        }
+        return a;
+    }
+    internal string Redacted(){
+        string status=Plan==null?"未匹配":Plan.Empty?(Plan.Target.Style==0?"RAW 空盘":"GPT 空盘"):
+            Plan.Complete?(Plan.Activated?"已建独立 EFI":"已分区未标记 EFI"):"部分布局";
+        var text=new StringBuilder();
+        text.AppendLine("NAVI 24  "+Pin.Version+"   只读体检").AppendLine("布局    "+status);
+        foreach(var line in Lines)text.AppendLine(line);
+        text.AppendLine().AppendLine("不含原始硬件报告、序列号、机器身份、网络名称或 Windows 用户目录。");
+        text.AppendLine("体检只验证准备条件，未在本机验证安装、Metal、网络或切换。");
+        return text.ToString();
+    }
+ }
+ internal sealed class Support {
+    internal const string Preference="N24MODE.TXT", Available="N24MENU.TXT";
+    internal static readonly string[] Values={"AB","ABRT","ABWF","ABRTWF"};
+    internal static readonly string[] PackHashes={"e8cfac870fd1c429d2cb7f2ac7523931e92c301e034c417f23d49aca7e5538d7","f65cacc59449881778595d8276f18a208704c4797f3d841cff5de30b3fc86bd8","3b07145987a6f84da582f6780c34878a4970652c967a2fada8c188815cf8967e","6160981a7670d48bb5c3e55e04985a236c55a80461cba3c9de34f9a3eea5f48c"};
+    internal const string Cpio="2ba4b9e0b649bc2791c726006fd694753dfa5d528ba924df46d1671bb5595f40";
+    internal SataPlan Plan;
+    internal string Volume,Ready,Modes,Mode;
+    public static string ReadAllowed(string root){
+        var f=Path.Combine(root,Available);Util.NoLink(f);
+        Util.Require(File.Exists(f)&&new FileInfo(f).Length<=8,"没有找到当前介质的可用入口记录。");
+        string val=Encoding.ASCII.GetString(File.ReadAllBytes(f));
+        Util.Require(Values.Any(v=>v+"\n"==val),"菜单配置异常。请保留原有文件，使用 F12。");
+        return val.Substring(0,val.Length-1);
+    }
+    internal static string ReadMode(string root,string choices){
+        var p=Path.Combine(root,Preference);Util.NoLink(p);
+        Util.Require(!Directory.Exists(p),"默认入口文件位置有误。");
+        if(!File.Exists(p))return "";
+        using(var f=Util.Read(p))return Parse(f,choices);
+    }
+    static string Parse(Stream file,string allowed){
+        Util.Require(file.Length==10,"已有首选项异常，拒绝覆盖。");
+        file.Position=0;string s=Encoding.ASCII.GetString(Util.Bytes(file,10));
+        Util.Require(s.StartsWith("N24MODE=",StringComparison.Ordinal)&&s[9]=='\n'&&allowed.IndexOf(s[8])>=0,"原首选项不属于本盘已安装的模式。");
+        return s.Substring(8,1);
+    }
+    internal static Support Open(){
+        var p=SataPlan.Installed(Inventory.Storage());
+        var root=p.StageRoot;var stamp=SataReview.ActiveStamp(p);
+        var info=new Support{Plan=p,Volume=SataBind.Volume(root),Ready=stamp,Modes=ReadAllowed(root)};
+        Util.Require(info.Volume!=SataBind.Volume(Path.GetPathRoot(Environment.SystemDirectory)),"不能使用 Windows 卷。");
+        info.Mode=ReadMode(root,info.Modes);
+        return info;
+    }
+    void Check(bool checkMode){
+        var n=Open();Plan.Unchanged(n.Plan);
+        Util.Require(Plan.StageRoot==n.Plan.StageRoot&&Volume==n.Volume&&Ready==n.Ready&&Modes==n.Modes&&
+          (!checkMode||Mode==n.Mode),"硬盘、挂载点、凭据或首选项已变化。请重新检测。");
+    }
+    public void Save(string choice){
+        Util.Require(!SataBind.Elevated,"请直接双击启动器，以普通用户身份使用启动管理。");
+        var hw=Inventory.Scan(false);SataPlan.CheckHardware(hw);
+        Check(true);
+        Commit(Plan.StageRoot,Modes,Mode,choice,()=>Check(true));
+        Check(false);
+        Util.Require(ReadMode(Plan.StageRoot,Modes)==choice,"启动首选项回读不符，请重新打开管理页。");
+        Mode=choice;
+    }
+    // Only the one-byte preference is mutable. Never open the hidden EFI, the
+    // macOS slice or a physical path. Files with invalid prior content are refused.
+    internal static void Commit(string root,string modes,string before,string choice,Action check){
+        Util.CheckDir(root);Util.Require(Values.Contains(modes)&&choice!=null&&choice.Length==1&&modes.Contains(choice),"所选模式不属于此盘。");
+        string p=Path.Combine(root,Preference);Util.NoLink(p);
+        check();Util.Require(modes==ReadAllowed(root)&&before==ReadMode(root,modes),"设置已更改，请重新检测。");
+        if(choice==before)return;
+        var next=Encoding.ASCII.GetBytes("N24MODE="+choice+"\n");
+        if(before==""){
+            var temp=Path.Combine(root,"N24-pref-"+Util.Id().Substring(0,12)+".tmp");
+            Util.Save(temp,next);Util.Require(ReadTemp(temp,choice,modes),"首选项写入校验失败。");
+            check();Util.Require(ReadAllowed(root)==modes&&!File.Exists(p)&&!Directory.Exists(p),"偏好发生变化，已停止。");
+            File.Move(temp,p);
+        }else{
+            check();Util.NoLink(p);
+            using(var f=new FileStream(p,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+                Util.RequirePrivate(f);
+                Util.Require(Parse(f,modes)==before,"本机首选项已改变。");
+                f.Position=8;f.WriteByte(next[8]);f.Flush(true);
+                Util.Require(Parse(f,modes)==choice,"回读设置不符。");
+            }
+        }
+        Util.Require(ReadMode(root,modes)==choice,"新的默认入口未保存。");
+    }
+    static bool ReadTemp(string path,string expected,string modes){using(var f=Util.Read(path))return Parse(f,modes)==expected;}
+    static string FileHash(string path,long length,Job j){
+        Util.CheckDir(Path.GetDirectoryName(path));Util.NoLink(path);
+        Util.Require(File.Exists(path),"找不到 "+Path.GetFileName(path)+"。");
+        using(var f=Util.Read(path))using(var h=SHA256.Create()){
+            Util.Require(f.Length==length,"长度不符 · "+Path.GetFileName(path));
+            var b=new byte[1048576];int n;
+            while((n=f.Read(b,0,b.Length))>0){j.Poll();h.TransformBlock(b,0,n,b,0);j.Tick((int)(f.Position*100/length),"只读核验  "+Path.GetFileName(path)+"   "+Util.Size(f.Position)+" / "+Util.Size(length));}
+            h.TransformFinalBlock(new byte[0],0,0);return Util.Hex(h.Hash);
+        }
+    }
+    static bool Scripts(string root,string name){
+        var index=Util.Utf8.GetString(Util.Resource(name)).Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+        Util.Require(index.Length>=14,"内置脚本清单有误。");
+        foreach(var line in index){
+            var rel=line.Substring(66);
+            Util.Require(!rel.Contains("..")&&!rel.Contains(":")&&!Path.IsPathRooted(rel),"脚本清单路径有误。");
+            var path=Path.Combine(root,rel.Replace('/','\\'));Util.NoLink(path);Util.CheckDir(Path.GetDirectoryName(path));
+            if(!File.Exists(path)||new FileInfo(path).Length>1048576||Util.ShaFile(path)!=line.Substring(0,64))return false;
+        }
+        foreach(var f in new[]{new[]{"Probe.sha","N24/N24Probe"},new[]{"App.sha","N24/Windows.app/Contents/MacOS/ToWindows"}}){
+            string want=index.Single(x=>x.Substring(66)==f[1]).Substring(0,64)+"\n";
+            string file=Path.Combine(root,"N24",f[0]);Util.NoLink(file);
+            if(!File.Exists(file)||new FileInfo(file).Length!=65||File.ReadAllText(file,Util.Utf8)!=want)return false;
+        }
+        return true;
+    }
+    internal static void CheckSwitcher(string root,bool old){
+        string path=Path.Combine(root,"进入macos.exe");Util.CheckDir(root);Util.NoLink(path);
+        string hash=old?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
+        Util.Require(File.Exists(path)&&new FileInfo(path).Length<=1048576&&Util.ShaFile(path)==hash,
+           "进入macos.exe 缺失或与该版安装脚本不匹配。请勿运行可疑副本，使用 F12。");
+    }
+    internal static void ReadBack(string root,Job j){
+        j.Poll();ReadAllowed(root);
+        bool current=Scripts(root,"Stage12");
+        Util.Require(current||Scripts(root,"Stage11"),"本盘安装脚本或诊断工具与 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
+        CheckSwitcher(root,!current);
+        j.Say(1,"正在核验恢复环境、原版安装器和四份完整分段。");
+        string rec=Path.Combine(root,"com.apple.recovery.boot"),pkg=Path.Combine(root,"N24FULL");
+        Util.Require(FileHash(Path.Combine(rec,Apple.ListFile),3352,j.Range(1,2))==Apple.RecoveryDigest,"恢复签名清单损坏。");
+        Util.Require(FileHash(Path.Combine(rec,Apple.DmgFile),Apple.RecoveryBytes,j.Range(2,7))==Apple.DmgSha,"恢复镜像损坏。");
+        Util.Require(FileHash(Path.Combine(pkg,"Assistant.cpio"),58429952,j.Range(7,8))==Cpio,"安装应用归档损坏。");
+        for(int i=0;i<4;i++){
+            string piece=Apple.FullFile+"."+i;
+            Util.Require(FileHash(Path.Combine(pkg,piece),i==3?3653327810L:4000000000L,j.Range(8+23*i,31+23*i))==PackHashes[i],"分段校验错误 · "+piece+"。请保留文件并核对介质。");
+        }
+        j.Say(100,"NAVI24 安装资料核验通过。没有挂载隐藏 EFI 或检查已安装系统。");
+    }
+    public void Verify(Job j){
+        Check(false);
+        j.Guard=()=>Util.Require(Volume==SataBind.Volume(Plan.StageRoot),"分区已重新挂载，停止检查。");
+        ReadBack(Plan.StageRoot,j);Check(false);
+    }
+ }
+}

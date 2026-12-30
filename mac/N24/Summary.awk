@@ -1,44 +1,111 @@
-# Summarise only explicit local test results. Device name alone is never a pass.
+# Input is local, unauthenticated evidence. Output contains only fixed labels.
+# Do not print arbitrary lines, adapter names, PCI subsystem codes or addresses.
 BEGIN { print "双盘引导助手    本次验收摘要"; print "" }
-/^HypervisorIndicator=none_detected / { hv=1 }
+/^CheckMode=/ { modes++; quick=($0=="CheckMode=quick"); video=($0=="CheckMode=video"); full=($0=="CheckMode=full") }
+/^ProbeUnavailable=/ { missing=1 }
+/^HypervisorIndicator=/ { nh++ }
+/^HypervisorIndicator=none_detected CPUID=0 sysctl=(0|-1)$/ { hv=1 }
 /^HypervisorIndicator=present / { vm=1 }
-/^MetalDeviceCount=1$/ { only=1 }
-/^MetalGPU [0-9]+ .*PCI=1002:743[fF] / { pci=1 }
-/^Display=[0-9]+x[0-9]+ active_target_gpu=yes$/ { display=1 }
+/^MetalDeviceCount=/ { counts++; if($0=="MetalDeviceCount=1") only=1 }
+/^MetalGPU / { gpus++ }
+/^MetalGPU 0 .*PCI=1002:743[fF] SUBSYS=[0-9A-Fa-f]+ REV=[0-9A-Fa-f]+$/ { pci=1 }
+/^Display=[1-9][0-9]*x[1-9][0-9]* active_target_gpu=yes$/ { display=1 }
+/^MetalChecked=/ { checks++ }
 /^MetalChecked=8388608 mismatches=0 checksum=0040009472239a00$/ { check=1 }
+/^MetalCompute=/ { results++ }
 /^MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY$/ { proof=1 }
-/^ProbeExit_metal=0$/ { rc=1 }
+/^MetalCompute=NO_DEVICE$/ { no_device=1 }
+/^MetalCompute=NO_UNIQUE_743F$/ { no_target=1 }
+/^MetalCompute=CORRECT_BUT_INSUFFICIENT_PHYSICAL_DISPLAY_EVIDENCE$/ { detached=1 }
+/^ProbeExit_metal=/ { exits++; if($0=="ProbeExit_metal=0") rc=1 }
 /^Metal(Error|Mismatch)=/ { fault=1 }
-/^H264 HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=1$/ { hhw=1 }
-/^HEVC HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=1$/ { ehw=1 }
-/^H264 SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0$/ { hsw=1 }
-/^HEVC SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0$/ { esw=1 }
-/^ProbeExit_h264=0$/ { hrc=1 }
-/^ProbeExit_hevc=0$/ { erc=1 }
+/^Codec=/ {
+ codec=($1=="Codec=H264"?"H264":($1=="Codec=HEVC"?"HEVC":"?"))
+ codecs[codec]++
+}
+/^(H264|HEVC) (HW_REQUIRED|SOFTWARE_REQUEST) / {
+ if($1!=codec) bad[$1]=1
+ if($2=="HW_REQUIRED") hardlines[$1]++
+ else softlines[$1]++
+}
+/^(H264|HEVC) HW_REQUIRED result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=1$/ { hw[$1]=1 }
+/^(H264|HEVC) SOFTWARE_REQUEST result=PASS status=0 callback=1 callback_status=0 luma7=1 VideoToolboxHardware=0$/ { sw[$1]=1 }
+/^VideoSummary=/ {
+ summaries[codec]++
+ if($1=="VideoSummary=HW_CONFIRMED") hconfirm[codec]=1
+ if($2=="SW_CONFIRMED") sconfirm[codec]=1
+ if($0 !~ /^VideoSummary=HW_(UN)?CONFIRMED SW_(UN)?CONFIRMED$/) bad[codec]=1
+}
+/^ProbeExit_(h264|hevc)=/ {
+ split($0,v,"="); c=(v[1]=="ProbeExit_h264"?"H264":"HEVC")
+ returns[c]++
+ if(c!=codec || $0 !~ /^ProbeExit_(h264|hevc)=(0|31|32)$/) bad[c]=1
+ ret[c]=v[2]+0; codec=""
+}
 /PM9A1_pattern=seen/ { protected_disk=1 }
 /^IO NVMe controllers=[1-9]/ { active_nvme=1 }
 /^com.apple.iokit.IONVMeFamily / { driver_nvme=1 }
-/^Wi-Fi en[0-9]/ { wifi=1 }
-/^Ethernet en[0-9]/ { lan=1 }
-/^USB (0BDA:(8922|D922|D923)|13D3:(3616|3617)|0489:E130)$/ { bt=1 }
-function dec(hw,sw) {
- return (hw ? "已验证合成样本硬解" : "未证实硬解") "    /    " (sw ? "已验证样本软解" : "未证实软解")
+/[.]HackbookRadeon / { hbr=1 }
+/[.]WhateverGreen / { weg=1 }
+/[.]AirportRTW / { rtw=1 }
+/[.]LucyRTL8125Ethernet / { lucy=1 }
+/[.]RealtekBluetoothFirmware / { rbt=1 }
+/^HBRService=present$/ { service=1 }
+/^(Wi-Fi|Ethernet) en[0-9]+$/ { if($2 in port && port[$2]!=$1) conflict[$2]=1;port[$2]=$1;has[$2,$1]=1 }
+/^en[0-9]+: (active|inactive)$/ { n=substr($1,1,length($1)-1);if(n in state && state[n]!=$2) unstable[n]=1; state[n]=$2 }
+/^USB (0BDA:(8922|D922|D923)|13D3:(3616|3617)|0489:E130)$/ { bt++ }
+/^BTState=on$/ { on++ }
+/^BTState=off$/ { off++ }
+/^AudioEngines=[1-9][0-9]*$/ { audio=1 }
+function dec(c,    ok,h,s) {
+ if(quick) return "快速体检跳过解码。"
+ ok=(!bad[c] && !missing && !vm && modes==1 && (full||video) && codecs[c]==1 && hardlines[c]==1 && softlines[c]==1 && summaries[c]==1 && returns[c]==1)
+ ok=ok && (hw[c]+0==hconfirm[c]+0 && sw[c]+0==sconfirm[c]+0) && ret[c]==(hw[c]?0:(sw[c]?31:32))
+ h=(ok && hw[c]); s=(ok && sw[c])
+ return (h ? "已验证合成样本硬解" : "未证实硬解") "    /    " (s ? "已验证样本软解" : "未证实软解")
+}
+function link(kind,    dev,num,up,down) {
+ for(dev in port) if((dev,kind) in has) {
+   num++
+   if(!conflict[dev] && !unstable[dev]){
+     if(state[dev]=="active") up++
+     if(state[dev]=="inactive") down++
+   }
+ }
+ if(!num) return (kind=="Wi-Fi"?(rtw?"扩展已加载，未确认原生接口。请回到有线网络。":"未确认原生接口。已匹配无线时用 F 或 W 复测。"):(lucy?"有驱动记录，未发现网口。请复查设备和驱动。":"未确认以太网接口。"))
+ if(up) return "观察到活动链路。还需实测地址分配、联网和重连。"
+ if(down==num) return (kind=="Wi-Fi"?"有接口，链路未激活。检查无线开关和连接状态。":"有接口，链路未激活。检查网线和交换机端口。")
+ return "有接口，链路状态不明确或发生变化。请复测。"
 }
 END {
- if(protected_disk || active_nvme) print "存储警告    系统观察到 PM9A1 型号或 NVMe 控制器。不要写入该盘，关机检查隔离。"
+ if(protected_disk || active_nvme) print "存储警告    观察到 PM9A1 型号或 NVMe 控制器。不要写入该盘，关机检查隔离。"
  else if(driver_nvme) print "存储警告    NVMe 驱动已列出，请复查引导配置。"
- else print "存储    未发现 NVMe 挂载证据。仍须核对实际磁盘，不能据此认定物理隔离。"
- if(hv && !vm && only && pci && display && check && proof && rc && !fault)
-  print "Metal    本次单卡显示关联和 8 轮计算通过。仍须核实 6500 XT 实卡、冷启动和桌面稳定性。"
+ else print "存储    未发现 NVMe 控制器或型号记录。仍须核对磁盘，不能据此认定物理隔离。"
+ if(hbr && weg) print "显卡警告    检测到两套显卡扩展同时加载。请恢复本项目的单一配置。"
+ else if(service) print "显卡    观察到实验驱动服务。显示和实际计算结果见下。"
+ else if(hbr) print "显卡    实验扩展已加载，未确认设备服务已绑定。"
+ else if(weg) print "显卡    观察到基础显示扩展。若正在使用 A、T 或 F，预期不启用加速。"
+ else print "显卡    未确认实验扩展或基础显示扩展。"
+ if(quick || video) print "Metal    本次未运行计算。保存工作后可执行完整体检。"
  else if(vm) print "Metal    有虚拟化迹象，不能作为物理显卡的验收依据。"
+ else if(missing) print "Metal    原生工具未通过检查，已跳过。请在 Windows 复核安装资料。"
  else if(fault) print "Metal    计算或初始化失败。请回到 A 检查，保留本次记录。"
- else print "Metal    缺少计算与显示关联证明。基础画面不算通过。"
- print "H.264    " dec(hhw && hrc,hsw)
- print "HEVC     " dec(ehw && erc,esw)
- print "有线     " (lan ? "观察到接口，请实测 DHCP 与传输。" : "未确认接口。")
- print "无线     " (wifi ? "观察到接口，请实测扫描、连接和重连。" : "未确认原生接口，安装阶段优先接网线。")
- print "蓝牙     " (bt ? "板载 USB ID 匹配，请实测配对和唤醒。" : "未观察到匹配 ID，请复查内部 USB 端口。")
+ else if(no_device) print "Metal    系统没有列出 Metal 设备。若当前为 B，请先用 A 排除显示问题。"
+ else if(no_target) print "Metal    未能关联唯一 1002:743F 设备，请复核卡、驱动和 PCI 身份。"
+ else if(detached) print "Metal    计算完成，缺少单卡与活动显示的关联证据。请直连显卡输出。"
+ else if(modes==1 && full && nh==1 && hv && counts==1 && only && gpus==1 && pci && display && checks==1 && check && results==1 && proof && exits==1 && rc && !(hbr && weg))
+  print "Metal    本次单卡显示关联和 8 轮计算通过。仍须核实 6500 XT 实卡、冷启动和桌面稳定性。"
+ else print "Metal    缺少计算与显示关联证明，或记录不完整。基础画面不算通过。"
+ print "H.264    " dec("H264")
+ print "HEVC     " dec("HEVC")
+ print "有线     " link("Ethernet")
+ print "无线     " link("Wi-Fi")
+ if(bt!=1) print "蓝牙     " (bt?"多个候选设备，无法确认板载控制器。":"未观察到匹配 USB ID。检查内部 USB 端口和映射。")
+ else if(on==1 && !off) print "蓝牙     匹配 USB ID，系统报告蓝牙已开启。请实测板载设备配对和唤醒。"
+ else if(off==1 && !on) print "蓝牙     匹配 USB ID，系统报告蓝牙已关闭。请打开再试。"
+ else print "蓝牙     匹配 USB ID，控制器状态未确认。" (rbt?"固件扩展已加载，仍须测试配对。":"可在 R 或 T 入口复测。")
+ print "音频     " (audio?"检测到音频引擎。请分开实测耳机、麦克风和显示器音频。":"未确认音频引擎。检查系统声音输出与板载音频设置。")
  print ""
- print "这份摘要仅解释工具当次输出。缺少信息、系统语言不匹配或无权限都会导致结果不全。"
+ print "本摘要只解释这次本地记录。语言、权限或中途退出均可能造成信息不全。"
  print "请用 Checklist.txt 记录启动、安装、实际播放、USB、音频和唤醒，保留 Result.txt。"
 }

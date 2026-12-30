@@ -7,7 +7,11 @@ export LANG=en_US.UTF-8
 umask 077
 fail() { printf '\n已停止。%s\n' "$*" >&2; exit 1; }
 field() {
-    /usr/bin/plutil -extract "$2" raw -o - "$1" 2>/dev/null || :
+    # Some plutil versions print a diagnostic on stdout for a missing optional key.
+    local value
+    if value=$(/usr/bin/plutil -extract "$2" raw -o - "$1" 2>/dev/null); then
+        printf '%s\n' "$value"
+    fi
 }
 get_info() {
     /usr/sbin/diskutil info -plist "$1" > "$scratch/$2" || fail "无法读取 $1 的磁盘信息。"

@@ -63,7 +63,7 @@ namespace TwinBoot {
         public bool Pending;
         public static SwitchPlan Resolve(List<Disk> disks,byte[] order,byte[] current,byte[] next,Func<ushort,byte[]> get,Func<Disk,bool> prepared=null){
             Util.Require(order!=null && order.Length>=4 && order.Length<=512 && order.Length%2==0 && current!=null && current.Length==2,"缺少可验证的 UEFI 启动顺序或当前启动记录。");
-            var sata=disks.Where(d=>d.Checked&&d.Bus=="SATA"&&d.IsEvo&&d.Is1T&&!d.IsPm&&!d.Boot&&!d.System&&!d.Locked&&(d.Parts.Any(p=>p.Type=="APFS")||(prepared!=null&&prepared(d)))).ToList();
+            var sata=disks.Where(d=>d.Checked&&SataPlan.Model(d)&&!d.Boot&&!d.System&&!d.Locked&&(d.Parts.Any(p=>p.Type=="APFS")||(prepared!=null&&prepared(d)))).ToList();
             var pm=disks.Where(d=>d.Checked&&d.Bus=="NVMe"&&d.IsPm&&d.Boot&&d.System).ToList();
             Util.Require(sata.Count==1&&pm.Count==1,"需要已装好 macOS 或已完成直装准备的 1 TB 870 EVO SATA，以及当前启动的 PM9A1 Windows 盘。未改动启动设置。");
             Util.Require(disks.SelectMany(d=>d.Parts).Where(p=>p.Type=="EFI"&&p.GptId!=Guid.Empty).GroupBy(p=>p.GptId).All(g=>g.Count()==1),"存在重复 EFI 分区标识，请先排查克隆盘。");
