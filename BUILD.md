@@ -157,7 +157,7 @@ $pair = (Get-ChildItem -LiteralPath $work -Directory -Filter 'Twin-*' | Sort-Obj
 - satamedia 使用上一步 drivers 的本地缓存和三份 Apple 原件，模拟硬件扫描和供给数据块。sataoffline 接受工作目录及配套 N24Offline 目录，使用正式离线读取路径。两者都只创建普通文件。清单意外中断测试只会在新生成的模拟目录内更名。 将 sataoffline 换为 satamapped 并使用新目录，可生成带一组完整模拟端口的样本。两种入口都会用进程内 WebRequest 拦截器拒绝驱动和 Apple 下载请求。
 - satapins 回读引导目录，在内存里逐项改动非动态摘要，验证发行版内置限制。satamap 生成包含虚拟分区布局和文件偏移的 SataTest.map。镜像测试消耗额外约 16 GiB。多项完整测试同时保留时请分别计算空间。
 - 在具有配套空白固件变量模板的 QEMU Windows x64 上，执行 `python -B .\tests\sata_vm.py $pair QEMU目录 build`。脚本构建约 1 TB 逻辑容量的独立 QCOW2、回读所有介质数据、使用断网的 Q35 SATA 快照启动。省略制作缓存和临时资料。media_seals.py 从镜像内的文件复核 GO、POST、设备助手、Mach-O 架构、分段与内置网卡路径。最后一个参数替换成 a、b、r、t、w、f、s、m、c、l、k、h、v、g、e、d、p、n、j、y、ret，可复核不同菜单路径。没有在虚拟机里安装系统。
-- 用 Bash 运行 `tests/sata_fixture.sh`，参数为上述测试目录内 Installer 的 POSIX 绝对路径和一个全新的空测试目录。脚本替换所有 diskutil 调用，只把重试凭据和模拟用户目录写进第二个目录。另用一个空目录作为 `tests/profile_fixture.sh` 的参数，验证十二个偏好与旧版菜单。二者均不将路径传递给物理设备。
+- 用 Bash 运行 `tests/sata_fixture.sh`，参数为上述测试目录内 Installer 的 POSIX 绝对路径和一个全新的空测试目录。脚本替换所有 diskutil 调用，只把重试凭据和模拟用户目录写进第二个目录。另用一个空目录作为 `tests/profile_fixture.sh` 的参数，验证二十个偏好与旧版菜单。二者均不将路径传递给物理设备。
 - 固件菜单仅允许读同一设备路径上位置、长度、分区标识和本地凭据匹配的安装资料分区。要复现 S 偏好，在一份未建图的模拟 Installer 里以纯 ASCII 创建 N24MODE.TXT，内容为 N24MODE=S 加一个 LF。重新生成 satamap 和隔离镜像。截图应显示 Default S。使用新的独立目录，不修改已有设备。
 
 ## 仅使用文件的镜像测试
@@ -179,6 +179,8 @@ $index = (Get-FileHash -LiteralPath (Join-Path $image.DirectoryName 'Media.tsv')
 - 隔离引导测试需要 QEMU Windows x64、share/edk2-x86_64-code.fd 和 share/edk2-i386-vars.fd。测试会复制变量模板到独立目录。使用版本匹配的固件，勿使用真实硬盘路径。调用 python -B .\tests\qemu_menu.py QEMU目录 镜像路径 新输出目录 b，分别把 b 换为 a、r、w、t、f、s、m、c、l、k、h、ret。检查 menu.png 和 picker.png。该测试只到固件菜单与 OpenCore 选择器，不尝试安装。不同宿主机速度可能需要调整截图时机。
 
 ## 驱动离线复现
+
+本节完成后可继续[显卡加载顺序与报告测试](docs/Radeon-Loading.md#在-windows-复现)。该测试只使用本节的两个已核实样本和模拟数据。
 
 对照实验采用测试夹具。所有临时文件均必须私下保存。HBR 测试仅验证选定驱动源码与固定系统集合的匹配情况，系统服务被模拟，不运行 Apple 内核代码。
 
