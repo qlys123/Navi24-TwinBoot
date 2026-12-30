@@ -12,6 +12,8 @@ namespace TwinBoot {
     public readonly List<string> Issues=new List<string>();
     public SataPlan Plan;
     public Hardware Hardware;
+    internal PortSurvey Survey;
+    internal BoardFit Fit;
     public bool CanPrepare{get{return Issues.Count==0&&Plan!=null&&!Plan.Activated;}}
     internal void Test(bool ok,string name,string pass,string error) {
         Lines.Add((ok?"通过    ":"阻止    ")+name+"     "+(ok?pass:error));
@@ -19,11 +21,12 @@ namespace TwinBoot {
     }
     internal static string Bind(SataPlan p, Hardware h){
         return Util.Sha(Util.Utf8.GetBytes(p.LayoutKey+"\n"+p.Target.Style+"\n"+p.Target.Model+"\n"+p.Windows.DiskId+"\n"+
-          h.Cpu+"\n"+h.Board+"\n"+h.Brand+"\n"+h.Cards[0].Id+"\n"+h.Cards[0].VRamMiB+"\n"+h.Lan+h.Audio+h.Wifi+h.Bt));
+          h.Cpu+"\n"+h.Board+"\n"+h.Brand+"\n"+h.Cards[0].Id+"\n"+h.Cards[0].VRamMiB+"\n"+h.Lan+h.Audio+h.Wifi+h.Bt+"\n"+h.Revision+"\n"+String.Join("\n",h.Controllers.OrderBy(x=>x,StringComparer.Ordinal))+"\n"+String.Join("\n",h.Devices.Where(x=>x.StartsWith("HDA ")||x.StartsWith("PCI 10EC:")||x.StartsWith("USB ")&&TwinBoot.Hardware.IsRadio(x.Substring(4))).OrderBy(x=>x,StringComparer.Ordinal))));
     }
-    internal static Assessment Inspect(Hardware h,string firmware){
+    internal static Assessment Inspect(Hardware h,string firmware,PortSurvey ports=null){
         h.Validate();
-        var a=new Assessment{Hardware=h};
+        var a=new Assessment{Hardware=h,Survey=ports??new PortSurvey()};
+        a.Fit=BoardFit.Auto(h,a.Survey);
         a.Test(firmware==null,"固件","UEFI，满足当前 EFI 要求",firmware);
         a.Test(h.CpuOK,"处理器","Ryzen 5 5600XT，6 核 12 线程","需要 Ryzen 5 5600XT 六核十二线程，请核对实际型号。");
         a.Test(h.Exact,"主板","技嘉 B550M X AORUS ELITE WIFI7","请核对主板丝印、修订号和 BIOS 里的完整型号。");
@@ -39,17 +42,31 @@ namespace TwinBoot {
         }catch(Exception e){a.Test(false,"双盘","",Util.SafeError(e));}
         a.Lines.Add((h.Lan?"匹配    ":"待核    ")+"网线     "+(h.Lan?"RTL8125，优先使用有线联网":"未看到 8125，请准备兼容的有线网络。"));
         a.Lines.Add((h.Wifi?"试验    ":"待核    ")+"无线     "+(h.Wifi?"RTL8922，W / F 入口，需实测连接":"未匹配到 8922 系列，不强制注入。"));
-        a.Lines.Add((h.Bt&&h.Wifi?"试验    ":"待核    ")+"蓝牙     "+(h.Bt&&h.Wifi?"已发现候选蓝牙 USB 标识，R / T 入口":"未确认板载套件，检查内部 USB 端口。"));
-        a.Lines.Add((h.Audio?"匹配    ":"待核    ")+"音频     "+(h.Audio?"ALC1220 系列，需实测播放和录音":"未匹配参考声卡，先核实设备 ID。"));
-        a.Lines.Add("待测    显示     B 为实验驱动。A 可回退到基础显示。视频先按软件解码预期。");
+        a.Lines.Add((a.Fit.Bt?"试验    ":"待核    ")+"蓝牙     "+(a.Fit.Bt?"匹配板载候选，R / T 常规，H / K 键鼠兼容":"未确认板载套件，检查内部 USB 端口。"));
+        a.Lines.Add((a.Fit.AudioId>0?"匹配    ":"待核    ")+"音频     "+(a.Fit.AudioId>0?"10EC:"+BoardFit.Codec(h)+"，需实测播放和录音":"未确定唯一声卡，跳过 AppleALC。"));
+        a.Lines.Add((a.Survey.Ready?"已读    ":"待核    ")+"USB      "+a.Survey.Summary());
+        int monitors=h.Hdmi+h.Dp+h.OtherDisplay;
+        if(monitors>0)a.Lines.Add("观察    屏幕     HDMI "+h.Hdmi+"    DP "+h.Dp+"    其他 "+h.OtherDisplay+
+            (monitors>1?"。首次启动建议只接一块显示器。":"。按 Windows 报告标注，转接器可能改变结果。"));
+        if(h.FastBootSetting==1)a.Lines.Add("提醒    电源     Windows 快速启动设置为开，切换请用重启。蓝牙消失时先完整关机。");
+        a.Lines.Add("观察    ReBAR    "+BarHint(h));
+        a.Lines.Add("待测    显示     B 为实验驱动。黑屏按 A，仍卡住试 S。视频优先软件解码。");
         return a;
+    }
+    internal static string BarHint(Hardware h){
+        return h.ApertureMiB==0?"未取得显存窗口。固件确实启用时，在下方主板选项勾选。":
+          h.ApertureMiB+" MiB 显存窗口。"+(h.WideWindow?"已建议适配大窗口，可按固件实际状态取消。":"无法据此断定固件状态。");
     }
     internal static Assessment Current(){
         string fw=null;try{SataBind.Preflight();}catch(Exception e){fw=Util.SafeError(e);}
-        var a=Inspect(Inventory.Scan(),fw);
+        var host=Inventory.Scan();Inventory.DisplayHints(host);var a=Inspect(host,fw,RootPorts.TryCapture(host));
         if(a.Plan!=null&&!a.Plan.Empty&&a.Plan.Complete){
             try{
-                if(a.Plan.Activated)SataReview.ActiveStamp(a.Plan);else a.Plan.Unchanged(SataBind.Reopen(a.Plan.LayoutKey));
+                if(a.Plan.Activated)SataReview.ActiveStamp(a.Plan);else {
+                    a.Plan.Unchanged(SataBind.Reopen(a.Plan.LayoutKey));
+                    a.Fit=BoardFit.Load(SataBind.StageFolder(a.Plan),host,a.Survey);
+                    if(a.Fit.Locked)a.Lines.Add("沿用    原设置   "+BoardFit.Summary(a.Fit,host));
+                }
                 a.Lines.Add("通过    凭据     设备、分区布局与本地标记相符。完整文件需另行核验。");
             }catch(Exception e){a.Test(false,"凭据","",Util.SafeError(e));}
         }
@@ -68,14 +85,14 @@ namespace TwinBoot {
  }
  internal sealed class Support {
     internal const string Preference="N24MODE.TXT", Available="N24MENU.TXT";
-    internal static readonly string[] Values={"AB","ABRT","ABWF","ABRTWF"};
+    internal static readonly string[] Values={"AB","ABRT","ABWF","ABRTWF","ABSM","ABSMCL","ABWFSM","ABWFSMCL","ABRTSMKH","ABRTSMCLKH","ABRTWFSMKH","ABRTWFSMCLKH"};
     internal static readonly string[] PackHashes={"e8cfac870fd1c429d2cb7f2ac7523931e92c301e034c417f23d49aca7e5538d7","f65cacc59449881778595d8276f18a208704c4797f3d841cff5de30b3fc86bd8","3b07145987a6f84da582f6780c34878a4970652c967a2fada8c188815cf8967e","6160981a7670d48bb5c3e55e04985a236c55a80461cba3c9de34f9a3eea5f48c"};
     internal const string Cpio="2ba4b9e0b649bc2791c726006fd694753dfa5d528ba924df46d1671bb5595f40";
     internal SataPlan Plan;
     internal string Volume,Ready,Modes,Mode;
     public static string ReadAllowed(string root){
         var f=Path.Combine(root,Available);Util.NoLink(f);
-        Util.Require(File.Exists(f)&&new FileInfo(f).Length<=8,"没有找到当前介质的可用入口记录。");
+        Util.Require(File.Exists(f)&&new FileInfo(f).Length<=13,"没有找到当前介质的可用入口记录。");
         string val=Encoding.ASCII.GetString(File.ReadAllBytes(f));
         Util.Require(Values.Any(v=>v+"\n"==val),"菜单配置异常。请保留原有文件，使用 F12。");
         return val.Substring(0,val.Length-1);
@@ -165,17 +182,20 @@ namespace TwinBoot {
         }
         return true;
     }
-    internal static void CheckSwitcher(string root,bool old){
+    internal static void CheckSwitcher(string root,bool old){CheckSwitcher(root,old?11:13);}
+    internal static void CheckSwitcher(string root,int version){
         string path=Path.Combine(root,"进入macos.exe");Util.CheckDir(root);Util.NoLink(path);
-        string hash=old?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
+        Util.Require(version==11||version==12||version==13,"未知安装版本。");
+        string hash=version==12?"23b76e8210d8d752c4c605c2af6cb3ab6106029dc6adcb0cdeb3623b7899a696":version==11?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
         Util.Require(File.Exists(path)&&new FileInfo(path).Length<=1048576&&Util.ShaFile(path)==hash,
            "进入macos.exe 缺失或与该版安装脚本不匹配。请勿运行可疑副本，使用 F12。");
     }
     internal static void ReadBack(string root,Job j){
-        j.Poll();ReadAllowed(root);
-        bool current=Scripts(root,"Stage12");
-        Util.Require(current||Scripts(root,"Stage11"),"本盘安装脚本或诊断工具与 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
-        CheckSwitcher(root,!current);
+        j.Poll();string installed=ReadAllowed(root);ReadMode(root,installed);
+        int version=Scripts(root,"Stage13")?13:Scripts(root,"Stage12")?12:Scripts(root,"Stage11")?11:0;
+        Util.Require(version!=0,"本盘安装脚本或诊断工具与 1.3 / 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
+        Util.Require(installed.Contains("SM")== (version==13),"该盘菜单和安装脚本版本不一致。");
+        CheckSwitcher(root,version);
         j.Say(1,"正在核验恢复环境、原版安装器和四份完整分段。");
         string rec=Path.Combine(root,"com.apple.recovery.boot"),pkg=Path.Combine(root,"N24FULL");
         Util.Require(FileHash(Path.Combine(rec,Apple.ListFile),3352,j.Range(1,2))==Apple.RecoveryDigest,"恢复签名清单损坏。");

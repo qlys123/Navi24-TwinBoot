@@ -32,60 +32,36 @@ namespace TwinBoot {
         }
     }
  }
- internal static class Pl {
-    public static XElement Parse(byte[] b){
-        using(var mem=new MemoryStream(b))using(var reader=XmlReader.Create(mem,new XmlReaderSettings{DtdProcessing=DtdProcessing.Ignore,XmlResolver=null,MaxCharactersInDocument=2400000})){
-            var p=XDocument.Load(reader).Root;
-            Util.Require(p!=null && p.Name=="plist" && p.Elements().Count()==1 && p.Element("dict")!=null,"plist 结构有误。");
-            return p.Element("dict");
-        }
-    }
-    public static byte[] Export(XElement d) {
-        var doc=new XDocument(new XDeclaration("1.0","UTF-8",null),new XDocumentType("plist","-//Apple//DTD PLIST 1.0//EN","http://www.apple.com/DTDs/PropertyList-1.0.dtd",null),new XElement("plist",new XAttribute("version","1.0"),d));
-        using(var ms=new MemoryStream()){
-            using(var w=XmlWriter.Create(ms,new XmlWriterSettings{Indent=true,IndentChars="\t",NewLineChars="\n",Encoding=Util.Utf8}))doc.Save(w);
-            return ms.ToArray();
-        }
-    }
-    public static XElement Val(object o) {
-        if(o is XElement)return (XElement)o;
-        if(o is byte[])return new XElement("data",Convert.ToBase64String((byte[])o));
-        if(o is bool)return new XElement((bool)o?"true":"false");
-        if(o is int||o is long)return new XElement("integer",o);
-        return new XElement("string",o.ToString());
-    }
-    public static XElement Dict(params object[] p) {
-        var d=new XElement("dict");for(int i=0;i<p.Length;i+=2)d.Add(new XElement("key",p[i]),Val(p[i+1]));return d;
-    }
-    public static XElement List(params object[] items){return new XElement("array",items.Select(Val));}
-    public static XElement At(this XElement d,string path) {
-        foreach(string k in path.Split('/')){
-            var keys=d.Elements("key").Where(x=>x.Value==k).ToList();
-            Util.Require(keys.Count==1,"配置键缺失或重复："+k);
-            d=keys[0].ElementsAfterSelf().FirstOrDefault();Util.Require(d!=null&&d.Name!="key","配置值缺失："+k);
-        }
-        return d;
-    }
-    public static void Set(this XElement d,string path,object value){d.At(path).ReplaceWith(Val(value));}
-    public static void SetMany(this XElement d,string path,params object[] args){
-        var p=d.At(path); for(int i=0;i<args.Length;i+=2)p.Set((string)args[i],args[i+1]);
-    }
-    public static byte[] Data(this XElement d,string path){return Convert.FromBase64String(d.At(path).Value);}
-    public static bool On(this XElement d,string path){return d.At(path).Name=="true";}
- }
  internal sealed class Options {
     public bool Direct,Experimental,UseNetwork=true,UseSound=true,Rebar,VirtualMap,Map,DebugGpu;
     public bool WantBluetooth=true,WantWifi=true;
+    public bool HidTrial;
+    // Derive from the same hardware and platform. Do not mutate the primary options.
+    internal Options Minimal(bool invert){
+        var x=(Options)MemberwiseClone();
+        x.UseNetwork=x.UseSound=x.WantBluetooth=x.WantWifi=x.Map=x.DebugGpu=x.HidTrial=false;
+        x.Layout=0;x.VirtualMap=VirtualMap!=invert;x.Check();return x;
+    }
+    internal Options AlternateAudio(){
+        Util.Require(UseSound,"未启用板载声卡。");
+        var x=(Options)MemberwiseClone();
+        x.Layout=BoardFit.Alternate(Hw,Layout);x.Check();return x;
+    }
+    internal Options Hid(){
+        Util.Require(Radio,"未启用匹配的蓝牙。");
+        var x=(Options)MemberwiseClone();x.HidTrial=true;x.Check();return x;
+    }
     public bool Wireless {get{return WantWifi&&(Hw==null||(Hw.Exact&&Hw.Wifi));}}
-    public bool Radio {get{return WantBluetooth&&(Hw==null||(Hw.Exact&&Hw.Wifi&&Hw.Bt&&(!Map||Hw.Ports.Any(x=>x.Selected&&x.Kind==255&&Hardware.IsRadio(x.Device)))));}}
-    public int Layout=1;
+    public bool Radio {get{return WantBluetooth&&(Hw==null||(BoardFit.CanBt(Hw)&&(!Map||Hw.Ports.Any(x=>x.Selected&&x.Kind==255&&Hardware.IsRadio(x.Device)))));}}
+    public int Layout=3;
+    public string BoardChoice;
     public Hardware Hw;
-    public string Destination,RecoveryFolder,PackagePath;
+    public string Destination,RecoveryFolder,PackagePath,OfflineComponents;
     public int Mode; // 0 EFI, 1 Apple recovery, 2 full
     public bool Download,Image=true;
     public string Profile {get{return Experimental?"B-Navi24":"A-Basic";}}
     public void Check() {
-        Util.Require(new[]{1,2,3,5,7,11}.Contains(Layout),"请选择适用于 ALC1220 的布局。");
+        Util.Require(!UseSound||Layout!=0&&BoardFit.Layouts(Hw).Contains(Layout),"请选择适用于 ALC1220 的布局。");
         Util.Require(Mode>=0 && Mode<=2,"系统来源无效。");
         if(Hw!=null){
             Hw.Validate();
@@ -137,26 +113,7 @@ namespace TwinBoot {
         }
         return new XElement(patches);
     }
-    public static XElement Usb(Hardware h){
-        h.Validate();
-        XElement personalities=Pl.Dict();int index=0;
-        foreach(var group in h.Ports.Where(p=>p.Selected).GroupBy(p=>p.Controller).OrderBy(p=>p.Key)){
-            Util.Require(group.Count()<=15 && h.Controllers.Count(x=>x==group.Key)==1,"同控制器超过 15 个逻辑端口或控制器 ID 重复。请减少端口，或暂不应用映射。");
-            var ids=group.Key.Split(' ');var pair=ids[0].Split(':');
-            var match=Pl.Dict("IOPCIPrimaryMatch","0x"+pair[1]+pair[0]);
-            if(ids.Length>1)match.Add(new XElement("key","IOPCISecondaryMatch"),Pl.Val("0x"+ids[1]));
-            var ports=Pl.Dict();
-            foreach(var p in group.OrderBy(x=>x.Port)) {
-                ports.Add(new XElement("key","P"+p.Port.ToString("D3")),Pl.Dict("UsbConnector",p.Kind,"port",BitConverter.GetBytes(p.Port)));
-            }
-            string name="B550-XHC-"+(++index);
-            var per=Pl.Dict("CFBundleIdentifier","com.apple.driver.AppleUSBHostMergeProperties","IOClass","AppleUSBHostMergeProperties","IOProviderClass","AppleUSBHostController","IOParentMatch",match,"model",Model,"IOProviderMergeProperties",Pl.Dict("port-count",BitConverter.GetBytes(group.Max(p=>p.Port)),"ports",ports));
-            personalities.Add(new XElement("key",name),per);
-        }
-        Util.Require(index>0,"未选择 USB 端口。");
-        return Pl.Dict("CFBundleDevelopmentRegion","en","CFBundleIdentifier","org.navi24lab.B550Ports","CFBundleName","B550Ports","CFBundleInfoDictionaryVersion","6.0",
-            "CFBundlePackageType","KEXT","CFBundleVersion","1.0.0","CFBundleShortVersionString","1.0.0","IOKitPersonalities",personalities,"OSBundleRequired","Root");
-    }
+    public static XElement Usb(Hardware h){return PortMap.Render(h);}
     static XElement Kext(string name,bool executable){
         return Pl.Dict("Arch","x86_64","BundlePath",name+".kext","Comment",name,"Enabled",true,"ExecutablePath",executable?"Contents/MacOS/"+name:"",
             "MaxKernel","24.99.99","MinKernel","24.0.0","PlistPath","Contents/Info.plist");
@@ -178,6 +135,8 @@ namespace TwinBoot {
         // These profiles never boot macOS from an NVMe drive. Do not remove any files.
         c.At("Kernel/Block").Add(Pl.Dict("Arch","x86_64","Comment","SATA only - disable native NVMe attachment in macOS","Enabled",true,"Identifier","com.apple.iokit.IONVMeFamily","MaxKernel","24.99.99","MinKernel","24.0.0","Strategy","Disable"));
         string args="-v keepsyms=1 debug=0x100"+(o.UseSound?" alcid="+o.Layout:"")+(trial?(o.DebugGpu?" -radeondbg":""):" -radvesa");
+        if(o.HidTrial)args+=" -rtbtlefix";
+        if(extensions.Contains("RestrictEvents"))args+=" revpatch=cpuname,pci revblock=pci";
         var boot=c.At("NVRAM/Add/"+Nv);
         foreach(var k in boot.Elements("key").Where(k=>k.Value.StartsWith("#")).ToList()){k.ElementsAfterSelf().First().Remove();k.Remove();}
         boot.Set("boot-args",args);boot.Set("prev-lang:kbd",Encoding.ASCII.GetBytes("zh-Hans:252"));
@@ -197,10 +156,14 @@ namespace TwinBoot {
     }
     public string Create(string folder, Options options, bool trial, bool radio=false, bool wireless=false){
         options.Check();
+        Util.Require(!options.HidTrial||(radio&&!wireless),"蓝牙键鼠兼容参数仅允许在 K / H 中使用。");
         var extensions=new List<string>{"Lilu","VirtualSMC",trial?"HackbookRadeon":"WhateverGreen"};
+        // No optional CPU / slot UI plugin on A, which is the recovery path.
+        if(trial||radio||wireless)extensions.Add("RestrictEvents");
         if(options.UseNetwork)extensions.Add("LucyRTL8125Ethernet");
         if(options.UseSound)extensions.Add("AppleALC");
-        if(options.Map)extensions.Add("B550Ports");
+        // The base A profile always retains the firmware/system USB path.
+        if(options.Map&&(trial||radio||wireless))extensions.Add("B550Ports");
         if(radio){
             Util.Require(options.Radio,"无线扩展入口需要已匹配的模块和端口。");
             extensions.AddRange(new[]{"RealtekBluetoothFirmware","BlueToolFixup","RealtekBTPatcher"});
@@ -212,7 +175,10 @@ namespace TwinBoot {
         foreach(string f in kit.Keys.Where(k=>k.StartsWith("EFI/"))) Util.Save(Path.Combine(folder,f),kit.Get(f));
         string path=Path.Combine(folder,"EFI","OC");
         foreach(string ext in extensions){
-            if(ext=="B550Ports"){ Util.Save(Path.Combine(path,"Kexts/B550Ports.kext/Contents/Info.plist"),Pl.Export(Usb(options.Hw)));continue;}
+            if(ext=="B550Ports"){
+                var map=Pl.Export(Usb(options.Hw));if(options.Direct)PortMap.Check(map);
+                Util.Save(Path.Combine(path,PortMap.Item),map);continue;
+            }
             foreach(string f in kit.Keys.Where(k=>k.StartsWith("Kexts/"+ext+".kext/"))) Util.Save(Path.Combine(path,f),kit.Get(f));
         }
         string cfg=Path.Combine(path,"config.plist");
@@ -224,7 +190,7 @@ namespace TwinBoot {
             proof=Util.Exec(validate,Util.Q(cfg),25000);
         }
         Util.Require(proof.Contains("1.0.8") && proof.IndexOf("No issues found",StringComparison.OrdinalIgnoreCase)>=0,"ocvalidate 未确认通过。");
-        string result=String.Join("\r\n",new[]{"OpenCore 1.0.8 · "+(wireless?(trial?"W-Wireless":"F-BasicWiFi"):radio?(trial?"R-Realtek":"T-BasicBT"):trial?Test:Basic),"ocvalidate 1.0.8 · No issues found.","配置结构、路径、加载顺序、AMD 六核补丁和组件摘要均通过。","启用项 · "+String.Join("  /  ",extensions),"SATA + USB · 禁止自动登记启动项。Windows 由固件启动。","硬件状态 · 待实机验证。"});
+        string result=String.Join("\r\n",new[]{"OpenCore 1.0.8 · "+Path.GetFileName(folder),"ocvalidate 1.0.8 · No issues found.","配置结构、路径、加载顺序、AMD 六核补丁和组件摘要均通过。","启用项 · "+String.Join("  /  ",extensions),"SATA + USB · 禁止自动登记启动项。Windows 由固件启动。","硬件状态 · 待实机验证。"});
         Util.Text(Path.Combine(folder,"检查.txt"),result);
         // Manifest uses relative ASCII paths, suitable for shasum -c on macOS.
         var files=Directory.GetFiles(Path.Combine(folder,"EFI"),"*",SearchOption.AllDirectories).OrderBy(x=>x,StringComparer.Ordinal);
@@ -245,10 +211,13 @@ namespace TwinBoot {
         Util.Require(args.Contains("-radvesa")!=trial && !Regex.IsMatch(args,@"radeontrial|radeonoff|radeonbeta|wegnoegpu|agdpmod"),"显卡实验与回退配置混用。");
         var list=cfg.At("Kernel/Add").Elements().Where(x=>x.On("Enabled")).ToList();
         var names=list.Select(x=>x.At("BundlePath").Value).ToArray();
+        var audio=Regex.Matches(args,@"(?:^| )alcid=([0-9]+)(?= |$)");
+        Util.Require(names.Contains("AppleALC.kext")?audio.Count==1&&new[]{"1","2","3","5","7","11","20","69"}.Contains(audio[0].Groups[1].Value):audio.Count==0,"注入的声卡布局不符合本次配置。");
         Util.Require(names.Length>=3 && names[0]=="Lilu.kext" && names[1]=="VirtualSMC.kext" && names[2]==(trial?"HackbookRadeon.kext":"WhateverGreen.kext") && !names.Contains(trial?"WhateverGreen.kext":"HackbookRadeon.kext") && names.Distinct().Count()==names.Length,"显卡驱动冲突或顺序错误。");
         Util.Require(cfg.At("Kernel/Block").Elements().Any(v=>v.On("Enabled")&&v.At("Identifier").Value=="com.apple.driver.AppleIntelMCEReporter"),"AMD 的 MCE Reporter 设置错误。");
         string[] radioNames={"RealtekBluetoothFirmware.kext","BlueToolFixup.kext","RealtekBTPatcher.kext"};
         bool hasBt=names.Any(t=>radioNames.Contains(t));
+        Util.Require(!args.Contains("-rtbtlefix")||(hasBt&&!names.Contains("AirportRTW.kext")),"蓝牙键鼠兼容入口混入其他配置。");
         Util.Require(!names.Contains("RealtekBluetoothInjector.kext")&&(!hasBt||(names.Where(t=>radioNames.Contains(t)).SequenceEqual(radioNames)&&cfg.Data("NVRAM/Add/"+Nv+"/bluetoothInternalControllerInfo").Length==14&&cfg.Data("NVRAM/Add/"+Nv+"/bluetoothExternalDongleFailed").Length==1)),"板载蓝牙依赖或加载顺序不正确。");
         var seen=new HashSet<string>();
         foreach(var f in list){
@@ -267,6 +236,11 @@ namespace TwinBoot {
                 string ids=item.At("IOKitPersonalities/AirportRTW/IOPCIMatch").Value.ToLowerInvariant();
                 Util.Require(ids.Contains("0x892210ec")&&ids.Contains("0x892b10ec")&&item.At("CFBundleVersion").Value=="2.3.3"&&cfg.At("Misc/Security/SecureBootModel").Value=="Default","无线驱动、内核或策略异常。");
             }
+            if(bn=="RestrictEvents.kext"){
+                Util.Require(item.At("CFBundleVersion").Value=="1.1.6"&&args.EndsWith(" revpatch=cpuname,pci revblock=pci",StringComparison.Ordinal),"处理器名称或插槽兼容选项异常。");
+            }
+            if(bn=="RealtekBluetoothFirmware.kext"||bn=="RealtekBTPatcher.kext")
+                Util.Require(item.At("CFBundleVersion").Value=="1.0.3","未知版本的蓝牙配套扩展。");
             if(bn=="RealtekBluetoothFirmware.kext"){
                 var usb=item.At("IOKitPersonalities/RealtekBluetoothFirmware_0bda_8922");
                 Util.Require(usb.At("idVendor").Value==0x0bda.ToString()&&usb.At("idProduct").Value==0x8922.ToString(),"缺少板载蓝牙匹配。");

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <dlfcn.h>
 #include <unistd.h>
+#include <signal.h>
 #include <sys/types.h>
 #include <sys/sysctl.h>
 typedef void *Ref;
@@ -169,19 +170,26 @@ static int metal(void){
     return 0;
 }
 #include "VideoTest.h"
+#include "DeviceTest.h"
 int main(int argc,char **argv){
+    if(argc==2&&!strcmp(argv[1],"stereo"))return stereo_probe(stdout);
     setvbuf(stdout,0,_IONBF,0);
     if(argc==2&&!strcmp(argv[1],"reference")){
         U sum=0;
         for(I r=0;r<8;r++)for(I i=0;i<1048576;i++)sum+=reference(i,0x19b32a0du^(r*2654435761u));
         printf("CPU reference only %016llx\n",(unsigned long long)sum);return 0;
     }
+    // Only bound this command's own lifetime, never signal a different process.
+    signal(SIGALRM,SIG_DFL);alarm(60);
     FRAME(CoreFoundation);FRAME(Foundation);
     framework("/usr/lib/libobjc.A.dylib");sendp=sym("objc_msgSend");
     FUNC(Ref,objc_autoreleasePoolPush,void);FUNC(void,objc_autoreleasePoolPop,Ref);
     Ref pool=objc_autoreleasePoolPush();
-    int rc=argc==2&&!strcmp(argv[1],"metal")?metal():
-      argc==2&&!strcmp(argv[1],"h264")?video(0):
-      argc==2&&!strcmp(argv[1],"hevc")?video(1):64;
+    int rc=argc==2&&!strcmp(argv[1],"devices")?devices():
+      argc==2&&!strcmp(argv[1],"metal")?metal():
+      argc==2&&!strcmp(argv[1],"h264")?video(0,0):
+      argc==2&&!strcmp(argv[1],"loop-h264")?video(0,1):
+      argc==2&&!strcmp(argv[1],"loop-hevc")?video(1,1):
+      argc==2&&!strcmp(argv[1],"hevc")?video(1,0):64;
     objc_autoreleasePoolPop(pool);return rc;
 }

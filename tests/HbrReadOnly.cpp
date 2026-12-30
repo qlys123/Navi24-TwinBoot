@@ -68,19 +68,32 @@ static Bytes readbin(std::string path) {
 }
 struct Interval { u64 lo=UINT64_MAX,hi=0; };
 int main(int argc,char **argv) try {
-  require(argc>=2,"usage: HbrTest [system|recovery] [mixed|unknown|missing|route]");
+  require(argc>=2,"usage: HbrTest [system|recovery] [mixed|unknown|missing|route|reverse|revisions|absent|different-vendor]");
   std::string id=argv[1], mode=argc>2?argv[2]:"positive";
+  require(id=="system"||id=="recovery","unsupported fixture");
+  require(mode=="positive"||mode=="mixed"||mode=="unknown"||mode=="missing"||mode=="route"||mode=="reverse"||
+          mode=="revisions"||mode=="absent"||mode=="different-vendor","unknown case");
   printf("Read-only %s / %s . Mock OS services, in-memory byte checks only.\n",id.c_str(),mode.c_str());
   fflush(stdout);
   auto b=readbin("package.bin");require(b.size()==sizeof(releaseData),"kext size");memcpy(releaseData,b.data(),b.size());
   KernelPatcher fake;
   IOService gpu,other;gpu.number=mode=="unknown"?0x7401:0x743f;gpu.board=0xc1;other.number=0x73df;
   BaseDeviceInfo::get().boardIdentifier="Mac-27AD2F918AE68F61";
-  DeviceInfo::cards.push_back({&gpu,0x1002});
+  if(mode!="absent") DeviceInfo::cards.push_back({&gpu,mode=="different-vendor"?0x8086u:0x1002u});
   if(mode=="mixed")DeviceInfo::cards.push_back({&other,0x1002});
   for(unsigned i=0;i<Kexts;i++) kexts[i].loadIndex=i+1;
+  if(mode=="revisions"){
+    for(unsigned n=0;n<256;n++){
+      state=decltype(state){};gpu.registered=false;gpu.board=n;
+      look(nullptr,fake);
+      require(state.chip && state.chip->number==24 && state.chip->small && state.board==n &&
+        state.device==0x743f && !state.apple && gpu.registered,"Navi 24 revision match failed");
+      require(!kexts[Library].off&&!kexts[Graphics].off&&!kexts[Display].off&&!kexts[Policy].off,"driver service set");
+    }
+    puts("PASS all 256 revision bytes match the Navi 24 code path in the simulated device lookup only.");return 0;
+  }
   look(nullptr,fake);
-  if(mode=="mixed"||mode=="unknown") {
+  if(mode=="mixed"||mode=="unknown"||mode=="absent"||mode=="different-vendor") {
     require(!gpu.registered && !other.registered && !state.chip && kexts[Display].off,"unsafe attach");
     puts("PASS: unsupported/mixed card left unbound.");return 0;
   }
@@ -108,7 +121,7 @@ int main(int argc,char **argv) try {
   if(mode=="missing")fake.hidden="__ZNK32AMDRadeonX6000_AmdAsicInfoNavi2327getEnumeratedRevisionNumberEv";
   if(mode=="route")fake.hidden="_psp_get_external_fw";
   Bytes().swap(d);
-  for(auto key : std::string("LGDP")) {
+  for(auto key : std::string(mode=="reverse"?"PDGL":"LGDP")) {
       if(!ranges.count(key))continue;
       if((mode=="missing"&&key!='D')||(mode=="route"&&key!='L'))continue;
       auto r=ranges[key];
@@ -128,6 +141,6 @@ int main(int argc,char **argv) try {
       }
       require((status=="ready"&&count>0) || (key=='P'&&status=="nothing to do"&&!count),"positive control failed");
   }
-  require(mode=="positive"&&routes==(id=="system"?1:0),"mock route count");
+  require((mode=="positive"||mode=="reverse")&&routes==(id=="system"?1:0),"mock route count");
   puts("PASS: offline matching only. Hardware, code routing and Metal NOT tested.");return 0;
 } catch(const std::exception&e) {fprintf(stderr,"FAIL: %s\n",e.what());return 1;}

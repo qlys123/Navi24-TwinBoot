@@ -2,6 +2,7 @@
    The hardware path MUST request hardware, report hardware use, deliver a frame
    and pass size plus luma checks. A separate software run cannot satisfy it. */
 #include "VideoSample.h"
+#include "VideoLoop.h"
 typedef struct {int64_t value;int32_t scale;uint32_t flags;int64_t epoch;} Time;
 typedef struct {int callback,pixels;Err status; } Result;
 typedef void (*Output)(void*,void*,Err,I,Ref,Time,Time);
@@ -31,7 +32,7 @@ static Ref dict(Ref key,Ref value) {
     FUNC(Ref,CFDictionaryCreate,Ref,Ref*,Ref*,long,Ref,Ref);
     return CFDictionaryCreate(0,&key,&value,1,sym("kCFTypeDictionaryKeyCallBacks"),sym("kCFTypeDictionaryValueCallBacks"));
 }
-static int decode_once(int hevc,int hard) {
+static int decode_once(int hevc,int hard,int verbose) {
     FUNC(Err,CMVideoFormatDescriptionCreateFromH264ParameterSets,Ref,U,const unsigned char *const *,const U*,int,Ref*);
     FUNC(Err,CMVideoFormatDescriptionCreateFromHEVCParameterSets,Ref,U,const unsigned char *const *,const U*,int,Ref,Ref*);
     FUNC(Ref,CFNumberCreate,Ref,int,const void*);
@@ -48,9 +49,11 @@ static int decode_once(int hevc,int hard) {
     Ref fmt=0,session=0,block=0,sample=0,property=0;
     Result r={0,0,-1};Receiver receiver={decoded,&r};
     I pf=0x34323076;Ref number=CFNumberCreate(0,3,&pf);
+    if(!number)return 0;
     Ref attr=dict(VAL(kCVPixelBufferPixelFormatTypeKey),number);
     Ref spec=hard?dict(VAL(kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder),VAL(kCFBooleanTrue)):
                   dict(VAL(kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder),VAL(kCFBooleanFalse));
+    if(!attr||!spec){drop(attr);drop(spec);drop(number);return 0;}
     const unsigned char *avc[]={h264_p0,h264_p1},*hvc[]={hevc_p0,hevc_p1,hevc_p2};
     U hs[]={sizeof(h264_p0),sizeof(h264_p1)},es[]={sizeof(hevc_p0),sizeof(hevc_p1),sizeof(hevc_p2)};
     const unsigned char *frame=hevc?hevc_frame:h264_frame;
@@ -72,17 +75,15 @@ static int decode_once(int hevc,int hard) {
        VTDecompressionSessionInvalidate(session);
     }
     int ok=!code&&!r.status&&r.callback==1&&r.pixels&&use==hard;
-    printf("%s %s result=%s status=%d callback=%d callback_status=%d luma7=%d VideoToolboxHardware=%d\n",
+    if(verbose)printf("%s %s result=%s status=%d callback=%d callback_status=%d luma7=%d VideoToolboxHardware=%d\n",
        hevc?"HEVC":"H264",hard?"HW_REQUIRED":"SOFTWARE_REQUEST",ok?"PASS":"NO_PROOF",code,r.callback,r.status,r.pixels,use);
     drop(property);drop(sample);drop(block);drop(session);drop(fmt);drop(spec);drop(attr);drop(number);
     return ok;
 }
-static int video(int hevc) {
+static int video(int hevc,int loop) {
     FRAME(CoreMedia);FRAME(CoreVideo);FRAME(VideoToolbox);
     FUNC(Bool,VTIsHardwareDecodeSupported,I);
     I fourcc=hevc?0x68766331:0x61766331;
     printf("Codec=%s advertisedHardwareDecode=%d. A flag alone is insufficient.\n",hevc?"HEVC":"H264",VTIsHardwareDecodeSupported(fourcc)?1:0);
-    int hard=decode_once(hevc,1),soft=decode_once(hevc,0);
-    printf("VideoSummary=%s%s\n",hard?"HW_CONFIRMED":"HW_UNCONFIRMED",soft?" SW_CONFIRMED":" SW_UNCONFIRMED");
-    return hard?0:soft?31:32;
+    return report_sessions(decode_once,hevc,loop);
 }

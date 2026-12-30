@@ -35,7 +35,7 @@ fi
 # media components again on each use. No fixed user paths in the public build.
 diagnostic="$HOME/Desktop/Navi24 体检.command"
 if [ ! -e "$diagnostic" ] && [ ! -L "$diagnostic" ]; then
-    printf '\n可选安装“Navi24 体检.command”，双击可选快速检查、视频解码或完整测试。需保留 NAVI24。\n'
+    printf '\n可选安装“Navi24 体检.command”，双击可选快速检查、声道与睡眠、视频解码或完整测试。需保留 NAVI24。\n'
     printf '输入 Y 并回车创建，直接回车跳过    '
     IFS= read -r choice || choice=""
     case "$choice" in
@@ -43,11 +43,11 @@ if [ ! -e "$diagnostic" ] && [ ! -L "$diagnostic" ]; then
         (
           set -eu
           umask 077
-          for key in Verify.command N24/Summary.awk N24/Checklist.txt N24/N24Probe N24/Probe.sha; do
+          for key in Verify.command N24/Summary.awk N24/Checklist.txt N24/N24Probe N24/Probe.sha N24/devices.sh N24/Devices.awk; do
               [ -f "$media/$key" ] && [ ! -L "$media/$key" ] || exit 1
           done
-          hashes=$(/usr/bin/shasum -a 256 Verify.command N24/Summary.awk N24/Checklist.txt N24/N24Probe N24/Probe.sha) || exit 1
-          [ "$(printf '%s\n' "$hashes" | /usr/bin/wc -l)" -eq 5 ] || exit 1
+          hashes=$(/usr/bin/shasum -a 256 Verify.command N24/Summary.awk N24/Checklist.txt N24/N24Probe N24/Probe.sha N24/devices.sh N24/Devices.awk) || exit 1
+          [ "$(printf '%s\n' "$hashes" | /usr/bin/wc -l)" -eq 7 ] || exit 1
           set -C
           {
             printf '#!/bin/bash\nset -eu\nexport PATH=/usr/bin:/bin:/usr/sbin:/sbin\n'
@@ -60,12 +60,16 @@ fi
 printf '1    快速体检    查看显示、网线、无线、蓝牙、音频、USB 与磁盘状态\n'
 printf '2    视频体检    加测 H.264 与 HEVC 的硬件及软件解码\n'
 printf '3    完整体检    最后测试 Metal，实验驱动可能导致黑屏或重启\n'
-printf '请先保存工作。输入 1、2 或 3 并回车，直接回车默认快速体检    '
+printf '4    设备对比    查看显示与声音，可试听左右声道，手动睡眠前后复查设备\n'
+printf '5    循环解码    H.264 和 HEVC 各测硬解与软解，每条路径最多 60 轮\n'
+printf '请先保存工作。输入 1 至 5 并回车，直接回车默认快速体检    '
 IFS= read -r answer
 case "$answer" in
   1|"") mode=quick;;
   2) mode=video;;
   3) mode=full;;
+  4) mode=devices;;
+  5) mode=loop;;
   *) echo '已退出。';exit 0;;
 esac
 exec /bin/bash ./Verify.command "$mode"
@@ -75,6 +79,25 @@ N24_END
           echo '已创建体检入口。结果仅保存在本机桌面。'
         ) || printf '未能创建体检入口，仍可直接运行安装区的 Verify.command。\n'
         ;;
+    esac
+fi
+# The optional launcher is self contained. It never starts or installs VLC
+# during POST. The consent for a per-user installation is in Player.command.
+player="$HOME/Desktop/Navi24 兼容播放.command"
+if [ ! -e "$player" ] && [ ! -L "$player" ] && [ -f "$media/N24/Player.command" ] && [ ! -L "$media/N24/Player.command" ]; then
+    printf '\n可选在桌面创建“Navi24 兼容播放.command”。双击可用 VLC 尝试 CPU 解码。此处只复制入口。\n'
+    printf '输入 Y 创建，直接回车跳过    '
+    IFS= read -r choice || choice=""
+    case "$choice" in
+        Y|y)
+            (
+                set -eu
+                set -C
+                umask 077
+                /bin/cat "$media/N24/Player.command" > "$player" || exit 1
+                /usr/bin/cmp "$media/N24/Player.command" "$player" && /bin/bash -n "$player" && /bin/chmod 700 "$player" || exit 1
+                echo '已创建兼容播放入口。首次需要下载播放器时会另行询问。'
+            ) || echo '未创建播放入口，请检查桌面目录。';;
     esac
 fi
 if [ -f "$media/N24DISK.TXT" ] && [ -f "$media/N24READY.TXT" ]; then

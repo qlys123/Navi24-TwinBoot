@@ -11,7 +11,8 @@ namespace TwinBoot {
         var assets=new Assets();string digest=SataFiles.ReadDigest(loader);
         SataFiles.Review(loader,digest,assets);SataReview.Ready(root,digest);
         var data=File.ReadAllLines(Path.Combine(loader,SataReview.Sums),Util.Utf8).ToDictionary(line=>line.Substring(66),line=>line.Substring(0,64),StringComparer.OrdinalIgnoreCase);
-        Action validate=()=>SataReview.ValidatePins(data,Util.Sha(assets.Get("selector.efi")),assets.Get("Pinned.tsv"));
+        string map;data.TryGetValue("EFI/N24B/"+PortMap.Item,out map);
+        Action validate=()=>SataReview.ValidatePins(data,Util.Sha(assets.Get("selector.efi")),assets.Get("Pinned.tsv"),map);
         validate();
         int checkedPins=0;
         foreach(string k in data.Keys.Where(k=>!k.EndsWith("/config.plist",StringComparison.Ordinal)).ToArray()){
@@ -29,7 +30,7 @@ namespace TwinBoot {
         hw.Disks=new SataCases.Memory().Disks();
         return hw;
     }
-    public static int Run(string dest,string src,string cache=null,string portable=null){
+    public static int Run(string dest,string src,string cache=null,string portable=null,bool mapped=false){
         Util.CheckDir(dest);Util.CheckDir(src);
         string lab=Util.Fresh(dest,"Twin");
         string root=Path.Combine(lab,"Installer"),loader=Path.Combine(lab,"Loader");
@@ -50,13 +51,15 @@ namespace TwinBoot {
         Action validate=()=>{plan.Unchanged(m.Scan());foreach(var path in new[]{loader,root})SataBind.VerifyNote(path,plan);calls++;};
         var j=new Job{Progress=(p,msg)=>{if(p>=last+8||p==100){Console.WriteLine(p+" "+msg);last=p;}}};
         var hw=Sample();var o=SataFiles.OptionsFor(hw);
+        if(mapped){var survey=BoardMatrix.Ports(hw);o=SataFiles.OptionsFor(hw,survey,BoardFit.Auto(hw,survey));Util.Require(o.Map&&o.Radio&&o.Wireless&&o.Layout==3,"board path");}
         using(var pkg=portable==null?Util.Read(Path.Combine(src,Apple.FullFile)):null){
             string digest=SataFiles.Prepare(root,loader,o,j,validate,(i,c,b,r)=>{lock(pkg){pkg.Position=c.Start;Util.ReadAll(pkg,b,c.Length);pulls++;}},portable);
             Util.Require(SataFiles.ReadDigest(loader)==digest&&pulls==(portable==null?1493:0)&&calls>=8,"readback or packet count");
             if(portable!=null)Console.WriteLine("PASS standalone portable Apple and driver reader, all 1493 Apple pieces; no custom packet reader or network fetch");
-            Util.Require(Directory.GetFiles(Path.Combine(loader,"EFI"),"*",SearchOption.AllDirectories).Length==143,"EFI element count");
+            Util.Require(Directory.GetFiles(Path.Combine(loader,"EFI"),"*",SearchOption.AllDirectories).Length==(mapped?275:267),"EFI element count");
             Util.Require(!Directory.Exists(Path.Combine(root,"EFI"))&&!Directory.Exists(Path.Combine(loader,"N24FULL")),"mixed locations");
-            Console.WriteLine("PASS release file flow, six profiles, four 24H350 pieces, 143 EFI files, stage receipt");
+            Util.Require(File.ReadAllText(Path.Combine(root,"N24MENU.TXT"),Util.Utf8)=="ABRTWFSMCLKH\n","menu");
+            Console.WriteLine("PASS release file flow, twelve profiles, four 24H350 pieces, "+(mapped?275:267)+" EFI files, stage receipt");
             Console.WriteLine("PASS "+calls+" layout checks, "+pulls+" injected source chunks, file-only mock");
             Console.WriteLine("FOLDER "+Path.GetFileName(lab));
             var a=new Assets();bool bad=false;

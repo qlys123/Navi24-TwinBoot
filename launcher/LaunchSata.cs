@@ -50,10 +50,13 @@ namespace TwinBoot {
             CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardInput=true,StandardOutputEncoding=Util.Utf8};
         si.EnvironmentVariables["N24_START"]=Pin.Version;
         si.EnvironmentVariables.Remove("N24_WORK");
+        si.EnvironmentVariables.Remove("N24_BOARD");
         si.EnvironmentVariables.Remove("N24_LOCAL");
         if(plan!=null){
             si.EnvironmentVariables["N24_WORK"]=SataBind.StageFolder(plan);
             Util.Require(source!=null,"缺少本次来源确认。");source.ConfirmLocation();
+            Util.Require(!String.IsNullOrEmpty(source.Settings)&&source.Settings.Length<128,"缺少已核对的主板选项。");
+            si.EnvironmentVariables["N24_BOARD"]=source.Settings;
             if(source.Local!=null)si.EnvironmentVariables["N24_LOCAL"]=source.Local;
             si.Arguments="--sata "+plan.LayoutKey+(rebar?" 1":" 0");
         }else si.Arguments="--sata-probe";

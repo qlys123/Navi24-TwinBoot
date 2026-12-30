@@ -64,7 +64,7 @@
       <TextBlock Foreground="#C0D3DF" Margin="0,7,0,5" FontSize="12" Text="Windows 保留在 PM9A1"/>
       <TextBlock Foreground="#C0D3DF" FontSize="12" Text="macOS 仅选 870 EVO"/>
       <Border Background="#284256" Height="1" Margin="0,16"/>
-      <TextBlock Name="Edition" Foreground="#9DBBCD" FontSize="12" Text="1.2.0   /   实验版"/>
+      <TextBlock Name="Edition" Foreground="#9DBBCD" FontSize="12" Text="1.3.0   /   实验版"/>
      </StackPanel>
     </Grid>
    </Border>
@@ -165,7 +165,7 @@
            <RadioButton Name="DefaultB" IsChecked="True" GroupName="GPU" Content="B    RX 6500 XT 实验驱动"/>
            <RadioButton Name="DefaultA" GroupName="GPU" Content="A    基础显示恢复"/>
          </WrapPanel>
-         <TextBlock Style="{StaticResource Note}" Text="每次启动均可选 A 或 B。B 使用 HackbookRadeon 0.2.2，仅支持 Darwin 24。A 使用 WhateverGreen 的基础显示模式，不能证明 Metal 可用。"/>
+         <TextBlock Style="{StaticResource Note}" Text="A 基础显示，B 实验显卡。备用 S / M 只保留三项核心驱动，M 切换虚拟映射。C / L、T / R、F / W、K / H 每组前者基础显示，后者实验显卡。"/>
          <WrapPanel Margin="0,5,0,0">
           <CheckBox Name="DebugGpu" Content="记录实验驱动诊断"/>
           <CheckBox Name="Rebar" Content="固件已开启 ReBAR"/>
@@ -178,11 +178,11 @@
           <CheckBox IsChecked="True" Name="Lan" Content="RTL8125 有线网络"/>
           <CheckBox IsChecked="True" Name="Audio" Content="ALC1220 声卡"/>
           <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" Text="布局"/>
-          <ComboBox Width="76" Name="Layout" SelectedIndex="0" AutomationProperties.Name="音频布局">
-            <ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="5"/><ComboBoxItem Content="7"/><ComboBoxItem Content="11"/>
+          <ComboBox Width="76" Name="Layout" SelectedIndex="2" AutomationProperties.Name="音频布局">
+            <ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="5"/><ComboBoxItem Content="7"/><ComboBoxItem Content="11"/><ComboBoxItem Content="20"/><ComboBoxItem Content="69"/>
           </ComboBox>
          </WrapPanel>
-         <WrapPanel Margin="0,5,0,0"><CheckBox Name="Bt" IsChecked="True" Content="R / T    板载蓝牙试验"/><CheckBox Name="Wifi" IsChecked="True" Content="W / F    RTL8922AE 无线试验"/></WrapPanel>
+         <WrapPanel Margin="0,5,0,0"><CheckBox Name="Bt" IsChecked="True" Content="T / R    板载蓝牙试验"/><CheckBox Name="Wifi" IsChecked="True" Content="F / W    RTL8922AE 无线试验"/></WrapPanel>
          <TextBlock Style="{StaticResource Note}" Name="RadioHint" Text="R 和 W 用实验显卡，T 和 F 用基础显示。安装时优先接网线。"/>
         </StackPanel></Border>
         <Border Style="{StaticResource Card}"><StackPanel>

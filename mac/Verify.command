@@ -6,8 +6,12 @@ export PATH LANG=en_US.UTF-8 LC_ALL=C
 umask 077
 cd "$(dirname "$0")" || exit 1
 home=$(pwd -P)
-mode=${1:-full}
-case "$mode" in quick|video|full) :;; *) echo '仅接受 quick、video 或 full。'; exit 2;; esac
+mode=${1:-quick}
+if [ "$mode" = devices ]; then
+    [ ! -L "$home/N24" ] && [ ! -L "$home/N24/devices.sh" ] && [ -f "$home/N24/devices.sh" ] || exit 1
+    exec /bin/bash "$home/N24/devices.sh"
+fi
+case "$mode" in quick|video|full|loop) :;; *) echo '仅接受 quick、video、loop、full 或 devices。'; exit 2;; esac
 [ "$(/usr/bin/id -u)" != 0 ] || { echo '请从普通用户桌面运行，无需管理员权限。';exit 1; }
 [ -f "$home/N24/Summary.awk" ] && [ ! -L "$home/N24/Summary.awk" ] || { echo '缺少体检摘要工具，请核对介质。';exit 1; }
 [ ! -L "$HOME/Desktop" ] || exit 1
@@ -30,14 +34,19 @@ fi
 case "$mode" in
  quick) printf '快速体检只读取设备状态，跳过原生解码和 GPU 计算。\n';;
  video) printf '本次将测试视频解码，跳过 Metal 计算。请先保存工作。\n';;
+ loop) printf '每项最多重建 60 次解码会话，出现失败即结束该路径。固定色条样本，不测试帧率或实际影片。请先保存工作。\n';;
  full) printf '本次先检查硬件，再测解码，最后运行 Metal。请先保存工作，实验显卡驱动可能黑屏或重启。\n';;
 esac
 printf '报告仅写到本机桌面，不收集设备序列号、Wi-Fi 名称、配对设备名或 MAC 地址。\n'
 runprobe() {
     printf '\n--- %s ---\n' "$1"
     if [ ! -x "$probe" ]; then printf '未能执行原生工具。请检查介质完整性和文件系统的执行权限。\n';return;fi
-    "$probe" "$1"
-    printf 'ProbeExit_%s=%s\n' "$1" "$?"
+    task="$1"
+    if [ "$mode" = loop ]; then task="loop-$1";fi
+    "$probe" "$task"
+    code=$?
+    printf 'ProbeExit_%s=%s\n' "$1" "$code"
+    if [ "$code" = 142 ]; then echo '原生测试用时过长，中止该项。'; fi
 }
 {
     printf 'Navi24 Lab   /   macOS 检查   /   无自动上传\n'
@@ -49,10 +58,29 @@ runprobe() {
     for k in hw.physicalcpu hw.logicalcpu kern.osrelease; do /usr/sbin/sysctl "$k" 2>/dev/null; done
     printf '\n已加载的相关扩展（不显示内存地址）\n'
     /usr/bin/kmutil showloaded 2>/dev/null | /usr/bin/awk '{
-      for(i=1;i<=NF;i++) if($i~/[.](Lilu|VirtualSMC|WhateverGreen|AppleALC|LucyRTL8125Ethernet|HackbookRadeon|AirportRTW|RealtekBTPatcher|RealtekBluetoothFirmware|BlueToolFixup|AMDRadeonX6000[^ ]*|B550Ports|AppleHDA|AppleAHCIPort|IONVMeFamily)$/)print $i,$(i+1)
+      for(i=1;i<=NF;i++) if($i~/[.](Lilu|VirtualSMC|RestrictEvents|WhateverGreen|AppleALC|LucyRTL8125Ethernet|HackbookRadeon|AirportRTW|RealtekBTPatcher|RealtekBluetoothFirmware|BlueToolFixup|AMDRadeonX6000[^ ]*|B550Ports|AppleHDA|AppleAHCIPort|IONVMeFamily)$/)print $i,$(i+1)
     }'
     printf '\nHackbookRadeon 设备服务\n'
-    /usr/sbin/ioreg -r -c HackbookRadeon -d 1 2>/dev/null | /usr/bin/awk '/<class HackbookRadeon[, >]/ {found=1} END{print "HBRService=" (found?"present":"unconfirmed")}'
+    /usr/sbin/ioreg -r -c HackbookRadeon -l -w0 -d 1 2>/dev/null | /usr/bin/awk '
+        function status(s){
+            sub(/^.*= "/,"",s);sub(/"[[:space:]]*$/,"",s)
+            return (s=="ready"?"ready":(s=="not loaded"?"waiting":(s=="nothing to do"?"unchanged":(s=="not needed"?"skipped":"other"))))
+        }
+        /<class HackbookRadeon[, >]/{found++}
+        /"Card number" =/ {count++;target=($NF=="29759"||tolower($NF)=="0x743f")}
+        /"Library" = "/ {libs++;lib=status($0)}
+        /"Graphics" = "/ {graphs++;gfx=status($0)}
+        /"Display" = "/ {displays++;display=status($0)}
+        /"Board check" = "/ {boards++;policy=status($0)}
+        END{
+            print "HBRService=" (found==1?"present":(found?"multiple":"unconfirmed"))
+            if(found!=1)exit
+            if(count==1)print "HBRTarget=" (target?"743F":"other")
+            if(libs==1)print "HBRLibrary=" lib
+            if(graphs==1)print "HBRGraphics=" gfx
+            if(displays==1)print "HBRDisplay=" display
+            if(boards==1)print "HBRPolicy=" policy
+        }'
     printf '\n显示与音频（设备名不含在外设清单中）\n'
     LC_ALL=C /usr/sbin/system_profiler SPDisplaysDataType 2>/dev/null | /usr/bin/grep -Ei 'Chipset Model:|Metal (Family|Support):|VRAM|Resolution:|Main Display:|Device ID:|Revision ID:|Vendor:' | /usr/bin/cut -c1-130
     printf 'AudioEngines='; /usr/sbin/ioreg -r -c IOAudioEngine -d 1 | /usr/bin/grep -c 'class '
@@ -64,14 +92,15 @@ runprobe() {
         /"idVendor" =/{v=$NF+0}
         /"idProduct" =/{p=$NF+0}
         END{emit()}'
-    /usr/sbin/system_profiler SPBluetoothDataType 2>/dev/null | /usr/bin/awk '
+    /usr/sbin/system_profiler -timeout 12 SPBluetoothDataType 2>/dev/null | /usr/bin/awk '
       /^[[:space:]]*Bluetooth Controller:/ {ctrl=1;next}
       /^[[:space:]]*(Connected|Not Connected|Devices|Services):/ {ctrl=0}
       ctrl && /^[[:space:]]*State:[[:space:]]*On[[:space:]]*$/ {print "BTState=on";ctrl=0}
       ctrl && /^[[:space:]]*State:[[:space:]]*Off[[:space:]]*$/ {print "BTState=off";ctrl=0}'
     printf '\n网络接口与链路（不主动联网）\n'
     /usr/sbin/networksetup -listallhardwareports 2>/dev/null | /usr/bin/awk '
-      /^Hardware Port:/ {kind=($0~/Wi-Fi/?"Wi-Fi":($0~/Ethernet/?"Ethernet":"other"))}
+      /^Hardware Port:/ {kind=($0~/Wi-Fi/?"Wi-Fi":($0~/Ethernet/?"Ethernet":"other"))
+        if($0~/^Hardware Port: (iPhone|iPad) USB[[:space:]]*$/)kind="PhoneUSB"}
       /^Device: en[0-9]+[[:space:]]*$/ && kind!="other" && kind!="" {print kind,$2}'
     /sbin/ifconfig -a 2>/dev/null | /usr/bin/awk '/^[a-zA-Z0-9]+: / {n=$1} /^[[:space:]]+status: / && n~/^en[0-9]+:$/ && $2~/^(active|inactive)$/ {print n,$2}'
     printf 'IO NVMe controllers='

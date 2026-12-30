@@ -113,7 +113,7 @@ def audit(d,path):
             count+=int(isinstance(src,P))
         print('PASS virtual sector read-back of all',count,'media files and filesystem records.',flush=True)
 def boot(qemu,d,p,key):
-    assert key in ('a','b','r','t','f','w','ret')
+    assert key in ('a','b','r','t','f','w','s','m','c','l','k','h','ret')
     assert p.is_file() and p.suffix=='.qcow2' and ',' not in str(p)
     out=d/('UEFI-'+key);out.mkdir(exist_ok=True)
     code=qemu/'share/edk2-x86_64-code.fd'
@@ -140,4 +140,3 @@ if __name__=='__main__':
         disk=build(folder);audit(folder,disk);boot(qemu,folder,disk,'b')
     elif sys.argv[3]=='audit':audit(folder,folder/'SATA-blank-test.qcow2')
     else:boot(qemu,folder,folder/'SATA-blank-test.qcow2',sys.argv[3])
-

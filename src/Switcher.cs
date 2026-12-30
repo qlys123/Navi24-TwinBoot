@@ -78,7 +78,8 @@ namespace TwinBoot {
                     win=rec;
                 }
                 if(rec!=null && rec.Matches(sata[0]) && (rec.Path==@"\EFI\BOOT\BOOTX64.EFI" || rec.Path=="" ||
-                   rec.Path==@"\EFI\N24B\OPENCORE.EFI"||rec.Path==@"\EFI\N24R\OPENCORE.EFI"||rec.Path==@"\EFI\N24W\OPENCORE.EFI"||rec.Path==@"\EFI\N24F\OPENCORE.EFI"||rec.Path==@"\EFI\N24T\OPENCORE.EFI"||rec.Path==@"\EFI\OC\OPENCORE.EFI"))
+                   rec.Path==@"\EFI\N24B\OPENCORE.EFI"||rec.Path==@"\EFI\N24R\OPENCORE.EFI"||rec.Path==@"\EFI\N24W\OPENCORE.EFI"||rec.Path==@"\EFI\N24F\OPENCORE.EFI"||rec.Path==@"\EFI\N24T\OPENCORE.EFI"||rec.Path==@"\EFI\OC\OPENCORE.EFI"||
+                   new[]{"S","M","C","L","K","H"}.Any(profileKey=>rec.Path==@"\EFI\N24"+profileKey+@"\OPENCORE.EFI")))
                     matches.Add(rec);
             }
             var core=matches.Where(x=>x.Path==@"\EFI\BOOT\BOOTX64.EFI").ToList();

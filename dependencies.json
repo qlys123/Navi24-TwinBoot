@@ -96,14 +96,25 @@
   },
   {
     "component": "RealtekBluetoothFirmware",
-    "version": "1.0.2",
-    "url": "https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/download/1.0.2/RealtekBluetoothFirmware-1.0.2-RELEASE.zip",
-    "sha256": "c738f1772eacf5c8bd0053f6065fdeab939c14820944e591063e95d017c870b3",
+    "version": "1.0.3",
+    "url": "https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/download/1.0.3/RealtekBluetoothFirmware-1.0.3-RELEASE.zip",
+    "sha256": "8116fffbd0fed08977e4d804da1f3c8f15de2aca5747032ae637a7752a991573",
     "note": "GitHub release digest. Optional R/T and W/F profiles: RealtekBluetoothFirmware, RealtekBTPatcher",
-    "source": "https://codeload.github.com/Nguyen12345tt/RealtekBluetoothFirmware/zip/refs/tags/1.0.2",
-    "source_sha256": "14cb54c8318100533dbddd95172d78a9e1b3951c317ede3aa1a31c217038f13c",
-    "commit": "e2f01a7f55366f17f11171e8cdbe8109d1b5f451",
+    "source": "https://codeload.github.com/Nguyen12345tt/RealtekBluetoothFirmware/zip/refs/tags/1.0.3",
+    "source_sha256": "a9a79f3ea132f75cb29ed60409b2627e4f1528c63bb0c7dd920ad97253185bc6",
+    "commit": "0319e7de44884608cebc514351a2d80be369d3f2",
     "license": "GPL-3.0 and bundled notices"
+  },
+  {
+    "component": "RestrictEvents",
+    "note": "Ryzen processor name and MacPro7,1 slot notifications. Excluded from fallback profile A.",
+    "license": "BSD-3-Clause",
+    "version": "1.1.6",
+    "url": "https://github.com/acidanthera/RestrictEvents/releases/download/1.1.6/RestrictEvents-1.1.6-RELEASE.zip",
+    "sha256": "98170dfae195ddd28b5d95e3f040125a13ca783bcb9bd1e5b8c588e217b14ee6",
+    "source": "https://codeload.github.com/acidanthera/RestrictEvents/zip/refs/tags/1.1.6",
+    "source_sha256": "c18959db73292216d067fd333f6c059906b3267af286259ba184a80474f7d0d4",
+    "commit": "3ff8491859606f95957c0cc1dcdf2233a0e1a459"
   },
   {
     "component": "BrcmPatchRAM",
@@ -133,5 +144,13 @@
     "license": "GPL-2.0 and bundled notices",
     "source_sha256": "01190210cef52880eb9059a805c69577c574dba142e1cba7131d01c8a461ece2",
     "commit": "eaeab26ffd9b8842ba4c47134f1687d868a0ae47"
+  },
+  {
+    "component": "VLC for macOS Intel",
+    "version": "3.0.24",
+    "url": "https://download.videolan.org/pub/videolan/vlc/3.0.24/macosx/vlc-3.0.24-intel64.dmg",
+    "bytes": 63465193,
+    "sha256": "1ef6c903e2dc026d4e58ddf7b2a9ed0eb6f8caf80a9a9f46f96490340b962707",
+    "note": "Optional, separate user action in macOS only. No installer or VLC binary is bundled. The desktop helper requires VideoLAN signature, minimum version and system approval. Does not change defaults."
   }
 ]

@@ -72,11 +72,15 @@ namespace TwinBoot {
         }
         root=Location(root,automatic);
         Directory.CreateDirectory(root);Util.CheckDir(root);
+        string offline=start?SourceSet.Offline(AppDomain.CurrentDomain.BaseDirectory):null;
         string source=Path.Combine(root,Pin.Name);
         if(!File.Exists(source)){
             string bin=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,Pin.Name);
             if(File.Exists(bin))source=bin;
-            else source=GitFetch.Download(Path.Combine(root,"Components"),"双盘引导助手 "+Pin.Version,Urls,Pin.Bytes,Pin.Digest,false,job.Range(0,84));
+            else {
+                Util.Require(offline==null,"离线资料旁缺少本版运行包。请保留启动器、运行包与 N24Offline，或另建目录单独运行联网版。");
+                source=GitFetch.Download(Path.Combine(root,"Components"),"双盘引导助手 "+Pin.Version,Urls,Pin.Bytes,Pin.Digest,false,job.Range(0,84));
+            }
         }
         job.Say(85,"验证发行版与文件清单…");
         var files=Unpack(source);
@@ -104,6 +108,8 @@ namespace TwinBoot {
             string app=Path.Combine(dir,Tool);
             var si=new ProcessStartInfo{FileName=app,WorkingDirectory=dir,UseShellExecute=false};
             si.EnvironmentVariables.Remove("N24_START");
+            si.EnvironmentVariables.Remove("N24_USB_SOURCES");
+            if(offline!=null)si.EnvironmentVariables["N24_USB_SOURCES"]=offline;
             if(automatic){si.EnvironmentVariables["N24_START"]=Pin.Version;si.Arguments="--prepare "+Util.Q(root);}
             si.EnvironmentVariables["N24_WORK"]=root;
             using(var handle=Util.Read(app)){
@@ -205,8 +211,8 @@ namespace TwinBoot {
                     int rc=await Task.Run(()=>LaunchSata.Elevate("--sata-layout "+source.Key));
                     Status.Text="已返回。若已完成分区，可再次选择 SATA 继续准备。";
                     if(rc==0||rc==1)return;
-                    bool rebar=rc>=128;
-                    int ch=rc-(rebar?128:0);
+                    bool rebar=source.Preference.Rebar;
+                    int ch=rc;
                     Util.Require(ch>=65&&ch<=90,"未收到有效的安装分区确认。");
                     Status.Text="复核分区凭据与挂载关系…";
                     var plan=await Task.Run(()=>{

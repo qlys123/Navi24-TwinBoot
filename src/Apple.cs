@@ -177,29 +177,91 @@ namespace TwinBoot {
         string expected="bytes "+pos+"-"+(pos+n-1)+"/"+total;
         Util.Require(status==206 && String.Equals(value,expected,StringComparison.OrdinalIgnoreCase) && (length==-1||length==n),"服务器未按请求返回指定区间。已保留有效片段，可换网络重试。");
     }
-    static void GetChunk(Link link,Chunk c,long total,byte[] data,Job job) {
-        int filled=0,truncated=0;
-        while(filled<c.Length) {
-            job.Poll();
-            int len=Math.Min(c.Length-filled,link.Ticket==null?10485760:1048576);
-            long start=c.Start+filled;
-            var req=Request(link.Url,link.Ticket,120000);
-            req.AddRange(start,start+len-1);
-            if(link.Ticket!=null)req.KeepAlive=false;
-            using(job.Token.Register(()=>req.Abort()))
-            using(var rsp=(HttpWebResponse)req.GetResponse()){
-                CheckRange(start,len,total,(int)rsp.StatusCode,rsp.Headers[HttpResponseHeader.ContentRange],rsp.ContentLength);
-                using(var s=rsp.GetResponseStream()){
-                    int stop=filled+len;
-                    while(filled<stop) {
-                        job.Poll();int n=s.Read(data,filled,Math.Min(131072,stop-filled));
-                        if(n==0)break;filled+=n;
+    internal delegate int RangeRead(long start,int count,byte[] dest,int offset);
+    static bool Transient(WebException ex){
+        var r=ex.Response as HttpWebResponse;
+        if(r!=null){
+            int code=(int)r.StatusCode;
+            return code==408||code==429||code==500||code==502||code==503||code==504;
+        }
+        return ex.Status==WebExceptionStatus.ConnectFailure||ex.Status==WebExceptionStatus.NameResolutionFailure||
+          ex.Status==WebExceptionStatus.ReceiveFailure||ex.Status==WebExceptionStatus.SendFailure||
+          ex.Status==WebExceptionStatus.ConnectionClosed||ex.Status==WebExceptionStatus.Timeout||
+          ex.Status==WebExceptionStatus.KeepAliveFailure||ex.Status==WebExceptionStatus.PipelineFailure;
+    }
+    // Only network errors are converted at the HTTP boundary. Validation and
+    // target-identity errors must escape immediately, even during a retry.
+    static int Receive(Link link,long total,long start,int len,byte[] data,int offset,Job job){
+        int got=0;
+        var req=Request(link.Url,link.Ticket,120000);
+        req.AddRange(start,start+len-1);
+        if(link.Ticket!=null)req.KeepAlive=false;
+        using(job.Token.Register(()=>req.Abort())){
+            try{
+                using(var rsp=(HttpWebResponse)req.GetResponse()){
+                    CheckRange(start,len,total,(int)rsp.StatusCode,rsp.Headers[HttpResponseHeader.ContentRange],rsp.ContentLength);
+                    using(var s=rsp.GetResponseStream()){
+                        while(got<len){
+                            job.Poll();
+                            int n;try{n=s.Read(data,offset+got,Math.Min(131072,len-got));}
+                            catch(IOException){job.Poll();return got;}
+                            if(n==0)break;got+=n;
+                        }
+                        if(got==len)Util.Require(s.ReadByte()==-1,"返回分段超长。");
                     }
-                    if(filled==stop)Util.Require(s.ReadByte()==-1,"返回分段超长。");
-                    else Util.Require(filled>stop-len && ++truncated<48,"分段传输提前结束，收到 "+(filled-stop+len)+" / "+len+" 字节。");
                 }
+                return got;
+            }catch(WebException ex){
+                bool retry=Transient(ex);if(ex.Response!=null)ex.Response.Close();
+                job.Poll();if(!retry)throw;
+                return got==len?0:got;
             }
         }
+    }
+    // Resume at the first unreceived byte, shrink the HTTP window, then
+    // gradually restore throughput. Only the complete signed chunk is accepted.
+    internal static void Transfer(Chunk c,long total,int window,byte[] data,Job job,RangeRead receive,Action<int> backoff){
+        Util.Require(c!=null&&c.Length>0&&c.Length<=33554432&&c.Start>=0&&c.Start<=total-c.Length&&
+            data!=null&&data.Length>=c.Length&&window>=65536&&window<=10485760,"分段参数无效。");
+        int pos=0,limit=window,stalls=0,shorts=0;
+        while(pos<c.Length){
+            job.Poll();
+            int n=Math.Min(c.Length-pos,limit);
+            int count=receive(c.Start+pos,n,data,pos);
+            job.Poll();
+            Util.Require(count>=0&&count<=n,"收到的分段长度无效。");
+            pos+=count;
+            if(count==n){limit=Math.Min(limit*2,window);stalls=0;continue;}
+            Util.Require(++shorts<=48,"Apple 数据多次被截短。请保留进度，换网络或使用离线资料。");
+            limit=Math.Max(65536,limit/2);
+            if(count>0){stalls=0;continue;}
+            Util.Require(++stalls<=4,"Apple 服务多次没有返回分段内容。请保留进度重试，或使用完整离线包。");
+            // No retries on incorrect ranges, signature failure or cancellation.
+            if(job.Progress!=null&&job.LogPath==null)job.Tick((int)((long)pos*100/c.Length),"Apple 暂未返回数据，缩小区间重试 "+stalls+" / 4。");
+            backoff(300<<(stalls-1));job.Poll();
+        }
+    }
+    static void GetChunk(Link link,Chunk c,long total,byte[] data,Job job) {
+        Transfer(c,total,link.Ticket==null?10485760:1048576,data,job,
+            (start,len,bytes,offset)=>Receive(link,total,start,len,bytes,offset,job),ms=>job.Token.WaitHandle.WaitOne(ms));
+    }
+    static T Metadata<T>(Func<T> get,Job job) {
+        for(int attempt=0;;attempt++){
+            job.Poll();try{return get();}
+            catch(WebException e){
+                bool retry=Transient(e);if(e.Response!=null)e.Response.Close();
+                job.Poll();if(!retry||attempt>=2)throw;
+                if(job.Token.WaitHandle.WaitOne(750<<attempt))job.Poll();
+            }
+        }
+    }
+    static Link RecoverySource(Job job,out byte[] list){
+        byte[] raw=null;
+        var link=Metadata(()=>RecoveryLink(job,out raw),job);list=raw;return link;
+    }
+    static void ConfirmPackage(Job job){
+        var integrity=Metadata(()=>{string ck;return Small(Request(PackageUrl+".integrityDataV1",null,35000),2000000,out ck,job);},job);
+        Util.Require(Util.Sha(integrity)==ManifestSha256,"Apple 完整包清单已经变化，没有写入。");
     }
 
     internal delegate void Reader(int index,Chunk c,byte[] buffer,Job job);
@@ -269,9 +331,7 @@ namespace TwinBoot {
     }
 #endif
     internal static Reader OfficialReader(Job job){
-        string ck;
-        var integrity=Small(Request(PackageUrl+".integrityDataV1",null,35000),2000000,out ck,job);
-        Util.Require(Util.Sha(integrity)==ManifestSha256,"Apple 完整包清单已经变化，没有写入。");
+        ConfirmPackage(job);
         var link=new Link(PackageUrl,null);
         return (i,c,b,j)=>GetChunk(link,c,PackageBytes,b,j);
     }
@@ -288,14 +348,14 @@ namespace TwinBoot {
     internal static long Probe(Job job) {
         job.Say(0,"Apple 恢复服务   ·   签名清单及首段");
         byte[] raw;
-        var link=RecoveryLink(job,out raw);
+        var link=RecoverySource(job,out raw);
         var r=Manifest.Recovery(raw,Modulus());var first=r.Chunks[0];
         var data=new byte[first.Length];
-        GetChunk(link,first,r.Total,data,job);
+        GetChunk(link,first,r.Total,data,job.Range(0,43));
         Util.Require(r.Matches(0,data),"Apple 恢复首段与固定清单不符。");
         job.Say(45,"Apple 完整安装包   ·   核验清单和下载区间");
         var p=Package();int last=p.Chunks.Count-1;var tail=p.Chunks[last];
-        data=new byte[tail.Length];OfficialReader(job)(last,tail,data,job);
+        data=new byte[tail.Length];OfficialReader(job)(last,tail,data,job.Range(45,98));
         Util.Require(p.Matches(last,data),"完整安装包的远端分段不匹配。");
         job.Say(100,"已核对两个 Apple 来源与抽样片段。下载中将逐段复核。");
         return first.Length+tail.Length;
@@ -308,11 +368,8 @@ namespace TwinBoot {
         if(File.Exists(list)&&File.Exists(dmg)){
             using(var f=Util.Read(dmg))ReadCnk(list).Verify(f,recovery);
         }else{
-            byte[] raw=null;Link link=null;
             recovery.Say(0,"连接 Apple 恢复服务，获取签名分段清单。");
-            for(int i=0;i<3;i++){
-                try {link=RecoveryLink(job,out raw);break;} catch(WebException){job.Poll();if(i==2)throw;job.Token.WaitHandle.WaitOne((i+1)*1200);}
-            }
+            byte[] raw;var link=RecoverySource(job,out raw);
             Manifest plan=Manifest.Recovery(raw,Modulus());
             if(!File.Exists(list))Util.Save(list,raw);else ReadCnk(list);
             recovery.Say(0,"恢复清单签名有效，开始接收 "+Util.Size(plan.Total)+"。");
@@ -321,9 +378,8 @@ namespace TwinBoot {
         if(!full)return;
         var m=Package();string target=Path.Combine(root,FullFile);var packJob=job.Range(7,100);
         if(!File.Exists(target)){
-            string ck;packJob.Say(0,"核对 Apple 完整包清单 · 142-82567");
-            var integrity=Small(Request(PackageUrl+".integrityDataV1",null,35000),2000000,out ck,job);
-            Util.Require(Util.Sha(integrity)==ManifestSha256,"Apple 最新清单与已固定清单不符，停止获取。");
+            packJob.Say(0,"核对 Apple 完整包清单 · 142-82567");
+            ConfirmPackage(job);
         }
         var pkg=new Link(PackageUrl,null);
         Fetch(target,m,(i,c,b,j)=>GetChunk(pkg,c,m.Total,b,j),packJob,5);

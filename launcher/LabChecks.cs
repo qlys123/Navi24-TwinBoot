@@ -62,32 +62,36 @@ namespace TwinBoot {
         usb.Parts[0].Protected=true;No(()=>Portable.CheckDestination(h.Disks,@"U:\Ready"),"protected work volume");
         usb.Parts[0].Protected=false;usb.Model="Samsung PM9A1";No(()=>Portable.CheckDestination(h.Disks,@"U:\Ready"),"PM9A1 remains protected");
         var all=FixedGroup.All();
-        Yes(all.Count==13&&all.All(g=>g.Needed(h)),"full driver list");
-        h.Devices.Clear();Yes(all.Count(g=>g.Needed(h))==8,"unmatched optional drivers omitted");
+        Yes(all.Count==14&&all.All(g=>g.Needed(h)),"full driver list");
+        h.Devices.Clear();Yes(all.Count(g=>g.Needed(h))==9,"unmatched optional drivers omitted");
         Yes(Apple.Package().Chunks.Count==1493&&Apple.Package().Total==Apple.PackageBytes,"preflight uses fixed Apple chunk map");
     }
     static void Pref(string where){
         string dir=Util.Fresh(where,"Preferences"),file=Path.Combine(dir,Support.Preference);
-        Util.Text(Path.Combine(dir,Support.Available),"ABRTWF\n");
+        Util.Text(Path.Combine(dir,Support.Available),"ABRTWFSMCLKH\n");
         Action pass=()=>{};
-        Yes(Support.ReadMode(dir,"ABRTWF")=="","absent mode uses firmware default");
+        Yes(Support.ReadMode(dir,"ABRTWFSMCLKH")=="","absent mode uses firmware default");
         string old="";
-        foreach(var letter in new[]{"A","B","R","W","F","T","A"}){
+        foreach(var letter in new[]{"A","B","R","W","F","T","S","M","C","L","K","H","A"}){
             byte[] before=File.Exists(file)?File.ReadAllBytes(file):null;
-            Support.Commit(dir,"ABRTWF",old,letter,pass);var data=File.ReadAllBytes(file);
-            Yes(data.Length==10&&Support.ReadMode(dir,"ABRTWF")==letter&&(before==null||Enumerable.Range(0,10).Count(k=>before[k]!=data[k])==1),"only selection byte changed or created "+letter);
+            Support.Commit(dir,"ABRTWFSMCLKH",old,letter,pass);var data=File.ReadAllBytes(file);
+            Yes(data.Length==10&&Support.ReadMode(dir,"ABRTWFSMCLKH")==letter&&(before==null||Enumerable.Range(0,10).Count(k=>before[k]!=data[k])==1),"only selection byte changed or created "+letter);
             old=letter;
         }
         string hash=Util.ShaFile(file);
-        No(()=>Support.Commit(dir,"ABRTWF","A","Z",pass),"unknown choice");
-        No(()=>Support.Commit(dir,"ABRTWF","W","T",pass),"concurrent update");
+        No(()=>Support.Commit(dir,"ABRTWFSMCLKH","A","Z",pass),"unknown choice");
+        No(()=>Support.Commit(dir,"ABRTWFSMCLKH","W","T",pass),"concurrent update");
         No(()=>Support.Commit(dir,"AB","A","F",pass),"unsupported radio");
-        No(()=>Support.Commit(dir,"ABRTWF","A","A\n",pass),"multicharacter choice");
-        int tick=0;No(()=>Support.Commit(dir,"ABRTWF","A","F",()=>{if(++tick==2)throw new InvalidDataException("changed");}),"changed device before commit");
+        No(()=>Support.Commit(dir,"ABRTWFSMCLKH","A","A\n",pass),"multicharacter choice");
+        int tick=0;No(()=>Support.Commit(dir,"ABRTWFSMCLKH","A","F",()=>{if(++tick==2)throw new InvalidDataException("changed");}),"changed device before commit");
         Yes(hash==Util.ShaFile(file),"old preference retained after rejection");
         var foreign=Util.Fresh(where,"Unreadable");
         Util.Text(Path.Combine(foreign,Support.Available),"AB\n");Util.Text(Path.Combine(foreign,Support.Preference),"N24MODE=R\n");
         No(()=>Support.ReadMode(foreign,"AB"),"previous choice invalid");
+        foreach(bool wired in new[]{false,true})foreach(bool wifi in new[]{false,true})foreach(bool audio in new[]{false,true}){
+            string v=SataReview.Menu(wired,wifi,audio);
+            Yes(Support.Values.Contains(v)&&v.Contains("SM")&&v.Contains("CL")==audio&&v.Contains("KH")==wired,"menu "+v);
+        }
         var badmenu=Util.Fresh(where,"ForeignMenu");Util.Text(Path.Combine(badmenu,Support.Available),"ABW\n");
         No(()=>Support.ReadAllowed(badmenu),"unknown menu");
         No(()=>Support.ReadBack(dir,new Job()),"missing recovery scripts");
@@ -144,13 +148,80 @@ namespace TwinBoot {
         string version=Directory.CreateDirectory(Path.Combine(root,Portable.Label)).FullName;
         No(()=>Portable.Build(version,root,"missing",new Job()),"refuse foreign unmarked directory");
     }
+    static void Ranges(){
+        const int size=1835573;
+        var c=new Chunk{Start=11990000000L,Length=size};
+        long total=c.Start+size;
+        var target=new byte[size];
+        byte[] good=new byte[size];new Random(19).NextBytes(good);
+        var wait=new List<int>();var counts=new List<int>();int offset=0;
+        Apple.Transfer(c,total,1048576,target,new Job(),(p,n,b,o)=>{
+            if(p!=c.Start+offset||o!=offset||p+n>total)throw new Exception("offset lost");
+            counts.Add(n);
+            if(counts.Count==1||counts.Count==3||counts.Count==4)return 0;
+            int k=counts.Count==2?8473:n;
+            Array.Copy(good,o,b,o,k);offset+=k;return k;
+        },wait.Add);
+        Yes(good.SequenceEqual(target),"empty responses and a short range resume at the first missing byte");
+        Yes(counts.Take(6).SequenceEqual(new[]{1048576,524288,262144,131072,65536,131072}),"window reduction and gradual recovery");
+        Yes(wait.SequenceEqual(new[]{300,300,600}),"stall backoff resets on actual progress");
+        int calls=0;Apple.RangeRead zero=(p,n,b,o)=>{calls++;return 0;};
+        No(()=>Apple.Transfer(c,total,1048576,target,new Job(),zero,ms=>{}),"stalls capped");
+        Yes(calls==5,"one request plus four retries for zero-length body");
+        calls=0;
+        No(()=>Apple.Transfer(c,total,1048576,target,new Job(),(p,n,b,o)=>{calls++;return 1;},ms=>{}),"trickle bounded");
+        Yes(calls==49,"bounded short responses");
+        No(()=>Apple.Transfer(c,total,1048576,target,new Job(),(p,n,b,o)=>n+1,ms=>{}),"long chunk refused");
+        No(()=>Apple.Transfer(c,total,1048576,target,new Job(),(p,n,b,o)=>-2,ms=>{}),"negative count refused");
+        No(()=>Apple.Transfer(c,total-1,1048576,target,new Job(),zero,ms=>{}),"range beyond package");
+        No(()=>Apple.Transfer(c,total,1048576,new byte[2],new Job(),zero,ms=>{}),"short buffer");
+        No(()=>Apple.Transfer(c,total,0,target,new Job(),zero,ms=>{}),"invalid window");
+        calls=0;
+        No(()=>Apple.Transfer(c,total,1048576,target,new Job(),(p,n,b,o)=>{calls++;Apple.CheckRange(p,n,total,200,"",n);return n;},ms=>{}),"HTTP 200 instead of 206");
+        Yes(calls==1,"incorrect Content-Range does not advance or retry here");
+        calls=0;
+        using(var ct=new CancellationTokenSource()){
+            bool stopped=false;
+            try{Apple.Transfer(c,total,1048576,target,new Job{Token=ct.Token},zero,ms=>ct.Cancel());}
+            catch(OperationCanceledException){stopped=true;}
+            Yes(stopped&&calls==1,"cancel during backoff prevents all remaining requests");
+        }
+        calls=0;
+        No(()=>Apple.Transfer(c,total,65536,target,new Job{Guard=()=>{if(calls==1)throw new InvalidDataException("disk changed");}},zero,ms=>{}),"disk guard stops retry");
+        Yes(calls==1,"guard cannot be bypassed by retry");
+        var random=new Random(47);
+        for(int t=0;t<172;t++){
+            int count=random.Next(1,630000);var section=new Chunk{Start=4294967297L,Length=count};int ncall=0;
+            var bytes=new byte[count];
+            Apple.Transfer(section,section.Start+count,t%2==0?1048576:10485760,bytes,new Job(),(p,n,b,o)=>{
+                if(p!=section.Start+o)throw new Exception("bad offset");
+                ncall++;
+                if(ncall%3==0)return 0;
+                int sizeHere=ncall%4==0?n:random.Next(n/2,n+1);Array.Copy(good,o,b,o,sizeHere);return sizeHere;
+            },ms=>{});
+            if(!bytes.SequenceEqual(good.Take(count)))throw new Exception("random transfer mismatch");
+        }
+        Yes(true,"172 seeded fragmentation patterns including tails above 4 GiB");
+    }
     public static bool Handles(string action){
-        return new[]{"gates","sources","checkpack","makepack","checkstage","probeapple","localstatus","autokit","stagesample"}.Contains(action);
+        return new[]{"hardware","usbhost","gates","ranges","sources","checkpack","makepack","checkstage","probeapple","localstatus","autokit","stagesample"}.Contains(action);
     }
     internal static int Run(string path,string action){
         int last=-10;
         var job=new Job{Progress=(p,msg)=>{if(p>=last+5||p==100){Console.WriteLine(p+" "+msg);last=p;}}};
+        if(action=="hardware")return BoardCases.Run(path);
         if(action=="gates"){Gates();Pref(path);SourceTests(path);}
+        else if(action=="usbhost"){
+            var hw=Inventory.Scan(false);
+            var v=RootPorts.Capture(hw);
+            Console.WriteLine("Read-only USB root queries, no storage inventory. PCI controller count="+hw.Controllers.Count);
+            foreach(var hub in v.Roots){
+                Console.WriteLine("root ports="+hub.Count+" complete responses="+hub.Ports.Count+" paired="+hub.Ports.Count(p=>p.Companion!=0)+" type-c="+hub.Ports.Count(p=>p.IsC)+" internal-flag="+hub.Ports.Count(p=>!p.External));
+            }
+            Console.WriteLine("Policy-eligible controllers="+v.Valid+" logical ports="+v.Proposed.Count+" observed devices="+hw.Ports.Count);
+            Yes(v.Roots.Any(m=>m.Count>0&&m.Count==m.Ports.Count),"system reported at least one complete xHCI root");
+        }
+        else if(action=="ranges")Ranges();
         else if(action=="probeapple"){long bytes=Apple.Probe(job);Yes(bytes>0&&bytes<25000000,"verified sample ranges "+bytes);}
         else if(action=="localstatus"){
             var a=Assessment.Current();Console.WriteLine("Only counts: checks "+a.Lines.Count+" unmet "+a.Issues.Count);
@@ -159,21 +230,21 @@ namespace TwinBoot {
         else if(action=="sources"){
             using(var src=new SourceSet()){
                 src.GetGroups(Sample(),job);
-                Yes(src.Drivers.Count==13,"all 13 anonymous upstream driver archives held in memory");
+                Yes(src.Drivers.Count==14,"all 14 anonymous upstream driver archives held in memory");
                 var kit=Path.Combine(Util.Fresh(path,"SimCache"),SataPlan.Kit);src.Runtime=SourceSet.Archive(SourceSet.Home,job);
-                src.Seed(kit,job,()=>{});Yes(Directory.GetFiles(Path.Combine(kit,"Components"),"*.blob").Length==13,"preflight seed readback");
+                src.Seed(kit,job,()=>{});Yes(Directory.GetFiles(Path.Combine(kit,"Components"),"*.blob").Length==14,"preflight seed readback");
             }
         }else if(action=="checkpack"){
             using(var src=new SourceSet()){
                 src.Local=path;src.GetGroups(null,job.Range(0,10));src.CheckApple(path,job.Range(10,100));
-                Yes(src.Drivers.Count==13,"offline SHA, CNKL and XAR plus all 13 driver groups");
+                Yes(src.Drivers.Count==14,"offline SHA, CNKL and XAR plus all 14 driver groups");
             }
         }else if(action=="checkstage"){
             Support.ReadBack(path,job);Yes(true,"post-provision readback of complete file-only test media");
         }else if(action=="stagesample"){
             using(var src=new SourceSet()){
                 src.Check(path,null,job);
-                Yes(src.Drivers.Count==13&&src.Runtime.Length==Pin.Bytes,"launcher preflight received fully verified payload");
+                Yes(src.Drivers.Count==14&&src.Runtime.Length==Pin.Bytes,"launcher preflight received fully verified payload");
             }
         }else{
             var sub=Path.Combine(path,"output");
@@ -187,11 +258,11 @@ namespace TwinBoot {
     }
     internal static void Views(string folder){
         Action<Window,string,int,int> shot=(w,n,x,y)=>LauncherTests.Shot(w,Path.Combine(folder,n+".png"),x,y);
-        var c=new Bench(PageKind.Check);c.Describe(Assessment.Inspect(Sample(),null));shot(c.Window,"Check",784,704);
+        BoardCases.View(shot);
         var bad=Sample();bad.Cards[0].VRamMiB=0;
         var failed=new Bench(PageKind.Check);failed.Describe(Assessment.Inspect(bad,"未确认固件处于兼容模式。"));shot(failed.Window,"Blocked",780,700);
         var pack=new Bench(PageKind.Portable);shot(pack.Window,"Portable",760,653);
-        var mgr=new Bench(PageKind.Service);mgr.Describe(new Support{Plan=LauncherTests.Mock(true),Modes="ABRTWF",Mode="W"});
+        var mgr=new Bench(PageKind.Service);mgr.Describe(new Support{Plan=LauncherTests.Mock(true),Modes="ABRTWFSMCLKH",Mode="W"});
         shot(mgr.Window,"Manage",784,672);shot(mgr.Window,"ManageSmall",576,520);
     }
  }

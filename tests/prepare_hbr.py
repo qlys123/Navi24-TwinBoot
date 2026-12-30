@@ -95,7 +95,15 @@ for a in z.namelist():
  if q not in ('driver.cpp','start_values.hpp') and not (q.startswith('test/') and q.endswith(('.hpp','.h'))):continue
  p=out/q
  assert p.resolve().is_relative_to(out)
- p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(z.read(a))
+ p.parent.mkdir(parents=True,exist_ok=True)
+ source=z.read(a)
+ if q=='driver.cpp':
+  # The Windows test CRT uses 32-bit long and 64-bit size_t. Change
+  # the mock logger format only. The pinned production kext is untouched.
+  old=b'LOG("%lu changes made", count);'
+  assert source.count(old)==1
+  source=source.replace(old,b'LOG("%zu changes made", count);')
+ p.write_bytes(source)
 shutil.copyfile(project/'tests/HbrReadOnly.cpp',out/'HbrReadOnly.cpp')
 tables()
 kc(sys.argv[2],'recovery','6f6993924597bf4723af0da0b38eb46e43cf27dcf0031fbadf09b8d027f2681d')

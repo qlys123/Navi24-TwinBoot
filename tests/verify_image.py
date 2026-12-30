@@ -125,17 +125,18 @@ def audit(path):
     pe=get(key);i=u32(pe,60);require(pe[:2]==b'MZ' and pe[i:i+4]==b'PE\0\0' and u16(pe,i+4)==0x8664 and u16(pe,i+92) in [10,11,12],'PE32+ '+key)
   want_efi={k:v for k,v in hashes.items() if k.startswith('EFI/')}
   require({l[66:]:l[:64] for l in get('EFI.SHA256').decode().splitlines()}==want_efi,'EFI manifest')
-  require(set(['EFI/BOOT/BOOTX64.EFI','EFI/OC/config.plist','EFI/N24B/config.plist'])<=files.keys(),'launcher')
+  require(set(['EFI/BOOT/BOOTX64.EFI','EFI/OC/config.plist','EFI/N24B/config.plist','EFI/N24S/config.plist','EFI/N24M/config.plist'])<=files.keys(),'launcher')
   require(get('EFI/BOOT/.contentVisibility')==b'Disabled','self chain protection')
-  require(all(p in files for p in ('Desktop.command','Independent.command','N24/Windows.app/Contents/MacOS/ToWindows','N24/N24Probe','Verify.command','N24/guard.sh')),'desktop utilities')
+  require(all(p in files for p in ('Desktop.command','Independent.command','N24/Windows.app/Contents/MacOS/ToWindows','N24/N24Probe','Verify.command','N24/devices.sh','N24/Devices.awk','N24/Player.command','N24/guard.sh')),'desktop utilities')
   if mode==2:
    require(hashes['N24FULL/Assistant.cpio']=='2ba4b9e0b649bc2791c726006fd694753dfa5d528ba924df46d1671bb5595f40','exact CPIO')
    print('CPIO OK  verified 24H350 installation application archive')
-  for pair in [('N24R','N24T'),('N24W','N24F')]:
-   require(len({('EFI/'+k+'/config.plist') in files for k in pair})==1,'wireless pair')
+  for pair in [('N24R','N24T'),('N24W','N24F'),('N24C','N24L'),('N24K','N24H'),('N24R','N24H')]:
+   require(len({('EFI/'+k+'/config.plist') in files for k in pair})==1,'paired profiles')
   for leaf,target in [('Probe','N24/N24Probe'),('App','N24/Windows.app/Contents/MacOS/ToWindows')]:
    require(get('N24/'+leaf+'.sha').decode().strip()==hashes[target],'macOS native helper digest')
   identities=set()
+  profiles={}
   for name in sorted(k for k in files if k.startswith('EFI/') and k.endswith('/config.plist')):
    parent=name[:-12]
    c=plistlib.loads(get(name))
@@ -155,14 +156,27 @@ def audit(path):
     base=parent+'Kexts/'+obj['BundlePath']+'/'
     pl=plistlib.loads(get(base+obj['PlistPath']))
     if obj['ExecutablePath']:require(base+obj['ExecutablePath'] in files,'missing exec')
-   require(('HackbookRadeon.kext' in kexts)==(parent not in ('EFI/OC/','EFI/N24T/','EFI/N24F/')) and ('WhateverGreen.kext' in kexts)==(parent in ('EFI/OC/','EFI/N24T/','EFI/N24F/')),'GPU conflict')
+   code='A' if parent=='EFI/OC/' else parent[-2]
+   require(code in 'ABRTWFSMCLKH' and code not in profiles and (code=='A' or parent=='EFI/N24'+code+'/'),'profile name')
+   args=c['NVRAM']['Add']['7C436110-AB2A-4BBB-A880-FE41995C9F82']['boot-args'].split()
+   basic=code in 'ATFSMCK'
+   require(('HackbookRadeon.kext' in kexts)!=basic and ('WhateverGreen.kext' in kexts)==basic and ('-radvesa' in args)==basic,'GPU conflict')
+   require(('-rtbtlefix' in args)==(code in 'KH'),'BLE workaround')
+   require(('AirportRTW.kext' in kexts)==(code in 'WF'),'wireless scope')
+   require(('RealtekBTPatcher.kext' in kexts)==(code in 'RTKH' or (code in 'WF' and 'EFI/N24R/config.plist' in files)),'Bluetooth scope')
+   if code in 'SM': require(kexts==['Lilu.kext','VirtualSMC.kext','WhateverGreen.kext'],'minimal extras')
+   if code in 'ACSM': require('B550Ports.kext' not in kexts,'stock USB fallback')
+   profiles[code]=(c['Booter']['Quirks']['SetupVirtualMap'],[a for a in args if a.startswith('alcid=')])
    if parent in ('EFI/N24W/','EFI/N24F/'):require('AirportRTW.kext' in kexts and 'AMFIPass.kext' not in kexts,'wireless isolation')
-   if parent in ('EFI/N24R/','EFI/N24T/'):
+   if 'RealtekBTPatcher.kext' in kexts:
     require([x for x in kexts if x.startswith(('Realtek','BlueTool'))]==['RealtekBluetoothFirmware.kext','BlueToolFixup.kext','RealtekBTPatcher.kext'],'radio dependencies')
    for key,loc in [('UEFI','Drivers'),('ACPI','ACPI')]:
     for obj in c[key]['Drivers' if key=='UEFI' else 'Add']:
      require(not obj['Enabled'] or parent+loc+'/'+obj['Path'] in files,loc+' reference')
    print('PROFILE OK',parent,', '.join(kexts))
+  require(profiles['A'][0]==profiles['S'][0]!=profiles['M'][0] and not profiles['M'][1] and not profiles['S'][1],'minimal map')
+  require(('C' in profiles)==bool(profiles['A'][1]),'alternate audio availability')
+  if 'C' in profiles:require(profiles['A'][1]==profiles['B'][1]!=profiles['C'][1]==profiles['L'][1] and len(profiles['C'][1])==1,'alternate audio layout')
   require(len(identities)==1,'different machine identities')
   print('PASS  Independent on-disk structure and content only. No target hardware claims.')
 if __name__=='__main__':audit(sys.argv[1])

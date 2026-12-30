@@ -36,6 +36,25 @@ namespace TwinBoot {
             foreach(var b in parts)w.Write(b);w.Flush();File.WriteAllBytes(path,s.ToArray());
         }
     }
+    internal static int Pack(string pack) {
+        if(Application.Current==null)new Application();
+        Environment.SetEnvironmentVariable("N24_USB_SOURCES",pack);
+        var wizard=new Wizard();
+        var opt=wizard.Read();
+        Util.Require(!opt.Download&&opt.OfflineComponents==Path.Combine(pack,"Components")&&
+            opt.RecoveryFolder==Path.Combine(pack,"Apple-24H350")&&opt.PackagePath==Path.Combine(opt.RecoveryFolder,Apple.FullFile)
+            &&Environment.GetEnvironmentVariable("N24_USB_SOURCES")==null,"USB offline source selection");
+        int bad=0;
+        foreach(var name in new[]{@"\\invalid\N24Offline",@"..\N24Offline",
+            Path.Combine(pack,"..","N24Offline"),Path.Combine(pack,"Bad"),pack+":stream",""}){
+            try{Wizard.Sources(name);}catch(Exception){bad++;}
+        }
+        Util.Require(bad==6,"USB local path acceptance");
+        var normal=new Wizard();
+        Util.Require(normal.Read().OfflineComponents==null,"pack retained across wizards");
+        Console.WriteLine("PASS  USB wizard offline source, six invalid paths, no inheritance. No USB or network access.");
+        return 0;
+    }
     internal static int Run(string dest) {
         if(Application.Current==null)new Application();
         Directory.CreateDirectory(dest);

@@ -3,9 +3,31 @@ using System.IO;
 using System.Linq;
 namespace TwinBoot {
  internal static class Tests {
+    // Intercept the actual download APIs used by the runtime, in this test process only.
+    sealed class NoDownloads : System.Net.IWebRequestCreate {
+        int calls;
+        public System.Net.WebRequest Create(Uri url){
+            System.Threading.Interlocked.Increment(ref calls);throw new InvalidDataException("Unexpected transfer in offline test");
+        }
+        internal static void Enable(){
+            var block=new NoDownloads();
+            foreach(var url in new[]{"https://github.com/","https://api.github.com/","https://raw.githubusercontent.com/",
+                "https://osrecovery.apple.com/","https://swcdn.apple.com/","https://oscdn.apple.com/","http://oscdn.apple.com/"}){
+                Util.Require(System.Net.WebRequest.RegisterPrefix(url,block),"request intercept");
+                try{System.Net.WebRequest.Create(new Uri(url+"offline-self-test"));}catch(InvalidDataException){continue;}
+                throw new InvalidDataException("WebRequest guard did not fire");
+            }
+            Util.Require(block.calls==7,"test intercept");block.calls=0;
+            AppDomain.CurrentDomain.ProcessExit+=delegate{if(block.calls!=0)Environment.ExitCode=1;};
+            Console.WriteLine("Offline test process blocks all seven permitted transfer origins.");
+        }
+    }
     [STAThread]
     public static int Main(string[] args) {
         try{
+            if(args.Length==3&&(args[0]=="satamapped"||args[0]=="sataoffline")||args.Length==2&&args[1]=="usbpack")NoDownloads.Enable();
+            if(args.Length==3&&args[0]=="boardmatrix")return BoardMatrix.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]));
+            if(args.Length==3&&args[0]=="satamapped")return SataMedia.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]),null,Path.GetFullPath(args[2]),true);
             if(args.Length==2&&args[0]=="satapins")return SataMedia.CheckFiles(Path.GetFullPath(args[1]));
             if(args.Length==3&&args[0]=="sataoffline")return SataMedia.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]),null,Path.GetFullPath(args[2]));
             if(args.Length==2&&args[0]=="satamap")return FatImage.SataMap(Path.GetFullPath(args[1]));
@@ -14,6 +36,7 @@ namespace TwinBoot {
             if(args.Length==1&&args[0]=="satacases")return SataCases.Run();
             if(args.Length>=2&&args[1]=="safety")return Safety.Run(args[0],args.Length>2?args[2]:null);
             if(args.Length==4&&args[1]=="media")return Safety.Media(args[0],args[2],args[3]);
+            if(args.Length==2&&args[1]=="usbpack")return Views.Pack(Path.GetFullPath(args[0]));
             if(args.Length==2&&args[1]=="render")return Views.Run(args[0]);
             if(args.Length==2&&args[1]=="icon"){Views.Icon(args[0]);return 0;}
             if(args.Length==3&&args[1]=="kit"){
@@ -37,6 +60,9 @@ namespace TwinBoot {
                 var local=Path.GetFullPath(args[2]);
                 var opt=new Options{Mode=args.Length>3?int.Parse(args[3]):1,Destination=Path.GetFullPath(args[0]),Experimental=true,Download=false,
                     RecoveryFolder=local,PackagePath=Path.Combine(local,Apple.FullFile)};
+                var parent=Directory.GetParent(local);
+                if(parent!=null&&parent.Name=="N24Offline"&&Path.GetFileName(local)=="Apple-24H350")
+                    {NoDownloads.Enable();opt.OfflineComponents=Wizard.Sources(parent.FullName);}
                 int last=-9;
                 var product=Maker.Create(opt,new Job{Progress=(percent,msg)=>{if(percent>=last+5||percent>=100){Console.WriteLine("{0,3}%  {1}",percent,msg);last=percent;}}});
                 Console.WriteLine(product.ImageFile);

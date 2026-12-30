@@ -25,16 +25,16 @@ namespace TwinBoot {
             Util.Require(Int64.TryParse(a[2],out n)&&n>=128&&n<33554432,"组件大小无效。");
             groups.Add(new FixedGroup{Label=a[1],Size=n,Hash=a[3],Urls=new[]{a[5],a[4]},Raw=a[6]=="raw"});
         }
-        Util.Require(groups.Count==13&&groups.Sum(t=>t.Size)==44386867L&&groups.Select(t=>t.Hash).Distinct().Count()==groups.Count,"组件版本或数量有误。");
+        Util.Require(groups.Count==14&&groups.Sum(t=>t.Size)==44498691L&&groups.Select(t=>t.Hash).Distinct().Count()==groups.Count,"组件版本或数量有误。");
         return groups;
     }
-    internal bool Needed(Hardware h){
+    internal bool Needed(Hardware h,BoardFit fit=null){
         if(h==null)return true;
         switch(Label){
-            case "AirportRTW":return h.Wifi&&h.Exact;
-            case "RealtekBluetoothFirmware":case "BrcmPatchRAM":return h.Bt&&h.Wifi&&h.Exact;
+            case "AirportRTW":return h.Wifi&&h.Exact&&(fit==null||fit.Wifi);
+            case "RealtekBluetoothFirmware":case "BrcmPatchRAM":return BoardFit.CanBt(h)&&(fit==null||fit.Bt);
             case "LucyRTL8125Ethernet":return h.Lan;
-            case "AppleALC":return h.Audio;
+            case "AppleALC":return h.Audio&&(fit==null||fit.AudioId!=0);
             default:return true;
         }
     }
@@ -53,8 +53,9 @@ namespace TwinBoot {
  internal sealed class SourceSet:IDisposable {
     public const string LocalName="N24Offline", SystemDir="Apple-24H350", PartsDir="Components";
     internal byte[] Runtime;
+    internal BoardFit Preference;
     internal string Local;
-    internal string Key;
+    internal string Key,Settings;
     internal readonly Dictionary<string,byte[]> Drivers=new Dictionary<string,byte[]>(StringComparer.Ordinal);
     readonly List<FileStream> held=new List<FileStream>();
     internal static string Home{get{return AppDomain.CurrentDomain.BaseDirectory;}}
@@ -105,7 +106,7 @@ namespace TwinBoot {
     }
     internal void GetGroups(Hardware h,Job j){
         string where=Local==null?null:Path.Combine(Local,PartsDir);
-        var groups=FixedGroup.All().Where(g=>Local!=null||g.Needed(h)).ToArray();
+        var groups=FixedGroup.All().Where(g=>Local!=null||g.Needed(h,Preference)).ToArray();
         int done=0;
         j.Say(0,(Local==null?"预取":"核验")+" "+groups.Length+" 组固定组件。");
         try{
@@ -158,4 +159,3 @@ namespace TwinBoot {
     public void Dispose(){foreach(var s in held)s.Dispose();held.Clear();Drivers.Clear();Runtime=null;}
  }
 }
-

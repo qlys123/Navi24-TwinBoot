@@ -81,6 +81,11 @@ namespace TwinBoot {
     public string Revision {get;set;}
     public string Cable {get;set;}
     public string GpuMaker {get;set;}
+    // Transient readiness hints only. Never accept them from imported JSON.
+    internal int ApertureMiB;
+    internal int FastBootSetting=-1;
+    internal int Hdmi,Dp,OtherDisplay;
+    internal bool WideWindow {get{return new[]{512,1024,2048,4096}.Contains(ApertureMiB);}}
     public List<Card> Cards {get;set;}
     public List<string> Devices {get;set;}
     public List<string> Controllers {get;set;}
@@ -270,6 +275,47 @@ namespace TwinBoot {
                 }finally{Marshal.Release(a);}
             }
         }finally{Marshal.FreeHGlobal(b);Marshal.Release(f);}
+    }
+    // Windows may resize a PCI window at run time. Record only its length, not
+    // an address or PnP path. The observation is a suggestion, not a BIOS read.
+    internal static int Aperture(ulong start,ulong end){
+        if(start<0x100000UL||end<start||end==UInt64.MaxValue)return 0;
+        ulong size=end-start+1;
+        if(size<128UL*1048576||size>4096UL*1048576||(size&(size-1))!=0||start%size!=0)return 0;
+        if(size>256UL*1048576&&start<0x100000000UL)return 0;
+        return (int)(size/1048576);
+    }
+    internal static void DisplayHints(Hardware h){
+        try{
+            object value=Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power","HiberbootEnabled",null);
+            if(value is int&&((int)value==1||(int)value==0))h.FastBootSetting=(int)value;
+        }catch{}
+        try{
+            int hdmi=0,dp=0,other=0;
+            Wmi(@"root\wmi","SELECT Active,VideoOutputTechnology FROM WmiMonitorConnectionParams",d=>{
+                if(!Yes(d,"Active"))return;
+                int code=(int)Num(d,"VideoOutputTechnology");
+                if(code==5)hdmi++;else if(code==10)dp++;else other++;
+            });
+            h.Hdmi=hdmi;h.Dp=dp;h.OtherDisplay=other;
+        }catch{}
+        if(!h.GpuOK)return;
+        try{
+            var matches=new List<string>();
+            Wmi(@"root\cimv2","SELECT DeviceID FROM Win32_PnPEntity WHERE ClassGuid='{4d36e968-e325-11ce-bfc1-08002be10318}'",d=>{
+                string id=Str(d,"DeviceID").ToUpperInvariant();
+                if(Regex.IsMatch(id,@"\APCI\\VEN_1002&DEV_743F[0-9A-Z_&\\]{1,180}\z"))matches.Add(id);
+            });
+            if(matches.Count!=1)return;
+            string q="ASSOCIATORS OF {Win32_PnPEntity.DeviceID=\""+matches[0].Replace("\\","\\\\")+"\"} WHERE AssocClass=Win32_PnPAllocatedResource ResultClass=Win32_DeviceMemoryAddress";
+            int largest=0;
+            Wmi(@"root\cimv2",q,d=>{
+                ulong a,z;
+                if(UInt64.TryParse(Str(d,"StartingAddress"),out a)&&UInt64.TryParse(Str(d,"EndingAddress"),out z))
+                    largest=Math.Max(largest,Aperture(a,z));
+            });
+            h.ApertureMiB=largest;
+        }catch{}
     }
     public static Hardware Scan(bool disks=true){
         var h=new Hardware();

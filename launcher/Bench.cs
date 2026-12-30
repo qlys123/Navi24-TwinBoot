@@ -65,7 +65,7 @@ namespace TwinBoot {
             Text("Title","完整离线包");Text("Lead","任意兼容的 Windows 电脑都能准备。无需选择或初始化系统目标盘。");
             Text("Section","保存到独立的本地工作盘");
             Head(homeLocal?"已发现本地资料，可核验或再复制一份":"下载一次，带到目标机使用",
-                 "macOS Sequoia 15.8.5 完整包、15.6.1 恢复环境、13 组驱动及本版启动器。");
+                 "macOS Sequoia 15.8.5 完整包、15.6.1 恢复环境、14 组驱动及本版启动器。");
             Row("容量","首次约 16.6 GB。使用 NTFS 或 exFAT，建议至少 17 GiB 可用。","#13696A");
             Row("续传","中断后再次选择同一目录。保留断点并重新核对完整包。","#13696A");
             Row("带走","完成后把整个 "+Portable.Label+" 文件夹复制到目标机。","#13696A");
@@ -82,6 +82,8 @@ namespace TwinBoot {
             };
             Folder.TextChanged+=delegate{Agree.IsChecked=false;ChooseFolder();Update();};
         }else if(page==PageKind.Check){
+            foreach(string id in new[]{"Ports","Wifi","Bt","Memory","Debug","Bar"})Option(id).Click+=delegate{Adjust();};
+            AudioList.SelectionChanged+=delegate{Adjust();};
             Text("Title","安装前体检");Text("Lead","先读取本机设备与固件状态。只有核对来源后才进入管理员选盘窗口。");
             Text("Section","本机检查结果");
             Head("正在读取本机设备","不写入分区表，不改 Windows 引导，也不上传硬件信息。");
@@ -107,7 +109,48 @@ namespace TwinBoot {
         if(kind!=PageKind.Portable)Window.Loaded+=async delegate{await Scan();};
         Window.ShowDialog();
     }
+    bool filling;
+    ComboBox AudioList {get{return Get<ComboBox>("BoardAudio");}}
+    CheckBox Option(string id){return Get<CheckBox>("Board"+id);}
+    internal BoardFit Settings(){
+        var a=Inspection;
+        if(a.Fit.Locked)return a.Fit;
+        var item=(ComboBoxItem)AudioList.SelectedItem;
+        Util.Require(item!=null,"请选择本机声卡布局。");
+        return new BoardFit{AudioId=(int)item.Tag,Bt=Option("Bt").IsChecked==true,Wifi=Option("Wifi").IsChecked==true,
+            Map=Option("Ports").IsChecked==true,Rebar=Option("Bar").IsChecked==true,Debug=Option("Debug").IsChecked==true,VirtualMap=Option("Memory").IsChecked==true};
+    }
+    void Adjust(){
+        if(filling||busy||Inspection==null||!Inspection.CanPrepare)return;
+        Agree.IsChecked=false;Update();
+        Text("BoardLine",BoardFit.Summary(Settings(),Inspection.Hardware));
+    }
+    void Populate(Assessment a){
+        Show("BoardPanel",a.CanPrepare);if(!a.CanPrepare)return;
+        filling=true;
+        try{
+            var h=a.Hardware;var fit=a.Fit;var view=a.Survey;
+            AudioList.Items.Clear();
+            foreach(int id in BoardFit.Layouts(h)){
+                var option=new ComboBoxItem{Content=BoardFit.Meaning(h,id),Tag=id};
+                AudioList.Items.Add(option);if(fit.AudioId==id)AudioList.SelectedItem=option;
+            }
+            AudioList.IsEnabled=AudioList.Items.Count>1;
+            Option("Ports").IsChecked=fit.Map;Option("Ports").IsEnabled=BoardFit.CanMap(h,view);
+            Option("Wifi").IsChecked=fit.Wifi;Option("Wifi").IsEnabled=h.Exact&&h.Wifi;
+            Option("Bt").IsChecked=fit.Bt;Option("Bt").IsEnabled=BoardFit.CanBt(h);
+            Option("Debug").IsChecked=fit.Debug;Option("Memory").IsChecked=fit.VirtualMap;Option("Bar").IsChecked=fit.Rebar;
+            Text("BoardPortHint",!BoardFit.CanMap(h,view)?
+                "缺少完整端口资料或板载蓝牙位置，保留原枚举。也可在备用镜像模式逐个采集。":
+                view.Radio!=view.Confirmed?"固件把蓝牙候选标成外接。仅在确认它来自主板后手动勾选。":
+                view.CPorts+" 个 Type-C 逻辑端口，"+view.Mirrors+" 个端口提供配对信息。每个控制器最多 15 个。");
+            Text("BoardLine",(fit.Locked?"沿用原设置    ":"")+BoardFit.Summary(fit,h));
+            Get<StackPanel>("BoardControls").IsEnabled=!fit.Locked;
+            Get<Expander>("BoardOpen").IsExpanded=false;
+        }finally{filling=false;}
+    }
     void Update(){
+        Get<Border>("BoardPanel").IsEnabled=!busy;
         bool consent=Agree.IsChecked==true;
         Agree.IsEnabled=Modes.IsEnabled=Get<Button>("Pick").IsEnabled=Folder.IsEnabled=!busy;
         Back.Content=busy?"停止":"返回";
@@ -169,7 +212,7 @@ namespace TwinBoot {
             Head("有 "+a.Issues.Count+" 项准备条件未满足","本次不分区。请先核对下方标记为“阻止”的项目。",true);
             Primary.Content="重新检测";Status("若在另一台电脑上准备，请回首页选择“制作或检查离线包”。");
         }
-        Show("Consent",a.CanPrepare);Agree.IsChecked=false;Update();
+        Populate(a);Show("Consent",a.CanPrepare);Agree.IsChecked=false;Update();
     }
     internal void Describe(Support item){
         SupportInfo=item;Rows.Children.Clear();
@@ -180,7 +223,9 @@ namespace TwinBoot {
         Row("系统区",p.SystemArea.GptType==SataPlan.Apfs?"检测到 APFS，未读取其中的用户资料。":"系统区尚未转换成 APFS。","#17676B");
         Row("校验范围","切换程序、恢复镜像、脚本、诊断工具及完整安装包四段。不会挂载隐藏 EFI。","#17676B");
         Modes.Items.Clear();
-        var all=new[]{"A   基础显示，禁用加速","B   RX 6500 XT 实验驱动","R   实验显卡 + 蓝牙","T   基础显示 + 蓝牙","W   实验显卡 + 无线","F   基础显示 + 无线"};
+        var all=new[]{"A   基础显示，禁用加速","B   RX 6500 XT 实验驱动","R   实验显卡 + 蓝牙","T   基础显示 + 蓝牙","W   实验显卡 + 无线","F   基础显示 + 无线",
+            "S   精简显示，无附加网卡和声卡","M   精简显示，备用 UEFI 映射","C   基础显示，备用声卡布局","L   实验显卡，备用声卡布局",
+            "K   基础显示，低功耗蓝牙键鼠","H   实验显卡，低功耗蓝牙键鼠"};
         foreach(string label in all)if(item.Modes.Contains(label.Substring(0,1)))Modes.Items.Add(label);
         Modes.SelectedIndex=item.Modes.IndexOf(now[0]);Show("ModesPanel",true);
         Primary.Content="保存默认入口";Status("切换默认入口不会立即重启电脑。");Update();
@@ -188,7 +233,7 @@ namespace TwinBoot {
     async Task Scan(){
         if(busy)return;
         Start(false);Inspection=null;SupportInfo=null;Rows.Children.Clear();
-        Status("只读检测中…");Show("ModesPanel",false);Show("Consent",false);
+        Show("BoardPanel",false);Status("只读检测中…");Show("ModesPanel",false);Show("Consent",false);
         try{
             if(kind==PageKind.Check)Describe(await Task.Run(()=>Assessment.Current()));
             else Describe(await Task.Run(()=>Support.Open()));
@@ -212,9 +257,11 @@ namespace TwinBoot {
                     return;
                 }
                 if(Agree.IsChecked!=true||keep==null)return;
-                Start(true);var job=Track();var old=Inspection;
+                var old=Inspection;var fit=Settings();string settings=fit.Encode(old.Hardware,old.Survey);
+                Start(true);var job=Track();
                 Status("核对本次安装来源…");
                 await Task.Run(()=>{
+                    keep.Preference=fit;
                     if(old.Plan.Empty)keep.Check(SourceSet.Home,old.Hardware,job,homeLocal);
                     else keep.Local=SourceSet.Chosen(SourceSet.Home,homeLocal);
                     keep.ConfirmLocation();
@@ -222,7 +269,9 @@ namespace TwinBoot {
                     Util.Require(now.CanPrepare,"当前设备已改变，请重新检测。");
                     old.Plan.Unchanged(now.Plan);string key=Assessment.Bind(old.Plan,old.Hardware);
                     Util.Require(key==Assessment.Bind(now.Plan,now.Hardware),"体检后的硬件发生变化。");
-                    job.Poll();keep.Key=key;
+                    BoardFit.Decode(settings,now.Hardware,now.Survey);
+                    Util.Require(old.Fit.Locked==now.Fit.Locked&&(!now.Fit.Locked||settings==now.Fit.Stamp),"原安装选项发生了变化。");
+                    job.Poll();keep.Settings=settings;keep.Key=key;
                 });
                 job.Poll();accepted=true;End();Window.Close();return;
             }
@@ -247,11 +296,11 @@ namespace TwinBoot {
                         }
                     });
                     Head("离线包已就绪",dest+"\n请保留完整目录结构，在目标 Windows 上打开其中的启动器。");
-                    Status("运行包、Apple 原件及 13 组组件已核验。");
+                    Status("运行包、Apple 原件及 14 组组件已核验。");
                 }else{
                     await Task.Run(()=>{using(var src=new SourceSet())src.Check(SourceSet.Home,null,j,homeLocal);});
                     Head(homeLocal?"完整离线包已核验":"联网来源抽检通过",
-                      homeLocal?"运行程序、13 组组件、恢复环境与完整安装包通过校验。":"运行包、13 组组件及两个 Apple 来源的清单和抽样片段通过。尚未下载完整系统。");
+                      homeLocal?"运行程序、14 组组件、恢复环境与完整安装包通过校验。":"运行包、14 组组件及两个 Apple 来源的清单和抽样片段通过。尚未下载完整系统。");
                     Status("没有初始化或修改任何磁盘分区。");
                 }
                 Bar.Value=100;return;
@@ -276,7 +325,7 @@ namespace TwinBoot {
                 Get<ScrollViewer>("Body").ScrollToHome();
                 Status("保留已有文件。请核对提示后再继续。");
             }
-            if(kind==PageKind.Check&&primary&&keep!=null){keep.Dispose();keep.Key=null;Agree.IsChecked=false;}
+            if(kind==PageKind.Check&&primary&&keep!=null){keep.Dispose();keep.Key=null;keep.Settings=null;Agree.IsChecked=false;}
         }finally{if(busy)End();}
     }
  }

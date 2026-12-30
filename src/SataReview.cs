@@ -7,6 +7,9 @@ using System.Collections.Generic;
 namespace TwinBoot {
  internal static class SataReview {
     public const string Sums="EFI.SHA256",Done="N24READY.TXT";
+    public static string Menu(bool radio,bool wifi,bool audio){
+        return "AB"+(radio?"RT":"")+(wifi?"WF":"")+"SM"+(audio?"CL":"")+(radio?"KH":"");
+    }
     public static void Ready(string root,string digest){
         string path=Path.Combine(root,Done);Util.NoLink(path);
         Util.Require(Regex.IsMatch(digest??"",@"\A[a-f0-9]{64}\z")&&File.Exists(path)&&new FileInfo(path).Length<128&&
@@ -51,14 +54,31 @@ namespace TwinBoot {
         return digest;
     }
     static string FileKey(string parent,string file){return file.Substring(parent.TrimEnd('\\').Length+1).Replace('\\','/');}
-    static IEnumerable<string> Members(string parent){
+    static IEnumerable<string> Members(string parent,int depth=0){
+        Util.Require(depth<=12,"引导目录嵌套异常。");
         Util.NoLink(parent);
         foreach(string p in Directory.GetFileSystemEntries(parent)){
-            Util.NoLink(p);if(Directory.Exists(p)){foreach(string k in Members(p))yield return k;}
+            Util.NoLink(p);if(Directory.Exists(p)){foreach(string k in Members(p,depth+1))yield return k;}
             else yield return p;
         }
     }
-    internal static void ValidatePins(Dictionary<string,string> files,string selectorHash,byte[] pins){
+    internal static bool Basic(string mode){return mode=="OC"||new[]{"N24T","N24F","N24S","N24M","N24C","N24K"}.Contains(mode);}
+    internal static List<string> Components(string mode,bool lan,bool audio,bool radio,bool map){
+        var names=new List<string>{"Lilu","VirtualSMC",Basic(mode)?"WhateverGreen":"HackbookRadeon"};
+        if(mode=="N24S"||mode=="N24M")return names;
+        if(UsesMap(mode))names.Add("RestrictEvents");
+        if(lan)names.Add("LucyRTL8125Ethernet");
+        if(audio)names.Add("AppleALC");
+        if(map&&UsesMap(mode))names.Add("B550Ports");
+        if(radio&&new[]{"N24R","N24T","N24W","N24F","N24K","N24H"}.Contains(mode))
+            names.AddRange(new[]{"RealtekBluetoothFirmware","BlueToolFixup","RealtekBTPatcher"});
+        if(mode=="N24W"||mode=="N24F")names.Add("AirportRTW");
+        return names;
+    }
+    static bool UsesMap(string mode){
+        return mode!="OC"&&mode!="N24S"&&mode!="N24M"&&mode!="N24C";
+    }
+    internal static void ValidatePins(Dictionary<string,string> files,string selectorHash,byte[] pins, string mapped=null){
         var known=new Dictionary<string,string>(StringComparer.Ordinal);
         foreach(string line in Util.Utf8.GetString(pins).Split(new[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries)){
             var x=line.Split('\t');
@@ -75,18 +95,34 @@ namespace TwinBoot {
         var modes=new HashSet<string>(StringComparer.Ordinal);
         foreach(var pair in files){
             if(fixedFiles.ContainsKey(pair.Key))continue;
-            var match=Regex.Match(pair.Key,@"\AEFI/(OC|N24[BRWTF])/(.+)\z");
+            var match=Regex.Match(pair.Key,@"\AEFI/(OC|N24[BRWTFSMCLKH])/(.+)\z");
             Util.Require(match.Success,"清单中有未授权的引导目录。");
             string mode=match.Groups[1].Value,child=match.Groups[2].Value;
             modes.Add(mode);
+            if(child==PortMap.Item){
+                Util.Require(mapped!=null&&UsesMap(mode)&&pair.Value==mapped,"USB 映射未通过本机数据验证，或污染了 A 回退入口。");
+                continue;
+            }
             if(child=="config.plist")continue; // generated locally and bound to this receipt
             string hash,k=child.StartsWith("Kexts/",StringComparison.Ordinal)?child:"EFI/OC/"+child;
             Util.Require(known.TryGetValue(k,out hash)&&hash==pair.Value,"EFI 中的上游组件不属于固定版本。");
         }
         Util.Require(modes.Contains("OC")&&modes.Contains("N24B")&&modes.Contains("N24R")==modes.Contains("N24T")&&modes.Contains("N24W")==modes.Contains("N24F"),"缺少对应的回退入口。");
+        bool radio=modes.Contains("N24R"),audio=modes.Contains("N24C");
+        Util.Require(modes.Contains("N24M")&&modes.Contains("N24S")&&modes.Contains("N24L")==audio&&
+            modes.Contains("N24K")==radio&&modes.Contains("N24H")==radio,"缺少备用硬件配置或配对入口。");
+        bool wired=files.ContainsKey("EFI/OC/Kexts/LucyRTL8125Ethernet.kext/Contents/MacOS/LucyRTL8125Ethernet");
         foreach(string mode in modes){
             string prefix="EFI/"+mode+"/";
-            string gpu=mode=="OC"||mode=="N24T"||mode=="N24F"?"WhateverGreen":"HackbookRadeon";
+            Util.Require(files.ContainsKey(prefix+PortMap.Item)==(mapped!=null&&UsesMap(mode)),"各入口的 USB 映射不一致。");
+            string gpu=Basic(mode)?"WhateverGreen":"HackbookRadeon";
+            var modules=Components(mode,wired,audio,radio,mapped!=null);
+            var list=known.Keys.Where(path=>path.StartsWith("Kexts/",StringComparison.Ordinal)&&
+                modules.Any(ext=>path.StartsWith("Kexts/"+ext+".kext/",StringComparison.Ordinal))).ToList();
+            if(modules.Contains("B550Ports"))list.Add(PortMap.Item);
+            Util.Require(list.All(path=>files.ContainsKey(prefix+path))&&
+                files.Keys.Count(path=>path.StartsWith(prefix+"Kexts/",StringComparison.Ordinal))==list.Count,
+                "驱动文件与对应的显卡、声卡或无线配置不符。");
             foreach(string key in new[]{"OpenCore.efi","config.plist","ACPI/SSDT-CPUR.aml","ACPI/SSDT-EC-USBX-DESKTOP.aml",
                 "Drivers/OpenRuntime.efi","Drivers/OpenHfsPlus.efi","Kexts/Lilu.kext/Contents/MacOS/Lilu","Kexts/VirtualSMC.kext/Contents/MacOS/VirtualSMC","Kexts/"+gpu+".kext/Contents/MacOS/"+gpu})
                 Util.Require(files.ContainsKey(prefix+key),"启动配置不完整。");
@@ -102,8 +138,37 @@ namespace TwinBoot {
             allowed.Add(row.Substring(66),row.Substring(0,64));
         }
         Util.Require(allowed.Count>20&&allowed.Count<512&&allowed.ContainsKey("EFI/BOOT/BOOTX64.EFI")&&allowed["EFI/BOOT/BOOTX64.EFI"]==selectorHash&&allowed.ContainsKey("EFI/OC/OpenCore.efi")&&allowed.ContainsKey("EFI/N24B/OpenCore.efi"),"引导程序不属于本版本。");
-        ValidatePins(allowed,selectorHash,pins);
-        var files=Members(Path.Combine(root,"EFI")).ToArray();
+        string mapped=null;
+        // Only build paths using a fixed directory list, never untrusted index text.
+        foreach(string dir in new[]{"N24B","N24R","N24T","N24W","N24F","N24L","N24K","N24H"}){
+            string key="EFI/"+dir+"/"+PortMap.Item;
+            if(!allowed.ContainsKey(key))continue;
+            Util.CheckDir(root);
+            string path=root;
+            foreach(string part in key.Split('/')){path=Path.Combine(path,part);Util.NoLink(path);}
+            Util.Require(File.Exists(path)&&new FileInfo(path).Length<=65536,"USB 端口表缺失或过大。");
+            using(var f=Util.Read(path)){
+                Util.Require(f.Length<=65536,"USB 端口表已变化。");
+                byte[] raw=Util.Bytes(f,(int)f.Length);PortMap.Check(raw);string digest=Util.Sha(raw);
+                Util.Require(allowed[key]==digest&&(mapped==null||mapped==digest),"不同入口的端口表或摘要不一致。");mapped=digest;
+            }
+        }
+        ValidatePins(allowed,selectorHash,pins,mapped);
+        var gate=new ProfileGate();
+        bool audio=allowed.ContainsKey("EFI/N24C/config.plist"),radio=allowed.ContainsKey("EFI/N24R/config.plist");
+        bool lan=allowed.ContainsKey("EFI/OC/Kexts/LucyRTL8125Ethernet.kext/Contents/MacOS/LucyRTL8125Ethernet");
+        foreach(string mode in new[]{"OC","N24B","N24R","N24T","N24W","N24F","N24S","N24M","N24C","N24L","N24K","N24H"}){
+            string key="EFI/"+mode+"/config.plist";
+            if(!allowed.ContainsKey(key))continue;
+            Util.CheckDir(root);string local=root;
+            foreach(string part in key.Split('/')){local=Path.Combine(local,part);Util.NoLink(local);}
+            using(var r=Util.Read(local)){
+                Util.Require(r.Length<=512*1024,"本机配置文件过大。");var bytes=Util.Bytes(r,(int)r.Length);
+                Util.Require(Util.Sha(bytes)==allowed[key],"本机配置摘要错误。");
+                gate.Inspect(mode,bytes,Components(mode,lan,audio,radio,mapped!=null));
+            }
+        }
+        var files=Members(Path.Combine(root,"EFI")).Take(513).ToArray();
         Util.Require(files.Length==allowed.Count,"引导文件数量有变化。");
         foreach(string path in files){
             string key=FileKey(root,path);string digest;

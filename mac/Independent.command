@@ -68,12 +68,15 @@ printf '\n请选择默认配置，只选用已经在 U 盘上测试稳定的入�
 printf 'A 基础显示    B 实验显卡'
 [ ! -f "$media/EFI/N24R/OpenCore.efi" ] || printf '    R / T 蓝牙'
 [ ! -f "$media/EFI/N24W/OpenCore.efi" ] || printf '    W / F 无线'
-printf '\nR、W 使用实验显卡，T、F 为基础显示。输入大写字母，或直接回车沿用 U 盘默认项    '
+[ ! -f "$media/EFI/N24S/OpenCore.efi" ] || printf '\nS / M 精简配置'
+[ ! -f "$media/EFI/N24C/OpenCore.efi" ] || printf '    C / L 备用音频'
+[ ! -f "$media/EFI/N24K/OpenCore.efi" ] || printf '    K / H 蓝牙键鼠'
+printf '\nB、R、W、L、H 使用实验显卡，其他选项为基础显示。输入大写字母，或直接回车沿用 U 盘默认项    '
 IFS= read -r choice
 case "$choice" in
   '') : ;;
   A) [ -f "$media/EFI/OC/OpenCore.efi" ] || fail "缺少基础入口。" ;;
-  B|R|W|T|F) [ -f "$media/EFI/N24$choice/OpenCore.efi" ] || fail "该入口未生成。" ;;
+  B|R|W|T|F|S|M|C|L|K|H) [ -f "$media/EFI/N24$choice/OpenCore.efi" ] || fail "该入口未生成。" ;;
   *) fail "无效的菜单选择，未写入。" ;;
 esac
 printf '选择将随这块 SATA 盘保存，不改变主板默认启动顺序。\n'

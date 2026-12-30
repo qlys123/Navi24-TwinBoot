@@ -23,7 +23,7 @@ namespace TwinBoot {
             var shell=new Wizard();
             if(!String.IsNullOrEmpty(start)&&args.Length==2&&args[0]=="--prepare" &&
                 String.Equals(Path.GetFullPath(args[1]).TrimEnd('\\'),Directory.GetParent(Wizard.Base.TrimEnd('\\')).FullName,StringComparison.OrdinalIgnoreCase) &&
-                start=="1.2.0") shell.Window.ContentRendered+=shell.Begin;
+                start=="1.3.0") shell.Window.ContentRendered+=shell.Begin;
             return app.Run(shell.Window);
         } catch(Exception ex) {
             MessageBox.Show(Util.SafeError(ex),"双盘引导助手",MessageBoxButton.OK,MessageBoxImage.Error);
@@ -63,6 +63,20 @@ namespace TwinBoot {
     void Bind(string n,Action body){B(n).Click+=delegate{try{body();}catch(Exception e){Error(e);}};}
     void Error(Exception e){MessageBox.Show(Window,Util.SafeError(e),"双盘引导助手",MessageBoxButton.OK,MessageBoxImage.Warning);}
     static SolidColorBrush ColorOf(string code){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(code));}
+    string offlineComponents;
+    // Only data files are accepted. The compiled pins and signed Apple
+    // manifests remain mandatory for these paths, including after startup.
+    internal static string Sources(string dir){
+        Util.Require(!String.IsNullOrEmpty(dir)&&dir.Length>=4&&dir[1]==':'&&dir[2]=='\\'
+          &&String.Equals(dir,Path.GetFullPath(dir),StringComparison.OrdinalIgnoreCase)
+          &&String.Equals(Path.GetFileName(dir),"N24Offline",StringComparison.OrdinalIgnoreCase),"离线资料路径无效。");
+        var drive=new DriveInfo(Path.GetPathRoot(dir));
+        Util.Require(drive.IsReady&&(drive.DriveType==DriveType.Fixed||drive.DriveType==DriveType.Removable),"请使用本地离线资料。");
+        string components=Path.Combine(dir,"Components");
+        Util.CheckDir(components);Util.CheckDir(Path.Combine(dir,"Apple-24H350"));
+        Util.Require(Directory.Exists(components),"离线资料缺少 Components。需要联网时，可将启动器单独放到新目录。");
+        return components;
+    }
     public Wizard(){
         Window=(Window)XamlReader.Parse(Util.Utf8.GetString(Util.Resource("MainPage")));
         var rect=SystemParameters.WorkArea;
@@ -104,8 +118,12 @@ namespace TwinBoot {
         if(!String.IsNullOrEmpty(parent)&&Directory.GetParent(preset)!=null&&String.Equals(Directory.GetParent(preset).FullName,parent,StringComparison.OrdinalIgnoreCase))preset=parent;
         if(!Path.GetPathRoot(preset).Equals(Path.GetPathRoot(Environment.SystemDirectory),StringComparison.OrdinalIgnoreCase))
             X("Destination").Text=preset;
-        string local=Path.Combine(Base,"Apple-24H350");
-        if(File.Exists(Path.Combine(local,Apple.FullFile))&&File.Exists(Path.Combine(local,Apple.DmgFile))){
+        string pack=Environment.GetEnvironmentVariable("N24_USB_SOURCES");
+        Environment.SetEnvironmentVariable("N24_USB_SOURCES",null);
+        if(pack!=null)offlineComponents=Sources(pack);
+        string local=Path.Combine(pack??Base,"Apple-24H350");
+        if(pack!=null||(File.Exists(Path.Combine(local,Apple.FullFile))&&File.Exists(Path.Combine(local,Apple.DmgFile)))){
+            if(pack!=null){Tgl("Online").IsEnabled=false;Tgl("Local").Content="离线整包和驱动，可重选同版本 Apple 原件";}
             X("Recovery").Text=local;X("Package").Text=Path.Combine(local,Apple.FullFile);Tgl("Local").IsChecked=true;
         }
         Show("UseReady",BuildInfo.Media.Length==64);
@@ -143,6 +161,11 @@ namespace TwinBoot {
     }
     void Source(Hardware value,string s) {
         hw=value;L("Origin").Text=s;
+        var layouts=BoardFit.Layouts(hw);
+        foreach(ComboBoxItem opt in C("Layout").Items){
+            int id=int.Parse((string)opt.Content);opt.IsEnabled=layouts.Contains(id);
+            if(id==layouts[0])opt.IsSelected=true;
+        }
         foreach(string b in new[]{"UseFixed","UseLive","UseImport"}) B(b).Style=(Style)Window.FindResource(
           b==(value==null?"UseFixed":s.StartsWith("已导入")?"UseImport":"UseLive")?(object)"Go":typeof(Button));
         bool match=hw==null||(hw.GpuOK&&hw.BoardOK&&hw.CpuOK);
@@ -152,10 +175,11 @@ namespace TwinBoot {
         L("OriginNote").Text=hw==null?"不读取开发机配置。主板修订号、设备 ID 和 USB 映射需在目标机确认。":
             match?"根据已识别设备选择驱动。报告中的盘号只供查看，复制前会重新检测。":"请核实 Windows 显卡驱动、CPU 和主板型号。在其他电脑制作时，点击“固定目标”。";
         L("HwSummary").Text=hw==null?fixedText:hw.Summary();
-        foreach(var x in new[]{new{Key="Lan",Ok=hw==null||hw.Lan},new{Key="Audio",Ok=hw==null||hw.Audio},
-             new{Key="Bt",Ok=hw==null||(hw.Exact&&hw.Wifi&&hw.Bt)},new{Key="Wifi",Ok=hw==null||(hw.Exact&&hw.Wifi)}}){
+        foreach(var x in new[]{new{Key="Lan",Ok=hw==null||hw.Lan},new{Key="Audio",Ok=hw==null||BoardFit.Codec(hw)!=""},
+             new{Key="Bt",Ok=hw==null||(BoardFit.CanBt(hw))},new{Key="Wifi",Ok=hw==null||(hw.Exact&&hw.Wifi)}}){
             Tgl(x.Key).IsEnabled=x.Ok;Tgl(x.Key).IsChecked=x.Ok;
         }
+        Tgl("Rebar").IsChecked=hw!=null&&hw.GpuOK&&hw.WideWindow;
         Tgl("UseMap").IsChecked=false;Tgl("UseMap").IsEnabled=hw!=null&&hw.Ports.Count>0;
         FillPorts(0);Changed();
     }
@@ -175,7 +199,7 @@ namespace TwinBoot {
         FillPorts(i);Changed();
     }
     internal Options Read(){
-        return new Options{Hw=hw,Mode=2-C("SourceMode").SelectedIndex,Download=On("Online"),Destination=X("Destination").Text.Trim(),
+        return new Options{Hw=hw,OfflineComponents=offlineComponents,Mode=2-C("SourceMode").SelectedIndex,Download=On("Online"),Destination=X("Destination").Text.Trim(),
            RecoveryFolder=X("Recovery").Text.Trim(),PackagePath=X("Package").Text.Trim(),Experimental=On("DefaultB"),
            Rebar=On("Rebar"),VirtualMap=On("VirtualMap"),DebugGpu=On("DebugGpu"),
            UseNetwork=On("Lan"),UseSound=On("Audio"),Layout=int.Parse((string)((ComboBoxItem)C("Layout").SelectedItem).Content),
@@ -192,10 +216,10 @@ namespace TwinBoot {
                 sys?"断点检查使用固定摘要及 Apple 签名。官方旧版资源若下架，可改用相同版本的合法原件。":"";
             L("MapHint").Text=o.Map?"按实际插座类型逐个保存。每个控制器最多选 15 个逻辑端口，内部蓝牙选 255。":
                 "用采集器逐个测试 USB 2 和 USB 3 插头。未选择实测映射时不注入虚构端口。";
-            L("RadioHint").Text=(o.Radio?"R / T 加载蓝牙。":"R / T 未启用。")+(o.Wireless?o.Radio?"W / F 加载 Wi-Fi 和蓝牙。":"W / F 只加 Wi-Fi。":"W / F 未启用。")+"R 和 W 用实验显卡，T 和 F 用基础显示。";
+            L("RadioHint").Text=(o.Radio?"T / R 蓝牙，K / H 兼容键鼠。":"未启用蓝牙。")+(o.Wireless?o.Radio?"F / W 启用 Wi-Fi 和蓝牙。":"F / W 只加 Wi-Fi。":"未启用 Wi-Fi。")+(o.UseSound?"C / L 试备用布局 "+BoardFit.Alternate(hw,o.Layout)+"。":"");
             string where=o.Destination;
             L("Plan").Text=Maker.Names[o.Mode]+"   ·   "+Maker.Builds[o.Mode]+"   ·   默认 "+o.Profile+"\n"+
-                (hw==null?"固定目标":hw.Pair?"已读取双盘信息":"实机双盘待复核")+"    /    A + B"+(o.Radio?" + R + T":"")+(o.Wireless?" + W + F":"")+
+                (hw==null?"固定目标":hw.Pair?"已读取双盘信息":"实机双盘待复核")+"    /    A B S M"+(o.UseSound?" C L":"")+(o.Radio?" T R K H":"")+(o.Wireless?" F W":"")+
                 (o.Map?"    /    实测 USB":"    /    默认 USB")+"\n"+(where.Length>0?where:"请先在第 2 步选择工作目录");
             L("Space").Foreground=ColorOf("#526A80");
             if(where.Length<3){L("Space").Text="请选择非 Windows 系统盘的普通子目录。完整模式建议预留 36 GiB。";return;}
@@ -238,7 +262,7 @@ namespace TwinBoot {
         Window.ContentRendered-=Begin;
         try {
             X("Destination").Text=Directory.GetParent(Base.TrimEnd('\\')).FullName;
-            Tgl("Online").IsChecked=true;
+            Tgl(offlineComponents==null?"Online":"Local").IsChecked=true;
             await Measure(true);
         }catch(Exception ex){Error(ex);}
     }
@@ -286,7 +310,7 @@ namespace TwinBoot {
         try{
             var o=Read();
             if(ready){
-                if(MessageBox.Show(Window,"随附镜像固定为完整 24H350，默认 B，包含 A / B / R / W / T / F。使用这份成品时不会应用界面中的定制选项。继续核验吗？","核验随附镜像",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                if(MessageBox.Show(Window,"随附镜像固定为完整 24H350，默认 B，可选入口以镜像内菜单为准。使用这份成品时不会应用界面中的定制选项。继续核验吗？","核验随附镜像",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             }else Maker.Preflight(o);
             Clear();X("Log").Clear();Product built=null;
             await Run(job=>{

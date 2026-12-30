@@ -1,4 +1,5 @@
 using System;
+using System.Xml.Linq;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -143,6 +144,19 @@ namespace TwinBoot {
             ReadEfi(p,fback,"N24F");
             j.Say(92,"W 与 F 通过配置检查。驱动准入、扫描、连接和唤醒需实机测试。");
         }else if(o.WantWifi)j.Say(82,"未识别 RTL8922AE，跳过 W。");
+        {
+            j.Say(93,"检查精简入口 S 和 M，省略附加 USB、声卡与网络驱动。");
+            foreach(var key in new[]{"S","M","C","L","K","H"}){
+                bool audio=key=="C"||key=="L",hid=key=="K"||key=="H";
+                if((audio&&!o.UseSound)||(hid&&!o.Radio))continue;
+                var profile=audio?o.AlternateAudio():hid?o.Hid():o.Minimal(key=="M");
+                string directory=Path.Combine(prof,key+(audio?"-AltAudio":hid?"-Keyboard":"-Minimal"));
+                j.Poll();
+                boot.Create(directory,profile,key=="L"||key=="H",hid);
+                ReadEfi(p,directory,"N24"+key);
+            }
+            j.Say(96,"已核对独立回退配置和适用的备用设备入口。");
+        }
         var sel=assets.Get("selector.efi");
         Util.Require(sel.Length>512&&sel[0]==77&&sel[1]==90,"UEFI 菜单缺失。");
         p.Add("EFI/BOOT/BOOTX64.EFI",sel);
@@ -152,6 +166,10 @@ namespace TwinBoot {
         var cfg=Pl.Parse(p.Files.Single(f=>f.Name=="EFI/OC/config.plist").Data);
         var alt=Pl.Parse(p.Files.Single(f=>f.Name=="EFI/N24B/config.plist").Data);
         Util.Require(cfg.At("PlatformInfo/Generic/SystemUUID").Value==alt.At("PlatformInfo/Generic/SystemUUID").Value,"启动配置间的平台身份不一致。");
+        foreach(var entry in p.Files.Where(f=>f.Name.StartsWith("EFI/")&&f.Name.EndsWith("/config.plist"))){
+            var profile=Pl.Parse(entry.Data);
+            Util.Require(XNode.DeepEquals(cfg.At("PlatformInfo/Generic"),profile.At("PlatformInfo/Generic")),"配置间的平台身份不一致。");
+        }
         string sums=String.Join("\n",p.Files.Where(f=>f.Name.StartsWith("EFI/")).OrderBy(f=>f.Name,StringComparer.Ordinal).Select(f=>f.Hash+"  "+f.Name))+"\n";
         p.Add("EFI.SHA256",Util.Utf8.GetBytes(sums));
         foreach(string k in assets.Keys.Where(n=>n.StartsWith("mac/")).OrderBy(n=>n,StringComparer.Ordinal)){
@@ -182,7 +200,9 @@ namespace TwinBoot {
             j.Say(94,"已核对 Apple 安装器归档，可在恢复环境本地展开。");
         }
         p.Add("N24-Readme.txt",Util.Utf8.GetBytes("双盘引导助手  •  "+Names[o.Mode]+"  "+Builds[o.Mode]+"\r\n"+
-          "F12 选 870 EVO 的 UEFI 项（U 盘模式选 U 盘）。A 基础显示。B 实验驱动。直连 6500 XT 的单台显示器。按实际生成的菜单选择，R 与 W 基于 B，T 与 F 基于 A。\r\n"+
+          "F12 选 870 EVO 的 UEFI 项（U 盘模式选 U 盘）。A 基础显示。B 实验驱动。直连 6500 XT 的单台显示器。按实际生成的菜单选择。\r\n"+
+          "T / R 蓝牙，F / W 无线，C / L 备用音频，K / H 蓝牙键鼠。每对前者基础显示，后者试验显卡。\r\n"+
+          "S 和 M 为精简模式，省略板载音频、网络和 USB 映射，M 切换 SetupVirtualMap 设置。\r\n"+
           "仅使用已核实的独立 1 TB 870 EVO SATA。保留 PM9A1 与所有 Windows 分区。请先读随附中文指南。\r\n"+
           (o.Mode==2?"完整包在 N24FULL 中。进入恢复环境后，在终端运行 bash /Volumes/NAVI24/GO，实际卷名以核对结果为准。\r\n":"")+
           "未经目标实机验证。仅在符合 Apple 软件许可的设备与授权范围内使用。\r\n"));
@@ -206,7 +226,7 @@ namespace TwinBoot {
             var assets=new Assets();
             int cut=assets.Has("AMD.plist")?1:(o.Mode==0?18:15);
             if(cut>a){a=cut;b=Math.Max(b,a+10);}
-            Drivers.Complete(assets,Path.Combine(o.Destination,"Components"),o,j.Range(1,cut));
+            Drivers.Complete(assets,Path.Combine(o.Destination,"Components"),o,j.Range(1,cut),o.OfflineComponents);
             Sources(prod,o,j.Range(cut,a));
             MakeBoot(prod,o,assets,j.Range(a,b));
             if(o.Image) {

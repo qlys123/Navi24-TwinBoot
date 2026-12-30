@@ -4,7 +4,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 dest=Path(os.environ.get('N24_LAB',root)).resolve()/'upstream'
 dest.mkdir(parents=True,exist_ok=True)
-names={'HackbookRadeon':'HackbookRadeon-0.2.2-source.zip','RealtekBluetoothFirmware':'bt102-source.zip','AirportRTW':'srtw233-source.zip'}
+names={'HackbookRadeon':'HackbookRadeon-0.2.2-source.zip','RealtekBluetoothFirmware':'bt103-source.zip','RestrictEvents':'RestrictEvents-1.1.6-source.zip','AirportRTW':'srtw233-source.zip'}
 seen=0
 for obj in json.loads((root/'dependencies.json').read_text(encoding='utf-8')):
  if obj['component'] not in names:continue

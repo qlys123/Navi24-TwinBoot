@@ -69,6 +69,13 @@ expect "$network
 en9: inactive" '状态不明确'
 expect "$network
 Ethernet en9" '无线     有接口，链路状态不明确'
+expect 'PhoneUSB en8
+en8: active' '手机USB  观察到活动链路'
+expect 'PhoneUSB en8
+en8: inactive' '手机USB  接口未激活'
+expect 'PhoneUSB en8
+Wi-Fi en8
+en8: active' '手机USB  有接口，链路状态不明确'
 expect 'org.test.AirportRTW (1)' '扩展已加载，未确认原生接口'
 expect 'USB 0BDA:D922
 BTState=on' '系统报告蓝牙已开启'
@@ -84,4 +91,29 @@ BTState=on' '未观察到匹配 USB ID'
 expect 'AudioEngines=1' '检测到音频引擎'
 expect 'ignored test NETWORK_LABEL_FAKE' '未确认音频引擎'
 if printf '%s\n' "$summary" | grep -q 'NETWORK_LABEL_FAKE';then exit 3;fi
+stages='HBRService=present
+HBRTarget=743F
+HBRLibrary=ready
+HBRDisplay=ready
+HBRGraphics=ready
+HBRPolicy=unchanged'
+expect "$stages" '743F 三个组件就绪'
+expect "$stages
+HBRGraphics=waiting" '记录有冲突'
+expect "$buf
+HBRTarget=other" '缺少计算'
+expect "HBRService=present
+HBRLibrary=waiting
+HBRGraphics=other" '库 未载入    图形 异常或未知状态'
+expect 'HBRService=multiple' '记录有冲突'
+expect "$stages
+HBRTarget=743F" '记录有冲突'
+long=$(printf '%s\n' "$buf" | sed -e 's/CheckMode=full/CheckMode=loop/' -e '/^VideoSummary=HW_CONFIRMED/i VideoRounds=H264 HW=60 SW=60 target=60' -e '/^VideoSummary=HW_UNCONFIRMED/i VideoRounds=HEVC HW=0 SW=60 target=60')
+expect "$long" 'H.264    硬解 60/60 通过    /    软解 60/60 通过'
+expect "$long" 'HEVC     硬解 0/60 未通过    /    软解 60/60 通过'
+buf="$long"
+for v in 's/HW=60/HW=59/' 's/SW=60/SW=61/' 's/SW=60/SW=9/' '/VideoRounds=H264/d' 's/VideoRounds=H264/VideoRounds=HEVC/' 's/target=60/target=1/' 's/ProbeExit_h264=0/ProbeExit_h264=142/' 's/HW=60/HW=060/' 's/HW=60/PRIVATE_LABEL/' ; do
+    expect "$(change "$v")" 'H.264    循环记录不完整'
+done
+expect "$(change 's/CheckMode=loop/CheckMode=video/')" 'H.264    未证实硬解'
 echo "PASS $count synthetic report parser cases. No real hardware result."

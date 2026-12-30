@@ -46,9 +46,15 @@ namespace TwinBoot {
         }
     }
     public static Options OptionsFor(Hardware h){
-        SataPlan.CheckHardware(h);
-        return new Options{Mode=2,Direct=true,Image=false,Hw=h,Experimental=true,Download=true,UseSound=h.Audio,UseNetwork=h.Lan,
-            WantWifi=h.Wifi&&h.Exact,WantBluetooth=h.Wifi&&h.Exact&&h.Bt};
+        return OptionsFor(h,null,BoardFit.Auto(h,null));
+    }
+    internal static Options OptionsFor(Hardware h,PortSurvey ports,BoardFit fit){
+        SataPlan.CheckHardware(h);string key=fit.Encode(h,ports);
+        var o=new Options{Mode=2,Direct=true,Image=false,Hw=h,Experimental=true,Download=true,
+            UseSound=fit.AudioId!=0,Layout=fit.AudioId,UseNetwork=h.Lan,BoardChoice=key,Map=fit.Map,
+            WantWifi=fit.Wifi,WantBluetooth=fit.Bt,VirtualMap=fit.VirtualMap,Rebar=fit.Rebar,DebugGpu=fit.Debug};
+        if(fit.Map)h.Ports=ports.Proposed.ToList();
+        o.Check();return o;
     }
     // A previous download may have completed just before the final UAC prompt.
     // Reuse it only after checking both manifests and every byte of the four pieces.
@@ -98,6 +104,7 @@ namespace TwinBoot {
         Util.Require(!String.Equals(root,loader,StringComparison.OrdinalIgnoreCase)&&o.Mode==2&&o.Hw!=null&&o.Download&&!o.Image,"需要两块不同的新 FAT32 分区与目标硬件实测信息。");
         SataPlan.CheckHardware(o.Hw);o.Check();
         var kitFolder=Path.Combine(root,SataPlan.Kit);Util.CheckDir(kitFolder);Directory.CreateDirectory(kitFolder);
+        if(o.BoardChoice!=null){validate();Put(kitFolder,BoardFit.Settings,Util.Utf8.GetBytes(o.BoardChoice));}
         var work=Path.Combine(kitFolder,"Temp-24H350");Util.CheckDir(work);Directory.CreateDirectory(work);
         string rec=Choose(root,work,RecoveryDir),pkg=Choose(root,work,AppleDir);
         string finalRec=Path.Combine(root,RecoveryDir),finalPkg=Path.Combine(root,AppleDir);
@@ -109,6 +116,9 @@ namespace TwinBoot {
         Util.Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>missing+640*SataPlan.MiB,"安装资料区剩余容量不足。");
         var prod=new Product{Mode=2,Folder=Util.Fresh(kitFolder,"Build")};
         j.LogPath=prod.Log=Path.Combine(prod.Folder,"制作日志.txt");o.Destination=kitFolder;
+        j.Say(0,"本机设置 · "+(o.UseSound?"音频布局 "+o.Layout:"板载音频关闭")+
+            (o.Map?" · 生成 "+o.Hw.Ports.Count+" 个逻辑端口，A 入口保持默认枚举":" · 保留原 USB 枚举")+
+            (o.Radio?" · 蓝牙入口":"")+(o.Wireless?" · 无线入口":""));
         j.Say(0,"独立 SATA 模式 · 只在刚核对过的分区新建安装文件。");
         var a=new Assets();
         string local=null,drivers=null;
@@ -152,7 +162,7 @@ namespace TwinBoot {
         j.Say(96,"核对独立引导区。");
         var set=prod.Files.Where(f=>f.Name.StartsWith("EFI/")).OrderBy(f=>f.Name=="EFI/BOOT/BOOTX64.EFI"?1:0).ToList();
         var sums=prod.Files.Single(f=>f.Name==Sums).Data;
-        string modes="AB"+(o.Radio?"RT":"")+(o.Wireless?"WF":"");
+        string modes=SataReview.Menu(o.Radio,o.Wireless,o.UseSound);
         Put(root,"N24MENU.TXT",Util.Utf8.GetBytes(modes+"\n"));
         var final=Path.Combine(loader,"EFI");
         Util.NoLink(final);Util.Require(!Directory.Exists(final)&&!File.Exists(final),"已有引导，请先使用已完成检查。不会合并现有 EFI。");
@@ -180,7 +190,8 @@ namespace TwinBoot {
     }
     public static void FinishReceipt(string root,string loader,string digest,Assets a){
         Review(loader,digest,a);
-        string profiles="AB"+(File.Exists(Path.Combine(loader,"EFI","N24R","OpenCore.efi"))?"RT":"")+(File.Exists(Path.Combine(loader,"EFI","N24W","OpenCore.efi"))?"WF":"");
+        string profiles=SataReview.Menu(File.Exists(Path.Combine(loader,"EFI","N24R","OpenCore.efi")),
+            File.Exists(Path.Combine(loader,"EFI","N24W","OpenCore.efi")),File.Exists(Path.Combine(loader,"EFI","N24C","OpenCore.efi")));
         var modes=Util.Utf8.GetBytes(profiles+"\n");CheckSmall(Path.Combine(root,"N24MENU.TXT"),Util.Sha(modes),modes.Length);
         foreach(var key in a.Keys.Where(k=>k.StartsWith("mac/"))){
             var b=a.Get(key);CheckSmall(Path.Combine(root,key.Substring(4)),Util.Sha(b),b.Length);

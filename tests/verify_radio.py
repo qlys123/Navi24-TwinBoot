@@ -21,6 +21,7 @@ def read(k):
 seen=set()
 for name in ['Lilu','RealtekBluetoothFirmware','BlueToolFixup','RealtekBTPatcher']:
  pl,bin=read(name)
+ if name in ('RealtekBluetoothFirmware','RealtekBTPatcher'):check(pl['CFBundleVersion']=='1.0.3','Bluetooth pair version')
  for dep in pl['OSBundleLibraries']:
   check(dep.startswith('com.apple.') or dep in seen,'dependency '+dep)
  seen.add(pl['CFBundleIdentifier'])
@@ -30,8 +31,8 @@ for name in ['Lilu','RealtekBluetoothFirmware','BlueToolFixup','RealtekBTPatcher
  gbt='0BDA:8922 0BDA:A890 0BDA:A891 0BDA:A892 0BDA:D922 0BDA:D923 13D3:3617 13D3:3616 0489:E130 0BDA:2B67'.split()
  print('GIGABYTE rtkbtfilter.inf intersection',sorted(ids.intersection(gbt)))
  check(ids.intersection(gbt)==set('0BDA:8922 0BDA:D922 0BDA:D923 13D3:3617 13D3:3616 0489:E130'.split()),'unexpected device IDs')
- z=zipfile.ZipFile(root/'upstream/bt102-source.zip')
- check(z.comment==b'e2f01a7f55366f17f11171e8cdbe8109d1b5f451','commit')
+ z=zipfile.ZipFile(root/'upstream/bt103-source.zip')
+ check(z.comment==b'0319e7de44884608cebc514351a2d80be369d3f2','commit')
  for key,digest in [('rtl8922au_fw.bin','112290ca9dc3985034f572594812f0deb8530dd031686461b55cac43a1c35a79'),('rtl8922au_config.bin','6c28a3f07c6a30ed208c4b64862a23f02b7d93543ea980edd24df16bab45095f')]:
   raw=z.read(next(k for k in z.namelist() if k.endswith('/'+key)))
   check(hashlib.sha256(raw).hexdigest()==digest,'firmware hash')

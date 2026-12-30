@@ -1,8 +1,8 @@
 # Navi 24 双盘引导助手
 
-**1.2.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
+**1.3.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
 
-[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.2.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.2.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.2.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md)
+[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.3.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.3.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.3.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md)
 
 ![中文启动器首页](screens/launcher.png)
 
@@ -20,10 +20,10 @@
 ## 在目标机上直接准备 SATA
 
 1. 核对下载摘要，双击启动器，点 **安装前体检并选择 SATA**。新盘未分配盘符，直接按物理盘号选。仅接受确认的空白 RAW 或无数据分区的 GPT 盘，允许合规 MSR。不会缩容、删除旧分区或覆盖现有 EFI。若旧文件还需找回，请停止。
-2. 先看体检中标为“阻止”的项目。条件通过后，程序在普通用户进程核验运行包、驱动与 Apple 来源，离线模式会读完整包。再到管理员窗口核对 PM9A1 和 870 EVO，按界面输入当次盘号确认。程序自动建分区，按实测硬件选取驱动，从 GitHub 和 Apple 获取并校验文件。完整准备约下载 16.6 GB。需要时可从同一入口继续。已完整分区并核验本地标记后，重试不再执行格式化。
-3. 校验完成后批准把新建的 512 MiB 引导区标记为 EFI。保存工作，重启按 F12 选 870 EVO 的 UEFI 项。先试 B，黑屏回 A。OpenCore 中选 **NAVI24 (dmg)**，未显示时按空格。
+2. 先看体检中标为“阻止”的项目。展开 **主板与驱动选项** 复核声卡布局、内部 USB、蓝牙、无线和 ReBAR。条件通过后，程序在普通用户进程核验运行包、驱动与 Apple 来源，离线模式会读完整包。再到管理员窗口核对 PM9A1 和 870 EVO，按界面输入当次盘号确认。程序自动建分区，按实测硬件选取驱动，从 GitHub 和 Apple 获取并校验文件。完整准备约下载 16.6 GB。需要时可从同一入口继续。已完整分区并核验本地标记后，重试不再执行格式化。
+3. 校验完成后批准把新建的 512 MiB 引导区标记为 EFI。保存工作，重启按 F12 选 870 EVO 的 UEFI 项。先试 B，黑屏回 A，仍卡住再试 S 和 M。OpenCore 中选 **NAVI24 (dmg)**，未显示时按空格。
 4. 从有权使用的恢复环境“实用工具 → 终端”执行下方第一条命令。按提示核对专用分区，再确认 APFS。Apple 安装器中亲自选 **MacLab**。每次重启用 F12 回到 870 EVO，优先选 macOS Installer，完成后选 MacLab。
-5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。可选装 **Navi24 体检.command**，双击后回车快速查设备，输入 2 加测视频，输入 3 再测 Metal。完整测试前先保存工作。
+5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按后续提示可分别创建 **Navi24 体检.command** 和 **Navi24 兼容播放.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
 
 ```bash
 # 恢复环境，首次安装
@@ -40,7 +40,7 @@ bash /Volumes/NAVI24/Verify.command quick
 | 24 GiB FAT32，卷名 NAVI24 | 安装器、恢复环境、工具、日志、进入macos.exe，安装后保留 |
 | 约 906 GiB 系统预留 | Windows 不格式化此区域，Apple 恢复环境在确认后创建 APFS 和 MacLab |
 
-[查看安装前体检示例](screens/check.png) · [查看完成页](screens/complete.png)
+[安装前体检示例](screens/check.png) · [主板与驱动选项](screens/board.png) · [查看完成页](screens/complete.png)
 
 ![选盘窗口的模拟示例，盘号以自己的电脑为准](screens/sata.png)
 
@@ -50,28 +50,42 @@ bash /Volumes/NAVI24/Verify.command quick
 
 仅下载启动器即可联网准备。启动器固定运行包版本、大小、SHA-256 和 GitHub 资产 ID。驱动从[固定上游](dependencies.json)获取，核对[存档及文件摘要](data/Pinned.tsv)。完整 Apple 包分成四段直接写到安装区。
 
-在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.2.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
+在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.3.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
 
-已有配套的本地资料时，可把同版运行 ZIP 和 `N24Offline` 放在启动器旁。资料目录下包括 `Apple-24H350` 和 `Components`，详见[中文指南](docs/Guide.txt)。可在 Windows 端离线准备介质，Apple 安装器可能联网。仓库及 Release 不含 Apple 系统文件、驱动发行包或个人 EFI。
+已有配套的本地资料时，可把同版运行 ZIP 和 `N24Offline` 放在启动器旁。资料目录下包括 `Apple-24H350` 和 `Components`，详见[中文指南](docs/Guide.txt)。独立 SATA 与 U 盘向导都可复用整套资料，在 Windows 本地核验并制作。Apple 安装器仍可能联网。仓库及 Release 不含 Apple 系统文件、驱动发行包或个人 EFI。
 
 ## 黑屏排查和安装资料复核
 
-从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0 或 1.2.0 正式版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。
+从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0 和 1.3.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
 
-[查看管理窗口](screens/manage.png) · [隔离固件中已保存的默认 A](screens/default-a.png)
+[查看管理窗口](screens/manage.png) · [隔离固件中已保存的默认 S](screens/default-s.png)
 
 第一次亮屏只说明显卡有基本输出。首次进入桌面建议先做快速体检，将网络、蓝牙、声卡和存储结果保存在本机。完整测试会在视频和 Metal 前分别保留摘要。H.264 和 HEVC 分开检查硬解和软解，不能靠驱动名称或状态标签宣布通过。
 
-## 六个可独立回退的入口
+## 按故障选择入口
 
-| 显示路径 | 只用有线 | 增加蓝牙 | 增加 Wi-Fi |
+按空格可暂停第一层菜单。首次准备好网线和有线键鼠，直连一台显示器。先确认稳定开机，再一次加一项功能。菜单会省略未匹配或关闭的选项，最多 12 个。一个制作任务的各入口共用一套平台身份。
+
+| 需要排查的功能 | 基础显示 | 试验显卡 | 与日常入口的区别 |
 | --- | --- | --- | --- |
-| RX 6500 XT 实验驱动 | B | R | W |
-| 基础显示，无加速 | A | T | F |
+| 首次启动 | A | B | 不加载无线和蓝牙。A 保留系统 USB 枚举 |
+| 蓝牙 | T | R | 试板载 Realtek 蓝牙和耳机重连 |
+| 无线 | F | W | 试 Wi-Fi，蓝牙匹配且启用时一并加载 |
+| 板载声卡 | C | L | 换一套布局，ALC1220 默认从 3 换到 69 |
+| 蓝牙键鼠 | K | H | T 或 R 出现 BLE 连接异常时试用，不加载 Wi-Fi |
+| 精简排查 | S | — | 只保留 Lilu、VirtualSMC、WhateverGreen 三个扩展 |
+| UEFI 内存映射 | M | — | 在 S 的基础上切换 SetupVirtualMap |
 
-W 和 F 在启用且匹配蓝牙时同时加载蓝牙。若识别到未知模块，程序不会强套对应无线驱动。安装阶段建议有线网络和有线键鼠。
+![QEMU 中实际显示的引导菜单](screens/menu.png)
 
-![隔离固件测试中实际显示的选择菜单](screens/menu.png)
+## 桌面功能和验证
+
+- [板载设备规格](https://www.gigabyte.com/Motherboard/B550M-X-AORUS-ELITE-WIFI7/sp)给出的无线模块为 RTL8922AE。蓝牙固件更新到 [1.0.3](https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/tag/1.0.3)。W / F 使用 [AirportRTW](https://github.com/souissiak1-maker/AirportRTW) 的 Sequoia 试验版。这里保留系统保护设置，上游所列前提并不全部满足，驱动可能无法加载。无法保证 Wi-Fi 7、AirDrop、接力和蓝牙配对。安装优先使用 2.5GbE 有线网，桌面另可试 [iPhone USB 个人热点](https://support.apple.com/zh-cn/119837)，注意流量费用。
+- 主板声卡按 [AppleALC 布局表](https://github.com/acidanthera/AppleALC/blob/1.9.8/Resources/ALC1220/Info.plist)区分 ALC1220 与 S1220A。B 和蓝牙、无线等入口引入 [RestrictEvents](https://github.com/acidanthera/RestrictEvents)，用于处理 Ryzen 名称、MacPro7,1 插槽与内存警告。A、C、S、M 保留更少的附加组件。
+- 双击体检工具，回车做快速检查，2 测视频，3 加测 Metal，4 查看显示、声道、麦克风通道、内部 USB、蓝牙开关与已连接数量、以太网速率、Wi-Fi 和 870 EVO 的 TRIM。可自行选择左右声道试听、复查设备或对比手动睡眠前后状态。5 用同一 720p 合成帧逐项重建最多 60 次解码会话。体检不主动联网，不录音。
+- 兼容播放尝试用 CPU 解码本地视频。优先检查已有的 VideoLAN 签名版 VLC，缺少适用版本时经单独确认才获取 [Intel 3.0.24](https://download.videolan.org/pub/videolan/vlc/3.0.24/macosx/)，会核验摘要、应用签名和系统准入。按 Command + O 选文件，先试 720p 或 1080p。不修改默认播放器，无法补齐硬件解码、Metal 或 DRM。
+
+## 实际限制与系统切换
 
 - 目标系统为 Sequoia 15.8.5（24H350），引导恢复环境为 15.6.1（24G90）。两者同属 Darwin 24。完整模式也可能需要联网验证。恢复模式安装时必须联网。
 - 实验路径使用 [HackbookRadeon 0.2.2](https://github.com/aalmamunsikder/hackbook-radeon/releases/tag/v0.2.2)，与 WhateverGreen 分开。上游明确在征集实卡测试。没有通过改名、假显卡 ID 或 VESA 画面宣称硬件加速。

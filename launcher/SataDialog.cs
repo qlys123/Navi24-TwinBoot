@@ -129,7 +129,7 @@ namespace TwinBoot {
     }
     async Task Confirm(){
         Enable();if(!Next.IsEnabled)return;
-        var p=plan;bool rebar=Get<CheckBox>("Rebar").IsChecked==true;
+        var p=plan;
         string phrase=Phrase.Text;
         if(p.Empty&&MessageBox.Show(Window,p.Description()+"\n\n只允许操作这块空盘。旧数据可能无法恢复。确认按上述布局创建分区？",
             "确认物理盘  ·  磁盘 "+p.Target.Number,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -143,7 +143,7 @@ namespace TwinBoot {
                 var z=p.Empty?SataProvision.Execute(new SataStorage(),p,phrase,v=>Window.Dispatcher.InvokeAsync(()=>State(v))):p;
                 return SataBind.Reopen(z.LayoutKey);
             });
-            result=(int)ready.StageRoot[0]+(rebar?128:0);busy=false;Window.Close();
+            result=(int)ready.StageRoot[0];busy=false;Window.Close();
         }catch(Exception ex){Blocked(ex);}
         finally{busy=false;Bar.IsIndeterminate=false;}
     }
@@ -198,7 +198,7 @@ namespace TwinBoot {
         Text("TitleText","安装盘已就绪   ·   下一步进入 Apple 恢复环境");
         Text("Hint","Windows 默认引导保持不变。请保存工作并备妥 BitLocker 恢复密钥。");
         Text("Description","NAVI24 ("+plan.Setup.Letter+":)   ·   独立 EFI 已确认   ·   尚未安装 macOS");
-        Text("Steps","1   重启按 F12，选择 870 EVO 的 UEFI 项。先试 B，黑屏改用 A。\n"+
+        Text("Steps","1   重启按 F12，选择 870 EVO 的 UEFI 项。先试 B，黑屏改 A，仍卡住试 S。\n"+
           "2   选择 NAVI24 (dmg)，未显示时按空格。在“实用工具 → 终端”运行\n      bash /Volumes/NAVI24/GO\n"+
           "3   核对提示后确认 APFS 分区。Apple 安装界面选 MacLab。\n"+
           "4   安装期间重启按 F12 回到 870 EVO，优先 macOS Installer，完成后选 MacLab。\n"+
