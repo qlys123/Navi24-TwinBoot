@@ -15,7 +15,7 @@ static const void *view;
 static B available[128],original,localChoice,two,deny,overflow,badRead,badLoad;
 static char path[120],chars[8];
 static int loads,started,step,waits,tests,closings;
-static const char all[]="ABRTWFSMCLKHVGEDPNJY";
+static const char all[]="ABRTWFSMCLKHVGEDPNJYIOQUXZ";
 static const char receipt[]="N24-SATA-11\n"
  "60bdf2e5-72dd-48a8-ac01-bbbbeeee0001\n"
  "12345678-9abc-4def-8aaa-010203040506\n"
@@ -52,7 +52,25 @@ static U openFile(H r,H*f,const W*name,U mode,U attr){
  *f=&temp;return 0;
 }
 static U rootFile(H f,H*out){*out=&((Disk*)f)->root;return 0;}
+static const char *events;static int pointerStep,kind;
+static U nextMouse(H h,MouseState*s){
+ check(h&&events);
+ if(!events[pointerStep])return ERROR(6);
+ switch(events[pointerStep++]){
+    case 'm':s->x=123;s->y=-81;break;
+    case 'r':s->right=1;break;
+    case 'l':s->left=1;break;
+    case 'b':s->right=s->left=1;break;
+    case 'u':s->z=2;break;
+    case 'd':s->z=-1;break;
+    case 'x':return ERROR(7);
+    case 'z':s->right=2;break;
+ }
+ return 0;
+}
+static Pointer fake={.get=nextMouse};
 static U protocol(H h,Guid*g,H*out){
+ if(g==&pointerId&&h==&fake){*out=&fake;return 0;}
  if(h==&loaded&&g==&loadedId){*out=&loaded;return 0;}
  for(int i=0;i<3;i++)if(h==disk+i){
     if(g==&pathId){*out=disk[i].dp;return 0;}
@@ -61,6 +79,11 @@ static U protocol(H h,Guid*g,H*out){
  return ERROR(14);
 }
 static U locate(U32 what,Guid*g,H key,U*n,H*out){
+ if(g==&pointerId){
+    check(what==2&&!key&&*n==sizeof(H));
+    if(!events)return ERROR(14);
+    *n=kind==2?1:sizeof(H);*out=&fake;return 0;
+ }
  check(what==2&&g==&fsId&&!key&&*n>=3*sizeof(H));
  if(deny)return ERROR(14);
  if(overflow){*n=overflow==1?65535:9;return 0;}
@@ -83,7 +106,9 @@ static U stall(U duration){check(duration==50000||duration==6000000);check(++wai
 static U key(H h,Key*k){
  check(h&&k);
  if(!chars[step])return ERROR(6);
- k->code=(W)chars[step++];return 0;
+ char c=chars[step++];
+ if((c>=1&&c<=6)||c==23)k->scan=(W)c;else k->code=(W)c;
+ return 0;
 }
 static U print(H h,const W*txt){check(h&&txt);return 0;}
 static U clear(H h){check(h);return 0;}
@@ -113,6 +138,7 @@ static void init(void){
     memcpy(d->choice,"N24MODE=S\n",10);d->m=10;
  }
  for(size_t i=0;all[i];i++)available[(int)all[i]]=1;
+ events=0;kind=pointerStep=0;systemTable.inputHandle=0;
  input.key=key;systemTable.in=&input;systemTable.out=&output;
  temp.close=shutdownFile;temp.read=readFile;loaded.device=&disk[0];
  original=1;localChoice=two=deny=overflow=badRead=badLoad=0;
@@ -136,8 +162,23 @@ int main(void){
     disk[1].choice[8]=(B)c;play("\r",c);
     localChoice=(B)c;disk[0].n=0;play("\r",c);
  }
+ for(int i=0;i<choices;i++){
+    init();disk[1].choice[8]=grid[i];
+    play("\1\r",grid[(i+choices-2)%choices]);play("\2\r",grid[(i+2)%choices]);
+    play("\3\r",grid[(i+1)%choices]);play("\4\r",grid[(i+choices-1)%choices]);
+    play("\5\r",'A');play("\6\r",'Z');play("\5\3\27\r",grid[i]);
+    init();events="mrrml";disk[1].choice[8]=grid[i];play("",grid[(i+1)%choices]);
+    init();events="ul";systemTable.inputHandle=&fake;disk[1].choice[8]=grid[i];play("",grid[(i+choices-1)%choices]);
+ }
+ init();events="mbbmllml";play("",'S');check(waits==7);
+ init();events="lrrlz";play("",'S');check(waits==180);
+ init();events="dx";play("",'S');check(waits==182);
+ init();events="dml";kind=2;play("",'S');check(waits==180);
+ init();events="mmmm";play("",'S');check(waits==180);
+ init();available['M']=0;play("\3\r",'C');available['C']=0;play("\2\r",'L');
+ init();play("\3 \r",'S');play("\2\27",'S');
  init();play("",'S');check(waits==180);play("  \r",'S');check(waits==2);
- init();play("z\r",'S');systemTable.in=0;play("",'S');
+ init();play("1\r",'S');systemTable.in=0;play("",'S');
  init();two=1;play("\r",'B');disk[2].dp[4]^=1;play("\r",'S');
  init();disk[1].dp[5]^=1;play("\r",'B');
  init();disk[1].dp[30]^=1;play("\r",'B');
@@ -164,6 +205,6 @@ int main(void){
  init();disk[0].dp[50]=3;play("b",0);check(!loads);
  init();disk[0].dp[3]=254;play("b",0);check(!loads);
  check(run(&bs,0,0,0)!=0&&run(&bs,0,disk[0].dp,choices)!=0);
- printf("PASS %d selector cases, 20 exact image paths, both key cases, stored preference, media binding and failure handling.\n",tests);
+ printf("PASS %d selector cases, 26 paths, arrows, Home, End, pointer, held buttons and both key cases, stored preference, media binding and failure handling.\n",tests);
  puts("Memory-only protocol stubs. No firmware state or devices touched.");return 0;
 }

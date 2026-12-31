@@ -3,6 +3,12 @@
 *.exe binary
 *.ico binary
 *.png binary
+*.template binary
+*.driver binary
+*.plist binary
+mac/N24/Desk/Audio binary
+mac/N24/N24Air.app/Contents/MacOS/AirDesk binary
+mac/N24/N24Input.app/Contents/MacOS/InputDesk binary
 mac/N24/N24Probe binary
 mac/N24/Windows.app/Contents/MacOS/ToWindows binary
 *.command text eol=lf

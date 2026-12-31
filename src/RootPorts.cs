@@ -29,15 +29,17 @@ namespace TwinBoot {
  internal sealed class PortSurvey {
     internal readonly List<HubView> Roots=new List<HubView>();
     internal readonly List<UsbPort> Proposed=new List<UsbPort>();
+    internal bool InputConflict;
     internal int Valid,Ignored,Radio,Mirrors,CPorts,Confirmed,Direct,Recovered,Conflict;
     internal int Responses {get{return Roots.SelectMany(x=>x.Ports).Count(p=>p.Attached!=null);}}
-    internal bool Ready{get{return Valid>0&&Proposed.Count>0;}}
+    internal bool Ready{get{return !InputConflict&&Valid>0&&Proposed.Count>0;}}
     internal string Fingerprint(){
         return Util.Sha(Util.Utf8.GetBytes(String.Join("\n",Proposed.OrderBy(p=>p.Location,StringComparer.Ordinal)
           .Select(p=>p.Location+"/"+p.Kind+"/"+(p.Kind==255?p.Device:"")))));
     }
     internal string Summary(){
         if(Conflict>0)return "蓝牙位置与根端口记录有冲突。请拔下额外的蓝牙适配器后重查，当前保留系统枚举。";
+        if(InputConflict)return "键鼠所在端口不明确，保留系统枚举。请直连键鼠或接收器后重新检查。";
         if(!Ready)return "未获得唯一且完整的 USB 根集线器资料。保留系统枚举。";
         return "可映射 "+Valid+" 个控制器、"+Proposed.Count+" 个逻辑端口，含 "+Radio+" 个内置蓝牙候选。"+
             (Recovered>0?"已从主板内部连接补齐位置。":Direct>0?"已与 USB 设备描述符核对。":"")+
@@ -45,7 +47,7 @@ namespace TwinBoot {
     }
     static bool Eligible(Hardware h,HubView hub,int peers){
         string id=hub.Controller;
-        if(peers!=1||id==null||h.Controllers.Count(x=>x==id)!=1||
+        if(peers!=1||id==null||h.Controllers.Count(x=>x==id||x.StartsWith(id+" ",StringComparison.Ordinal)||id.StartsWith(x+" ",StringComparison.Ordinal))!=1||
            !Regex.IsMatch(id,@"\A1022:[A-F0-9]{4}(?: [A-F0-9]{8})?\z")||
            hub.Count<1||hub.Count>15||hub.Ports.Count!=hub.Count)return false;
         var ports=hub.Ports;
@@ -60,6 +62,7 @@ namespace TwinBoot {
         return true;
     }
     internal void Evaluate(Hardware h){
+        InputConflict=h.InputUnsafe;
         Proposed.Clear();Valid=Ignored=Radio=Mirrors=CPorts=Confirmed=Direct=Recovered=Conflict=0;
         int matching=Roots.SelectMany(u=>u.Ports).Count(x=>Hardware.IsRadio(x.Attached));
         var known=h.Ports.Where(x=>Hardware.IsRadio(x.Device)).ToArray();
@@ -95,14 +98,22 @@ namespace TwinBoot {
                 }
                 // A matching USB radio on a SuperSpeed or paired external jack
                 // is ambiguous. Never silently label such a port internal.
+                if(observed!=null&&observed.Input!=0&&(onboard||live||port.Attached=="")){
+                    InputConflict=true;ambiguous=true;break;
+                }
                 if(onboard&&(port.Super||port.Companion!=0||port.IsC)){ambiguous=true;break;}
                 entry.Add(new UsbPort{Controller=hub.Controller,Port=port.Number,Kind=onboard?255:port.Kind,
-                    Selected=true,Device=onboard?id:port.Super?"USB 3":"USB 2"});
+                    Selected=true,Input=observed==null?0:observed.Input,Device=onboard?id:port.Super?"USB 3":"USB 2"});
             }
             if(ambiguous||entry.Count(x=>x.Kind==255)>1)continue;
             Valid++;Direct+=direct;Recovered+=found;Proposed.AddRange(entry);
             Confirmed+=entry.Count(x=>x.Kind==255&&!hub.Ports.Single(p=>p.Number==x.Port).External);
             Mirrors+=hub.Ports.Count(x=>x.Companion>0);CPorts+=hub.Ports.Count(x=>x.IsC);
+        }
+        foreach(var used in h.Ports.Where(p=>p.Input!=0)){
+            if(!Proposed.Any(p=>p.Location==used.Location&&p.Input==used.Input&&p.Kind!=255)){
+                InputConflict=true;break;
+            }
         }
         Ignored=Math.Max(0,h.Controllers.Count-Valid);
         Radio=Proposed.Count(x=>x.Kind==255);

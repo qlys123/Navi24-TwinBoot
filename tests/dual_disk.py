@@ -8,14 +8,20 @@ from qemu_menu import png
 import sata_vm as sv
 
 # Values from a visual inspection of QEMU 11.2 / TCG with the project's
-# firmware and full 12-choice direct-install fixture. An unmatched display
+# firmware and full 26-choice direct-install fixture, default B. An unmatched display
 # needs a human review. Never assume that two identical blank screens pass.
 reference={
     'control':'dc9914439d0cae46e571c0ed7af00a745ee42ecffbbd536b018ad94ff9c95b09',
     'picker':'b319306282be4141fcf6ace27e5b8d3b8f1540620a9e88ae87500356560c9d3e',
     'other_sata':'9d68357424d8b5043891eb7e0cd286b1ca43f11038bed271e99987c93e5f645c',
     'shown':'ade811e6fb69209572245a1bc3e16a20f38d3df7fd9738dcf1e7f1a0ca14c91f',
-    'paused':'69acf533e1d5c3bbf0f722398560644ca1aca6143b197b5b1d4966bc165c0ab9'
+    'paused':'a9739f8d0eeb48b5fda24786a733ac808e9bdebd012e4404fc7bdbb2098560b6',
+    'A':'1d014302f104cf928dd624db157cab00b9b47fbd144b6c41ec53073798353c6a',
+    'T':'bdb7f7bfd0eb203e3a2320a03b78c97042698122f242b680631189e55830ace5',
+    'R':'d1edebb6b3330f8fd3e26c72a026cbad3dc20cc355f1a79d75d45b0bc9d0566e',
+    'B':'977ce384dfeff5ecf2fb36f2a9e8e750cf826fdc7bbbf1bc3e22821469d0d3e7',
+    'Z':'252229de074369e540832c32f0a18524cf11ea9e3759f29a00c84e9d549a51b8',
+    'Esc':'a4fc6c773013491585a641fc21bc84a689328c29b1890a56df5c3c7bb347a350'
 }
 def pathok(p):
     p=p.absolute()
@@ -129,6 +135,12 @@ def run(h,qm,sata,disk,case):
         '-drive',f'if=pflash,format=raw,readonly=on,file={code}','-drive','if=pflash,format=raw,file=nv.fd',
         '-drive',f'if=none,id=labmac,file={sata},format=qcow2,snapshot=on','-device','ide-hd,drive=labmac,bus=ide.0,bootindex='+('2' if case=='nv' else '1'),
         '-drive',f'if=none,id=labwin,file={disk},format=qcow2,snapshot=on','-device',('ide-hd,drive=labwin,bus=ide.1' if case=='compare' else 'nvme,drive=labwin,serial=TESTNVME01')+',bootindex='+('1' if case=='nv' else '2')]
+    if case in ('keyboard','mouse','wheel'):
+        # Force the keyboard and mouse through an external USB hub. No PS/2
+        # controller, tablet or passthrough device available to the guest.
+        args[args.index('q35')]='q35,i8042=off'
+        args+=['-device','qemu-xhci,id=board','-device','usb-hub,bus=board.0,port=1',
+            '-device','usb-kbd,bus=board.0,port=1.1','-device','usb-mouse,bus=board.0,port=1.2']
     print('Testing',case,'both disk files on isolated Q35 with temporary overlays, no network',flush=True)
     with (d/'qemu.log').open('xb') as log:
         proc=subprocess.Popen(args,cwd=d,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
@@ -149,6 +161,10 @@ def run(h,qm,sata,disk,case):
             if 'return' not in r: raise RuntimeError(str(r))
             return r['return']
         def key(k):send('send-key',keys=[{'type':'qcode','data':k}])
+        def point(k,**args):
+            send('input-send-event',events=[{'type':k,'data':args}]);time.sleep(.25)
+        def click(button):
+            point('btn',button=button,down=True);point('btn',button=button,down=False)
         def snap(n):send('screendump',filename=n+'.ppm')
         def stats(stage):
             a=send('query-blockstats')
@@ -163,9 +179,18 @@ def run(h,qm,sata,disk,case):
             if case=='nv':
                 time.sleep(1.5);snap('control')
             else:
-                if case=='pause':
+                if case=='keyboard':
+                    for k in ['left','down','right','up','home','end','esc','left']:
+                        key(k);time.sleep(.35);snap('again' if k=='left' and (d/'left.ppm').exists() else k)
+                    key('ret')
+                elif case in ('mouse','wheel'):
+                    point('rel',axis='x',value=12)
+                    click('right' if case=='mouse' else 'wheel-up')
+                    snap('choose')
+                    click('left')
+                elif case=='pause':
                     key('spc');time.sleep(.6);snap('hold')
-                    key('z');time.sleep(10.5);snap('paused')
+                    key('1');time.sleep(10.5);snap('paused')
                     key('a')
                 elif case=='auto':
                     # Wait out only the selector. Stop before the OpenCore timeout.
@@ -195,6 +220,12 @@ def run(h,qm,sata,disk,case):
         expect(d,'picker','picker')
         if case=='pause':
             expect(d,'hold','paused');expect(d,'paused','paused')
+        if case=='keyboard':
+            for name,selection in zip(('left','down','right','up','home','end','esc','again'),
+                                       ('A','T','R','B','A','Z','Esc','A'),strict=True):
+                expect(d,name,selection)
+        if case in ('mouse','wheel'):
+            expect(d,'choose','T' if case=='mouse' else 'A')
         if case=='after':expect(d,'aux','shown')
         expect(d,'stable','shown' if case=='after' else 'picker')
     print('PASS',case,'expected display and no guest writes to either disk',flush=True)
@@ -218,12 +249,12 @@ def main():
     before=[digest(p) for p in images]
     counts={}
     try:
-        for case in ['nv','sata','pause','letter','auto','compare','after']:
+        for case in ['nv','sata','pause','letter','auto','compare','after','keyboard','mouse','wheel']:
             counts[case]=run(h,qm,sata,disk,case)
     finally:
         assert before==[digest(p) for p in images], 'Base image content changed'
         print('Both base images are byte-for-byte unchanged.',flush=True)
     (h/'counts.json').write_text(json.dumps(counts,indent=2),'ascii')
-    print('PASS 7 isolated dual-disk runs. No real hardware or operating system result.')
+    print('PASS 10 isolated dual-disk runs. No real hardware or operating system result.')
 if __name__=='__main__':
     main()

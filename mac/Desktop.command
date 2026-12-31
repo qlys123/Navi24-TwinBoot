@@ -33,6 +33,76 @@ else
         ;;
     esac
 fi
+# Only the desktop copy is made executable. Never write the EFI or keychain here.
+install_air() (
+    set -eu
+    umask 077
+    src="$media/N24/N24Air.app/Contents"
+    dest="$HOME/Desktop/N24Air 无线助手.app"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+        echo '桌面已有同名无线助手，保留现有内容。'
+        exit 0
+    fi
+    [ -d "$src/MacOS" ] && [ ! -L "$media/N24" ] && [ ! -L "$media/N24/N24Air.app" ] &&
+        [ ! -L "$src" ] && [ ! -L "$src/MacOS" ] || exit 1
+    for rel in Info.plist MacOS/AirDesk;do
+        [ -f "$src/$rel" ] && [ ! -L "$src/$rel" ] || exit 1
+    done
+    air_check() (
+        cd "$1" || exit 1
+        /usr/bin/shasum -a 256 -c - >/dev/null <<'N24_AIR_SEAL'
+690249d7a451c9674199becd85a5af077b225fc1ddcc7f12fbf564439eb74943  Info.plist
+28519969af74f80df45feb842a5bad05833c22e85e52e49a65cc16188f4e5f4f  MacOS/AirDesk
+N24_AIR_SEAL
+    )
+    air_check "$src" || exit 1
+    /usr/bin/plutil -lint "$src/Info.plist" >/dev/null || exit 1
+    /bin/mkdir "$dest" "$dest/Contents" "$dest/Contents/MacOS" || exit 1
+    COPYFILE_DISABLE=1 /bin/cp -X "$src/Info.plist" "$dest/Contents/Info.plist" || exit 1
+    COPYFILE_DISABLE=1 /bin/cp -X "$src/MacOS/AirDesk" "$dest/Contents/MacOS/AirDesk" || exit 1
+    air_check "$dest/Contents" || exit 1
+    /bin/chmod 700 "$dest/Contents/MacOS/AirDesk" || exit 1
+    echo '无线助手已放到桌面。使用 I、O、Q、U 或 Z 进入系统，点“刷新列表”选网，也可手动填写。'
+)
+if { [ -f "$media/N24MENU.TXT" ] && [ ! -L "$media/N24MENU.TXT" ] &&
+    /usr/bin/grep -q 'IOQ' "$media/N24MENU.TXT"; } || [ -f "$media/EFI/N24I/OpenCore.efi" ]; then
+    printf '\n可在桌面安装 N24Air 无线助手。无需管理员权限。输入 Y 安装，其他键跳过    '
+    IFS= read -r choice || choice=n
+    case "$choice" in Y|y) install_air || echo '无线助手校验或安装失败，请保留介质并核对文件。';; esac
+fi
+install_input() (
+    set -eu
+    umask 077
+    src="$media/N24/N24Input.app/Contents"
+    dest="$HOME/Desktop/N24Input 键鼠助手.app"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+        echo '桌面已有同名键鼠助手，保留现有内容。'
+        exit 0
+    fi
+    [ -d "$src/MacOS" ] && [ ! -L "$media/N24" ] && [ ! -L "$media/N24/N24Input.app" ] &&
+        [ ! -L "$src" ] && [ ! -L "$src/MacOS" ] || exit 1
+    for rel in Info.plist MacOS/InputDesk;do
+        [ -f "$src/$rel" ] && [ ! -L "$src/$rel" ] || exit 1
+    done
+    input_check() (
+        cd "$1" || exit 1
+        /usr/bin/shasum -a 256 -c - >/dev/null <<'N24_INPUT_SEAL'
+3c39628ab73c107d29ab355c5fe8723c6630a8820198f9710317d3da3badfc86  Info.plist
+af63e3d6afd5ea4d9b03d01b39c1ab9d481d7e8577bfded3a3453e1f0d202c36  MacOS/InputDesk
+N24_INPUT_SEAL
+    )
+    input_check "$src" || exit 1
+    /usr/bin/plutil -lint "$src/Info.plist" >/dev/null || exit 1
+    /bin/mkdir "$dest" "$dest/Contents" "$dest/Contents/MacOS" || exit 1
+    COPYFILE_DISABLE=1 /bin/cp -X "$src/Info.plist" "$dest/Contents/Info.plist" || exit 1
+    COPYFILE_DISABLE=1 /bin/cp -X "$src/MacOS/InputDesk" "$dest/Contents/MacOS/InputDesk" || exit 1
+    input_check "$dest/Contents" || exit 1
+    /bin/chmod 700 "$dest/Contents/MacOS/InputDesk" || exit 1
+    echo '键鼠助手已放到桌面。请先选键盘和键位。鼠标功能单独开启，退出时尝试恢复。'
+)
+printf '\n可在桌面安装 N24Input 键鼠助手。不会立即改键或启用鼠标功能。输入 Y 安装，其他键跳过    '
+IFS= read -r choice || choice=n
+case "$choice" in Y|y) install_input || echo '键鼠助手校验或安装失败，请保留介质并核对文件。';; esac
 # Write a small local launcher only after consent. It checks the original
 # media components again on each use. No fixed user paths in the public build.
 diagnostic="$HOME/Desktop/Navi24 体检.command"

@@ -68,29 +68,29 @@ namespace TwinBoot {
     }
     static void Pref(string where){
         string dir=Util.Fresh(where,"Preferences"),file=Path.Combine(dir,Support.Preference);
-        Util.Text(Path.Combine(dir,Support.Available),"ABRTWFSMCLKHVGEDPNJY\n");
+        Util.Text(Path.Combine(dir,Support.Available),"ABRTWFSMCLKHVGEDPNJYIOQUXZ\n");
         Action pass=()=>{};
-        Yes(Support.ReadMode(dir,"ABRTWFSMCLKHVGEDPNJY")=="","absent mode uses firmware default");
+        Yes(Support.ReadMode(dir,"ABRTWFSMCLKHVGEDPNJYIOQUXZ")=="","absent mode uses firmware default");
         string old="";
-        foreach(var letter in new[]{"A","B","R","W","F","T","S","M","C","L","K","H","V","G","E","D","P","N","J","Y","A"}){
+        foreach(var letter in new[]{"A","B","R","W","F","T","S","M","C","L","K","H","V","G","E","D","P","N","J","Y","I","O","Q","U","X","Z","A"}){
             byte[] before=File.Exists(file)?File.ReadAllBytes(file):null;
-            Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJY",old,letter,pass);var data=File.ReadAllBytes(file);
-            Yes(data.Length==10&&Support.ReadMode(dir,"ABRTWFSMCLKHVGEDPNJY")==letter&&(before==null||Enumerable.Range(0,10).Count(k=>before[k]!=data[k])==1),"only selection byte changed or created "+letter);
+            Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJYIOQUXZ",old,letter,pass);var data=File.ReadAllBytes(file);
+            Yes(data.Length==10&&Support.ReadMode(dir,"ABRTWFSMCLKHVGEDPNJYIOQUXZ")==letter&&(before==null||Enumerable.Range(0,10).Count(k=>before[k]!=data[k])==1),"only selection byte changed or created "+letter);
             old=letter;
         }
         string hash=Util.ShaFile(file);
-        No(()=>Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJY","A","Z",pass),"unknown choice");
-        No(()=>Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJY","W","T",pass),"concurrent update");
+        No(()=>Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJYIOQUXZ","A","1",pass),"unknown choice");
+        No(()=>Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJYIOQUXZ","W","T",pass),"concurrent update");
         No(()=>Support.Commit(dir,"AB","A","F",pass),"unsupported radio");
-        No(()=>Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJY","A","A\n",pass),"multicharacter choice");
-        int tick=0;No(()=>Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJY","A","F",()=>{if(++tick==2)throw new InvalidDataException("changed");}),"changed device before commit");
+        No(()=>Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJYIOQUXZ","A","A\n",pass),"multicharacter choice");
+        int tick=0;No(()=>Support.Commit(dir,"ABRTWFSMCLKHVGEDPNJYIOQUXZ","A","F",()=>{if(++tick==2)throw new InvalidDataException("changed");}),"changed device before commit");
         Yes(hash==Util.ShaFile(file),"old preference retained after rejection");
         var foreign=Util.Fresh(where,"Unreadable");
         Util.Text(Path.Combine(foreign,Support.Available),"AB\n");Util.Text(Path.Combine(foreign,Support.Preference),"N24MODE=R\n");
         No(()=>Support.ReadMode(foreign,"AB"),"previous choice invalid");
         foreach(bool wired in new[]{false,true})foreach(bool wifi in new[]{false,true})foreach(bool audio in new[]{false,true}){
             string v=SataReview.Menu(wired,wifi,audio);
-            Yes(Support.Values.Contains(v)&&v.Contains("SM")&&v.Contains("CL")==audio&&v.Contains("KH")==wired&&v.Contains("VGE")&&v.Contains("P")&&v.Contains("D")==audio&&v.Contains("J")==wired&&v.Contains("Y")==wifi&&v.Contains("N")==(wired&&wifi),"menu "+v);
+            Yes(Support.Values.Contains(v)&&v.Contains("SM")&&v.Contains("CL")==audio&&v.Contains("KH")==wired&&v.Contains("VGE")&&v.Contains("P")&&v.Contains("D")==audio&&v.Contains("J")==wired&&v.Contains("YIOQ")==wifi&&v.Contains("X")&&v.Contains("Z")==wifi&&v.Contains("U")==(wired&&wifi)&&v.Contains("N")==(wired&&wifi),"menu "+v);
         }
         var badmenu=Util.Fresh(where,"ForeignMenu");Util.Text(Path.Combine(badmenu,Support.Available),"ABW\n");
         No(()=>Support.ReadAllowed(badmenu),"unknown menu");
@@ -346,7 +346,7 @@ namespace TwinBoot {
         var bad=Sample();bad.Cards[0].VRamMiB=0;
         var failed=new Bench(PageKind.Check);failed.Describe(Assessment.Inspect(bad,"未确认固件处于兼容模式。"));shot(failed.Window,"Blocked",780,700);
         var pack=new Bench(PageKind.Portable);shot(pack.Window,"Portable",760,653);
-        var mgr=new Bench(PageKind.Service);mgr.Describe(new Support{Plan=LauncherTests.Mock(true),Modes="ABRTWFSMCLKHVGEDPNJY",Mode="W"});
+        var mgr=new Bench(PageKind.Service);mgr.Describe(new Support{Plan=LauncherTests.Mock(true),Modes="ABRTWFSMCLKHVGEDPNJYIOQUXZ",Mode="W"});
         shot(mgr.Window,"Manage",784,672);shot(mgr.Window,"ManageSmall",576,520);
     }
  }

@@ -159,26 +159,28 @@ def audit(path):
     pl=plistlib.loads(get(base+obj['PlistPath']))
     if obj['ExecutablePath']:require(base+obj['ExecutablePath'] in files,'missing exec')
    code='A' if parent=='EFI/OC/' else parent[-2]
-   require(code in 'ABRTWFSMCLKHVGEDPNJY' and code not in profiles and (code=='A' or parent=='EFI/N24'+code+'/'),'profile name')
+   require(code in 'ABRTWFSMCLKHVGEDPNJYIOQUXZ' and code not in profiles and (code=='A' or parent=='EFI/N24'+code+'/'),'profile name')
    args=c['NVRAM']['Add']['7C436110-AB2A-4BBB-A880-FE41995C9F82']['boot-args'].split()
-   basic=code in 'ATFSMCKV'
-   require(('HackbookRadeon.kext' in kexts)!=basic and ('WhateverGreen.kext' in kexts)==basic and ('-radvesa' in args)==basic,'GPU conflict')
+   basic=code in 'ATFSMCKVI'
+   require(('HackbookRadeon.kext' in kexts)==(not basic and code not in 'XZ') and ('N24Radeon.kext' in kexts)==(code in 'XZ') and ('WhateverGreen.kext' in kexts)==basic and ('-radvesa' in args)==basic,'GPU conflict')
    require(('-rtbtlefix' in args)==(code in 'KH'),'BLE workaround')
    require(('AirportRTW.kext' in kexts)==(code in 'WFNY'),'wireless scope')
-   require(('RealtekBTPatcher.kext' in kexts)==(code in 'RTKHJ' or (code in 'WF' and 'EFI/N24R/config.plist' in files)),'Bluetooth scope')
+   require(('N24Air.kext' in kexts)==(code in 'IOQUZ') and ('-nohe' in args)==(code=='Q'),'independent wireless')
+   require(('RealtekBTPatcher.kext' in kexts)==(code in 'RTKHJU' or (code in 'WFZ' and 'EFI/N24R/config.plist' in files)),'Bluetooth scope')
    if code in 'SM': require(kexts==['Lilu.kext','VirtualSMC.kext','WhateverGreen.kext'],'minimal extras')
    if code in 'ACSMV': require('B550Ports.kext' not in kexts,'stock USB fallback')
    profiles[code]=(c['Booter']['Quirks']['SetupVirtualMap'],[a for a in args if a.startswith('alcid=')])
    if parent in ('EFI/N24W/','EFI/N24F/','EFI/N24N/','EFI/N24Y/'):require('AirportRTW.kext' in kexts and 'AMFIPass.kext' not in kexts,'wireless isolation')
    if 'RealtekBTPatcher.kext' in kexts:
-    require([x for x in kexts if x.startswith(('Realtek','BlueTool'))]==['RealtekBluetoothFirmware.kext','BlueToolFixup.kext','RealtekBTPatcher.kext'],'radio dependencies')
+    require([x for x in kexts if x.startswith(('Realtek','BlueTool','N24BT'))]==['N24BT.kext' if code in 'JUZ' else 'RealtekBluetoothFirmware.kext','BlueToolFixup.kext','RealtekBTPatcher.kext'],'radio dependencies')
    for key,loc in [('UEFI','Drivers'),('ACPI','ACPI')]:
     for obj in c[key]['Drivers' if key=='UEFI' else 'Add']:
      require(not obj['Enabled'] or parent+loc+'/'+obj['Path'] in files,loc+' reference')
    print('PROFILE OK',parent,', '.join(kexts))
+  require(all((x in profiles)==('W' in profiles) for x in 'IOQZ') and ('U' in profiles)==('R' in profiles and 'W' in profiles),'wireless pairing')
   require(profiles['A'][0]==profiles['S'][0]!=profiles['M'][0] and not profiles['M'][1] and not profiles['S'][1],'minimal map')
   require(('C' in profiles)==bool(profiles['A'][1]),'alternate audio availability')
-  require(set('ABSMVGEP')<=profiles.keys() and ('D' in profiles)==('C' in profiles) and ('J' in profiles)==('R' in profiles) and ('Y' in profiles)==('W' in profiles) and ('N' in profiles)==('R' in profiles and 'W' in profiles),'driver preset set')
+  require(set('ABSMVGEPX')<=profiles.keys() and ('D' in profiles)==('C' in profiles) and ('J' in profiles)==('R' in profiles) and ('Y' in profiles)==('W' in profiles) and ('N' in profiles)==('R' in profiles and 'W' in profiles),'driver preset set')
   if 'C' in profiles:require(profiles['A'][1]==profiles['D'][1],'delayed audio uses primary layout')
   if 'C' in profiles:require(profiles['A'][1]==profiles['B'][1]!=profiles['C'][1]==profiles['L'][1] and len(profiles['C'][1])==1,'alternate audio layout')
   require(len(identities)==1,'different machine identities')

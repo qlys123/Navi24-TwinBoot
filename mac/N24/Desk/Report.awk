@@ -26,8 +26,16 @@ function fmt(p,k,   x){
     return "未知"
 }
 function isbt(s){return s=="bluetooth"||s=="ble"}
-function wireless(p,    a) {
+function wireless(p,    a,labels,code) {
     a=raw(p,"wifi")
+    if(raw(p,"airState")!="?"){
+        split("等待连接|服务未启用|寻找指定网络|正在认证|正在关联|建立安全连接|认证通过|睡眠|连接超时|设备启动失败|恢复连接|选网中",labels,"[|]")
+        code=raw(p,"airState")
+        print "  N24Air    " (code+0<=11?labels[code+1]:"状态未知") "。按 W 打开助手，按 N 检查以太网服务的 DHCP。"
+        if(code==6 && a!="address")print "  未确认无线地址，请检查 DHCP。"
+        if(a=="address" && raw(p,"default4")!="wifi" && raw(p,"default6")!="wifi")print "  当前默认出口未确认是无线。可在 N24Air 中单独测试无线通路。"
+        return
+    }
     if(raw(p,"radio")=="off")print "  Wi-Fi 已关闭。可按 U 确认打开，或按 W 查看系统设置。"
     else if(a=="?")print "  未确认 Wi-Fi 接口。先用网线。W / F 引导须匹配 RTL8922AE，系统仍可能拒绝驱动。"
     else if(a=="down")print "  Wi-Fi 尚未连通。按 W 在系统设置中选网络，密码只输入系统窗口。"

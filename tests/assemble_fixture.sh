@@ -120,7 +120,7 @@ for tool in GO POST;do
         cp "$tmp/saved" "$tmp/kit/$file"
         count=$((count+1))
     done < <(grep -E '^[a-f0-9]{64}  ' "$tmp/kit/$tool")
-    if [ "$tool" = GO ];then [ "$count" = 4 ];else [ "$count" = 18 ];fi
+    if [ "$tool" = GO ];then [ "$count" = 4 ];else [ "$count" = 22 ];fi
     echo "PASS $tool checked $count helpers and rejected changed copies"
 done
 echo 'PASS synthetic content and temporary files only.'

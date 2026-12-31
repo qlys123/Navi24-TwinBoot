@@ -41,10 +41,11 @@ namespace TwinBoot {
                "分区未完整创建。请保留数据，不要重新初始化。");
         }catch(Exception e){a.Test(false,"双盘","",Util.SafeError(e));}
         a.Lines.Add((h.Lan?"匹配    ":"待核    ")+"网线     "+(h.Lan?(h.BuiltInPath.Length>0?"技嘉 RTL8125，已核对本机 PCI 位置":"RTL8125，优先使用有线联网"):"未看到 8125，请准备兼容的有线网络。"));
-        a.Lines.Add((h.Wifi?"试验    ":"待核    ")+"无线     "+(h.Wifi?"RTL8922，W / F 试用，Y 保守协商":h.WifiAmbiguous?"无线候选不唯一，先移除额外模块。":"未匹配到 8922 系列，不强制注入。"));
-        a.Lines.Add((a.Fit.Bt?"试验    ":"待核    ")+"蓝牙     "+(a.Fit.Bt?"R / T 常规，H / K 键鼠，J 排查空闲断开":h.BluetoothAmbiguous?"USB 候选不唯一，先拔下外接蓝牙。":"未确认板载套件，检查内部 USB 端口。"));
-        a.Lines.Add((a.Fit.AudioId>0?"匹配    ":"待核    ")+"音频     "+(a.Fit.AudioId>0?"10EC:"+BoardFit.Codec(h)+"，C / L 备用布局，D 延迟初始化":"未确定唯一声卡，跳过 AppleALC。"));
+        a.Lines.Add((h.Wifi?"试验    ":"待核    ")+"无线     "+(h.Wifi?"RTL8922，O 选网，Q 关 AX，F / W 试系统菜单":h.WifiAmbiguous?"无线候选不唯一，先移除额外模块。":"未匹配到 8922 系列，不强制注入。"));
+        a.Lines.Add((a.Fit.Bt?"试验    ":"待核    ")+"蓝牙     "+(a.Fit.Bt?"R / T 常规，H / K 键鼠，J / U / Z 试 N24BT":h.BluetoothAmbiguous?"USB 候选不唯一，先拔下外接蓝牙。":"未确认板载套件，检查内部 USB 端口。"));
+        a.Lines.Add((a.Fit.AudioId>0?"匹配    ":"待核    ")+"音频     "+(a.Fit.AudioId>0?"10EC:"+BoardFit.Codec(h)+"，C / L 备用布局，D / Z 试 N24ALC":"未确定唯一声卡，跳过 AppleALC。"));
         a.Lines.Add((a.Survey.Ready?"已读    ":"待核    ")+"USB      "+a.Survey.Summary());
+        a.Lines.Add("观察    键鼠     "+InputPorts.Status(h));
         int monitors=h.Hdmi+h.Dp+h.OtherDisplay;
         if(monitors>0)a.Lines.Add("观察    屏幕     HDMI "+h.Hdmi+"    DP "+h.Dp+"    其他 "+h.OtherDisplay+
             (monitors>1?"。首次启动建议只接一块显示器。":"。按 Windows 报告标注，转接器可能改变结果。"));
@@ -93,14 +94,15 @@ namespace TwinBoot {
  internal sealed class Support {
     internal const string Preference="N24MODE.TXT", Available="N24MENU.TXT";
     internal static readonly string[] Values={"AB","ABRT","ABWF","ABRTWF","ABSM","ABSMCL","ABWFSM","ABWFSMCL","ABRTSMKH","ABRTSMCLKH","ABRTWFSMKH","ABRTWFSMCLKH",
-            "ABSMVGEP","ABSMCLVGEDP","ABWFSMVGEPY","ABWFSMCLVGEDPY","ABRTSMKHVGEPJ","ABRTSMCLKHVGEDPJ","ABRTWFSMKHVGEPNJY","ABRTWFSMCLKHVGEDPNJY"};
+            "ABSMVGEP","ABSMCLVGEDP","ABWFSMVGEPY","ABWFSMCLVGEDPY","ABRTSMKHVGEPJ","ABRTSMCLKHVGEDPJ","ABRTWFSMKHVGEPNJY","ABRTWFSMCLKHVGEDPNJY",
+            "ABSMVGEPX","ABSMCLVGEDPX","ABRTSMKHVGEPJX","ABRTSMCLKHVGEDPJX","ABWFSMVGEPYIOQXZ","ABWFSMCLVGEDPYIOQXZ","ABRTWFSMKHVGEPNJYIOQUXZ","ABRTWFSMCLKHVGEDPNJYIOQUXZ"};
     internal static readonly string[] PackHashes={"e8cfac870fd1c429d2cb7f2ac7523931e92c301e034c417f23d49aca7e5538d7","f65cacc59449881778595d8276f18a208704c4797f3d841cff5de30b3fc86bd8","3b07145987a6f84da582f6780c34878a4970652c967a2fada8c188815cf8967e","6160981a7670d48bb5c3e55e04985a236c55a80461cba3c9de34f9a3eea5f48c"};
     internal const string Cpio="2ba4b9e0b649bc2791c726006fd694753dfa5d528ba924df46d1671bb5595f40";
     internal SataPlan Plan;
     internal string Volume,Ready,Modes,Mode;
     public static string ReadAllowed(string root){
         var f=Path.Combine(root,Available);Util.NoLink(f);
-        Util.Require(File.Exists(f)&&new FileInfo(f).Length<=21,"没有找到当前介质的可用入口记录。");
+        Util.Require(File.Exists(f)&&new FileInfo(f).Length<=27,"没有找到当前介质的可用入口记录。");
         string val=Encoding.ASCII.GetString(File.ReadAllBytes(f));
         Util.Require(Values.Any(v=>v+"\n"==val),"菜单配置异常。请保留原有文件，使用 F12。");
         return val.Substring(0,val.Length-1);
@@ -190,23 +192,25 @@ namespace TwinBoot {
         }
         return true;
     }
-    internal static void CheckSwitcher(string root,bool old){CheckSwitcher(root,old?11:16);}
+    internal static void CheckSwitcher(string root,bool old){CheckSwitcher(root,old?11:17);}
     internal static void CheckSwitcher(string root,int version){
         string path=Path.Combine(root,"进入macos.exe");Util.CheckDir(root);Util.NoLink(path);
-        Util.Require(version==11||version==12||version==13||version==14||version==15||version==16,"未知安装版本。");
-        string hash=version==15?"d005b043f8733141cc905fa4d3bd216a7742d36e171947092de6c57df41ab74d":version==14?"001b62231b39f4f60e3bd6fe69c6a77c83d653d7810ff0d3462273cec099e5a6":version==13?"aeae5d8565c9336f612707132cd436165aba8cf66cc1f2c96055c097d7871ac9":version==12?"23b76e8210d8d752c4c605c2af6cb3ab6106029dc6adcb0cdeb3623b7899a696":version==11?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
+        Util.Require(version==11||version==12||version==13||version==14||version==15||version==16||version==17,"未知安装版本。");
+        string hash=version==16?"d92e0b1d04bf1dd289eed1601b8ed6e784d76506f090352d5faaf7ab310e7e95":version==15?"d005b043f8733141cc905fa4d3bd216a7742d36e171947092de6c57df41ab74d":version==14?"001b62231b39f4f60e3bd6fe69c6a77c83d653d7810ff0d3462273cec099e5a6":version==13?"aeae5d8565c9336f612707132cd436165aba8cf66cc1f2c96055c097d7871ac9":version==12?"23b76e8210d8d752c4c605c2af6cb3ab6106029dc6adcb0cdeb3623b7899a696":version==11?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
         Util.Require(File.Exists(path)&&new FileInfo(path).Length<=1048576&&Util.ShaFile(path)==hash,
            "进入macos.exe 缺失或与该版安装脚本不匹配。请勿运行可疑副本，使用 F12。");
     }
     internal static void ConfirmCurrent(string root,string expectedMenu){
-        Util.Require(Scripts(root,"Stage16")&&expectedMenu.Contains("VGE"),"安装脚本或桌面工具发生变化。不会标记 EFI。请用本版复核。");
+        Util.Require(Scripts(root,"Stage17")&&expectedMenu.Contains("VGE")&&expectedMenu.Contains("X")&&expectedMenu.Contains("Z")==expectedMenu.Contains("W")&&expectedMenu.Contains("IOQ")==expectedMenu.Contains("W"),"安装脚本或桌面工具发生变化。不会标记 EFI。请用本版复核。");
         Util.Require(ReadAllowed(root)==expectedMenu,"启动菜单与引导目录不一致。");
         ReadMode(root,expectedMenu);CheckSwitcher(root,false);
     }
     internal static int VerifyTools(string root,string installed){
-        int version=Scripts(root,"Stage16")?16:Scripts(root,"Stage15")?15:Scripts(root,"Stage14")?14:Scripts(root,"Stage13")?13:Scripts(root,"Stage12")?12:Scripts(root,"Stage11")?11:0;
-        Util.Require(version!=0,"本盘安装脚本或诊断工具与 1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
-        Util.Require(installed.Contains("SM")== (version>=13)&&installed.Contains("VGE")== (version==16),"该盘菜单和安装脚本版本不一致。");
+        int version=Scripts(root,"Stage17")?17:Scripts(root,"Stage16")?16:Scripts(root,"Stage15")?15:Scripts(root,"Stage14")?14:Scripts(root,"Stage13")?13:Scripts(root,"Stage12")?12:Scripts(root,"Stage11")?11:0;
+        Util.Require(version!=0,"本盘安装脚本或诊断工具与 1.7 / 1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
+        Util.Require(installed.Contains("SM")== (version>=13)&&installed.Contains("VGE")== (version>=16)&&
+            installed.Contains("X")== (version==17)&&installed.Contains("IOQ")== (version==17&&installed.Contains("W"))&&
+            installed.Contains("Z")== (version==17&&installed.Contains("W")),"该盘菜单和安装脚本版本不一致。");
         CheckSwitcher(root,version);
         return version;
     }

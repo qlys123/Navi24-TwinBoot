@@ -27,13 +27,13 @@ grep -Fq '/bin/chmod 700 "$dest/Audio" "$dest/Panel.command"' "$src/Install.comm
 sed -e 's@-x "$dest/Audio"@-s "$dest/Audio"@g' -e 's@-x "$dest/N24Probe"@-s "$dest/N24Probe"@g' -e 's@/usr/bin/id -u@echo 501@g' -e 's@/usr/bin/sw_vers -productVersion@echo 15.8.5@g' \
  -e 's@/usr/bin/uname -m@echo x86_64@g' -e 's@/usr/bin/shasum -a 256@/usr/bin/sha256sum@g' \
  "$src/Install.command" > "$m/Install.command"
-entry="$HOME/Desktop/Navi24 设备助手 1.6.command"
-finish="$HOME/Applications/Navi24-Desk-1.6.0"
+entry="$HOME/Desktop/Navi24 设备助手 1.7.command"
+finish="$HOME/Applications/Navi24-Desk-1.7.0"
 mkdir "$HOME/Media" "$HOME/Media/Desk" "$HOME/MacUser" "$HOME/MacUser/Desktop"
 cp "$m"/{Install.command,Panel.command,Audio,Report.awk,Observe.awk} "$HOME/Media/Desk/"
 cp "$m"/{N24Probe,Player.command} "$HOME/Media/"
 printf 'Y\n' | HOME="$HOME/MacUser" /bin/bash "$HOME/Media/Desk/Install.command" > "$HOME/embedded"
-(cd "$HOME/MacUser/Applications/Navi24-Desk-1.6.0";sha256sum -c "$HOME/last" >/dev/null)
+(cd "$HOME/MacUser/Applications/Navi24-Desk-1.7.0";sha256sum -c "$HOME/last" >/dev/null)
 printf '\n' | /bin/bash "$m/Install.command" > "$HOME/skip"
 [ ! -e "$entry" ] && [ ! -d "$HOME/Applications" ]
 printf 'changed' >> "$m/Panel.command"
@@ -77,6 +77,13 @@ case "$1" in
         echo 'RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400'
         [ "$SIM" != badpixels ] && echo 'RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY'
         [ "$SIM" != abortdraw ] || exit 142;;
+    power)
+        case "$SIM" in
+         aironly) echo 'N24Zen 32600 4050';;
+         malformedpower) printf 'N24Zen 39000 4000\nPRIVATE_POWER\n';;
+         outpower) echo 'N24Zen 350100 4000';;
+         *) echo PRIVATE_POSITIVE;exit 2;;
+        esac;;
     soft-h264|soft-hevc)
         echo "soft $1" >> "$HOME/events"
         codec=H264;[ "$1" != soft-hevc ] || codec=HEVC
@@ -159,6 +166,19 @@ desk_pm(){
 }
 desk_ios(){
     case "$*" in
+    *N24ALC*)
+        case "$SIM" in
+          aironly|outpower|malformedpower)
+            printf '<class N24ALC, model>\n "N24AudioState" = 4\n "N24AudioCodec" = 283906592\n "N24AudioLayout" = 3\n "PRIVATE_CODEC" = 4\n'
+            if [ "$SIM" = outpower ];then echo '"N24AudioState" = 4';fi;;
+        esac;;
+    *N24AirController*)
+        case "$SIM" in
+            aironly|airmulti)
+                printf '<class N24AirController, id 0x11>\n "N24API" = 1\n "N24State" = 6\n "PRIVATE_NAME" = "PRIVATE_AIR"\n'
+                printf '+-o en0  <class IOEthernetInterface, id 0x12>\n "BSD Name" = "en0"\n'
+                if [ "$SIM" = airmulti ];then printf '<class N24AirController, registered>\n';fi;;
+        esac;;
     *IONetworkInterface*)
         printf '+-o en1  <class IO80211Interface, id 0x123>\n "BSD Name" = "en1"\n "IOBuiltin" = No\n "Private field" = PRIVATE_UID\n'
         printf '+-o en0  <class IOEthernetInterface, id 0x124>\n "BSD Name" = "en0"\n'
@@ -198,6 +218,17 @@ desk_curl(){
 desk_km(){
     [ "$#" -eq 1 ] && [ "$1" = showloaded ] || return 90
     [ "$SIM" != none ] || return 1
+    if [ "$SIM" = aironly ] || [ "$SIM" = malformedpower ] || [ "$SIM" = outpower ];then
+        echo '7 0 org.navi24lab.N24ALC (1.0.0) PRIVATE_EXT'
+        echo '8 0 org.navi24lab.N24Zen (1.0.0) PRIVATE_EXT'
+        echo '1 0 org.navi24lab.N24Air (1.0.0) PRIVATE_EXT'
+        echo '2 0 org.navi24lab.N24BT (1.0.0) PRIVATE_EXT'
+        echo '6 0 org.navi24lab.N24Ether (1.0.0) PRIVATE_EXT'
+        echo '3 0 org.navi24lab.N24Radeon (1.0.0) PRIVATE_EXT'
+        echo '4 0 com.realtek.RealtekBTPatcher (1.0.3) PRIVATE_EXT'
+        echo '5 0 as.acidanthera.BlueToolFixup (2.7.2) PRIVATE_EXT'
+        return 0
+    fi
     echo '10 0 io.github.gethackbook.radeon (0.2.2) PRIVATE_EXT'
     echo '11 0 as.vit9696.Lilu (1.7.2) PRIVATE_EXT'
     echo '12 0 as.vit9696.VirtualSMC (1.3.8) PRIVATE_EXT'
@@ -278,6 +309,33 @@ grep -q 'RTL812xLucy 已加载' "$HOME/readonly.txt"
 grep -q 'HackbookRadeon 已加载' "$HOME/readonly.txt"
 [ "$(wc -l < "$HOME/sensor")" -eq 31 ] && ! grep -q bad "$HOME/sensor" || exit 76
 echo 'PASS driver versions, missing, partial and conflicting lists, read-only CPU guard, drift, invalid units, no raw values.'
+run aironly '1\nZ\nW\nQ\n'
+grep -q 'N24Air    认证通过' "$HOME/aironly.txt"
+grep -q 'IPv4 Wi-Fi' "$HOME/aironly.txt"
+grep -q 'N24Radeon 已加载' "$HOME/aironly.txt"
+grep -q 'N24BT 已加载' "$HOME/aironly.txt"
+grep -q 'N24Ether 已加载' "$HOME/aironly.txt"
+grep -q 'N24ALC 已加载' "$HOME/aironly.txt"
+grep -q '近 4.05 秒封装平均功耗 32.6 W' "$HOME/aironly.txt"
+grep -q 'ALC1220    3    最近一次唤醒配置已恢复' "$HOME/aironly.txt"
+for bad in malformedpower outpower;do
+    run "$bad" 'Z\nQ\n'
+    grep -q '本次没有有效功耗样本' "$HOME/$bad.txt"
+    ! grep -q '封装平均功耗' "$HOME/$bad.txt" || exit 86
+done
+! grep -q '最近一次唤醒配置已恢复' "$HOME/outpower.txt" || exit 87
+echo 'PASS demand-driven power, duplicate and malformed readouts, board audio state and no private fields'
+grep -q 'POST 安装无线助手' "$HOME/aironly.txt"
+run airmulti '1\nQ\n'
+! grep -q 'N24Air    认证通过' "$HOME/airmulti.txt" || exit 113
+for x in 0 1 2 3 4 5 6 7 8 9 10 11;do
+    printf '<class N24AirController, id 0x01>\n "N24API" = 1\n "N24State" = %s\n<class IOEthernetInterface, registered>\n "BSD Name" = "en12"\n' "$x" |
+      awk -v mode=air -f "$d/Observe.awk" > "$HOME/air-state"
+    grep -Fxq "AirState=$x" "$HOME/air-state"
+    grep -Fxq "AirIf=en12" "$HOME/air-state"
+done
+printf '#N24:via 192.0.2.22\n#N24:ports\nHardware Port: Ethernet\nDevice: en2\n#N24:links\nen2: flags\n inet 192.0.2.22\n status: active\n#N24:route4\n interface: en2\n#N24:air\nAirState=6\nAirIf=en2\n' | awk -v mode=web -f "$d/Observe.awk" |grep -Fxq 'wifi/en2'
+echo 'PASS desktop N24Air helper, 12 states, interface match, duplicate refused, path correlation, N24Radeon and N24BT'
 run quick '1\n3\nn\nC\nn\nV\nn\nT\n5\nT\n30\nn\nQ\n'
 [ ! -s "$HOME/events" ]
 for note in '首个接口    有线网    系统标为内置    是' '2500 Mb/s' '手机 USB    链路未连接' '蓝牙 USB 候选 1' '已连接 3' '同时用于麦克风' 'IPv4 有线网' 'IPv6 隧道' 'Wi-Fi 有地址' 'DNS 已列出' '阻止闲置睡眠    有' 'IPv6 × 1' '活动屏幕 2';do

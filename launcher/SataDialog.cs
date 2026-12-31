@@ -199,14 +199,15 @@ namespace TwinBoot {
     }
     internal void Ready(){
         done=true;Display("Choice",false);Display("Instructions",true);Bar.IsIndeterminate=false;Bar.Value=100;
-        Text("TitleText","安装盘已就绪   ·   下一步进入 Apple 恢复环境");
+        Text("TitleText","安装盘已就绪   ·   进入恢复环境");
         Text("Hint","Windows 默认引导保持不变。请保存工作并备妥 BitLocker 恢复密钥。");
         Text("Description","NAVI24 ("+plan.Setup.Letter+":)   ·   独立 EFI 已确认   ·   尚未安装 macOS");
         Text("Steps","1   重启按 F12，选择 870 EVO 的 UEFI 项。先试 B，黑屏改 A，再试 S 或 M。\n"+
           "2   选择 NAVI24 (dmg)，未显示时按空格。在“实用工具 → 终端”运行\n      bash /Volumes/NAVI24/GO\n"+
           "3   只检查可在 GO 后加空格和 CHECK。正式安装需确认 APFS，只选 MacLab。\n"+
           "4   安装期间重启按 F12 回到 870 EVO，优先 macOS Installer，完成后选 MacLab。\n"+
-          "5   到桌面后在终端运行 bash /Volumes/NAVI24/POST 添加回切和设备助手。");
+          "5   到桌面后在终端运行 bash /Volumes/NAVI24/POST，按提示添加回切和设备助手。\n"+
+          "6   如菜单有 I 或 O，重启按 I（基础显示）或 O（显卡实验）后用 N24Air 连无线。");
         State("Windows 切换工具保存在 "+plan.StageRoot+"进入macos.exe");
         Next.Content="完成";Next.IsEnabled=true;Display("Stop",runtime);Stop.IsEnabled=runtime;Stop.Content="打开所在位置";
     }

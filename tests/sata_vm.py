@@ -94,51 +94,55 @@ def audit(d,path):
         def read(g,l):
             start=addr(g);assert start+l-1==addr(g+l-1)
             return at(start,l)
-        t=None
-        for idx in (1,n//512-1):
-            hd=read(idx*512,512)
-            assert hd[:8]==b'EFI PART' and zlib.crc32(hd[:16]+bytes(4)+hd[20:92])==int.from_bytes(hd[16:20],'little')
-            tx=read(int.from_bytes(hd[72:80],'little')*512,16384)
-            assert zlib.crc32(tx)==int.from_bytes(hd[88:92],'little') and (t is None or tx==t)
-            t=tx
-        plan=(d/'Installer/N24DISK.TXT').read_text().splitlines()
-        assert uuid.UUID(bytes_le=hd[56:72])==uuid.UUID(plan[1])
-        for i,key in enumerate(['e3c9e316','c12a7328','ebd0a0a2','48465300']):
-            row=t[i*128:(i+1)*128]
-            assert str(uuid.UUID(bytes_le=row[:16])).startswith(key)
-            if i:assert uuid.UUID(bytes_le=row[16:32])==uuid.UUID(plan[i+1])
-            a,b=struct.unpack_from('<QQ',row,32)
-            if 1<=i<=2:
-                bs=read(a*512,512)
-                assert bs[82:90]==b'FAT32   ' and bs[71:82].strip()==(b'N24EFI' if i==1 else b'NAVI24')
-                assert struct.unpack_from('<II',bs,28)==(a,b-a+1)
-            if i==3:assert (b-a+1)*512==int(plan[6])
-        print('PASS main/backup GPT, offsets, type, UUID linkage and FAT32 boot sectors. OS partition intentionally empty.',flush=True)
-        count=0
-        for start,size,src,digest in rows:
-            h=hashlib.sha256()
-            for a in range(start,start+size,4194304):
-                h.update(read(a,min(start+size-a,4194304)))
-            assert h.digest()==digest
-            count+=int(isinstance(src,P))
-        import media_seals
-        locations={};digests={}
-        for start,size,src,digest in rows:
-            if not isinstance(src,P):continue
-            name=src.relative_to(d).as_posix()
-            if name.startswith('Installer/'):key=name[len('Installer/'):]
-            elif name.startswith('Loader/EFI/'):key=name[len('Loader/'):]
-            else:continue
-            assert key not in locations
-            locations[key]=(start,size)
-            digests[key]=digest.hex()
-        def get_small(name):
-            start,size=locations[name];assert 0<size<1024*1024
-            return read(start,size)
-        media_seals.audit(get_small,digests,full=True,sata=True)
-        print('PASS virtual sector read-back of all',count,'media files and filesystem records.',flush=True)
+        audit_readback(d,n,rows,read)
+
+def audit_readback(d,n,rows,read):
+    """Verify GPT, both filesystems and the bytes served at each virtual offset."""
+    t=None
+    for idx in (1,n//512-1):
+        hd=read(idx*512,512)
+        assert hd[:8]==b'EFI PART' and zlib.crc32(hd[:16]+bytes(4)+hd[20:92])==int.from_bytes(hd[16:20],'little')
+        tx=read(int.from_bytes(hd[72:80],'little')*512,16384)
+        assert zlib.crc32(tx)==int.from_bytes(hd[88:92],'little') and (t is None or tx==t)
+        t=tx
+    plan=(d/'Installer/N24DISK.TXT').read_text().splitlines()
+    assert uuid.UUID(bytes_le=hd[56:72])==uuid.UUID(plan[1])
+    for i,key in enumerate(['e3c9e316','c12a7328','ebd0a0a2','48465300']):
+        row=t[i*128:(i+1)*128]
+        assert str(uuid.UUID(bytes_le=row[:16])).startswith(key)
+        if i:assert uuid.UUID(bytes_le=row[16:32])==uuid.UUID(plan[i+1])
+        a,b=struct.unpack_from('<QQ',row,32)
+        if 1<=i<=2:
+            bs=read(a*512,512)
+            assert bs[82:90]==b'FAT32   ' and bs[71:82].strip()==(b'N24EFI' if i==1 else b'NAVI24')
+            assert struct.unpack_from('<II',bs,28)==(a,b-a+1)
+        if i==3:assert (b-a+1)*512==int(plan[6])
+    print('PASS main/backup GPT, offsets, type, UUID linkage and FAT32 boot sectors. OS partition intentionally empty.',flush=True)
+    count=0
+    for start,size,src,digest in rows:
+        h=hashlib.sha256()
+        for a in range(start,start+size,4194304):
+            h.update(read(a,min(start+size-a,4194304)))
+        assert h.digest()==digest
+        count+=int(isinstance(src,P))
+    import media_seals
+    locations={};digests={}
+    for start,size,src,digest in rows:
+        if not isinstance(src,P):continue
+        name=src.relative_to(d).as_posix()
+        if name.startswith('Installer/'):key=name[len('Installer/'):]
+        elif name.startswith('Loader/EFI/'):key=name[len('Loader/'):]
+        else:continue
+        assert key not in locations
+        locations[key]=(start,size)
+        digests[key]=digest.hex()
+    def get_small(name):
+        start,size=locations[name];assert 0<size<1024*1024
+        return read(start,size)
+    media_seals.audit(get_small,digests,full=True,sata=True)
+    print('PASS virtual sector read-back of all',count,'media files and filesystem records.',flush=True)
 def boot(qemu,d,p,key):
-    assert key in ('a','b','r','t','f','w','s','m','c','l','k','h','v','g','e','d','p','n','j','y','ret')
+    assert key in ('a','b','r','t','f','w','s','m','c','l','k','h','v','g','e','d','p','n','j','y','i','o','q','u','x','z','ret')
     assert p.is_file() and p.suffix=='.qcow2' and ',' not in str(p)
     out=d/('UEFI-'+key);out.mkdir(exist_ok=True)
     code=qemu/'share/edk2-x86_64-code.fd'

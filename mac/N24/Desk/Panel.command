@@ -118,11 +118,59 @@ usb_count(){
         /"idProduct" =/{p=$NF+0}
         END{finish();if(n>0)print "USB=" n "\nRadio=" (matched+0)}'
 }
+air_listing()(
+    set -o pipefail
+    /usr/sbin/ioreg -r -c N24AirController -l -d 2 -w 0 2>/dev/null |
+        /usr/bin/awk -v mode=air -f "$dir/Observe.awk"
+)
+input_window(){
+    local app
+    app="$HOME/Desktop/N24Input 键鼠助手.app"
+    if [ -d "$app" ] && [ ! -L "$HOME/Desktop" ] && [ ! -L "$app" ] &&
+       [ ! -L "$app/Contents" ] && [ ! -L "$app/Contents/MacOS" ] &&
+       [ -f "$app/Contents/Info.plist" ] && [ ! -L "$app/Contents/Info.plist" ] &&
+       [ -x "$app/Contents/MacOS/InputDesk" ] && [ ! -L "$app/Contents/MacOS/InputDesk" ] && (
+            cd "$app/Contents" || exit 1
+            /usr/bin/shasum -a 256 -c - >/dev/null <<'N24_INPUT_CHECK'
+3c39628ab73c107d29ab355c5fe8723c6630a8820198f9710317d3da3badfc86  Info.plist
+af63e3d6afd5ea4d9b03d01b39c1ab9d481d7e8577bfded3a3453e1f0d202c36  MacOS/InputDesk
+N24_INPUT_CHECK
+        );then
+        /usr/bin/open "$app" || echo '  请从桌面打开 N24Input 键鼠助手。'
+    else
+        echo '  未找到本版键鼠助手。请用同版介质上的 POST 安装键鼠助手，或手动打开已验证的副本。'
+    fi
+}
+air_window(){
+    local kind app
+    kind=$(air_listing) || kind=""
+    if [ -z "$kind" ];then
+        if [ "$1" = w ];then pane w;else enable_radio;fi
+        return
+    fi
+    app="$HOME/Desktop/N24Air 无线助手.app"
+    if [ -d "$app" ] && [ ! -L "$HOME/Desktop" ] && [ ! -L "$app" ] &&
+       [ ! -L "$app/Contents" ] && [ ! -L "$app/Contents/MacOS" ] &&
+       [ -f "$app/Contents/Info.plist" ] && [ ! -L "$app/Contents/Info.plist" ] &&
+       [ -x "$app/Contents/MacOS/AirDesk" ] && [ ! -L "$app/Contents/MacOS/AirDesk" ] && (
+            cd "$app/Contents" || exit 1
+            /usr/bin/shasum -a 256 -c - >/dev/null <<'N24_AIR_CHECK'
+690249d7a451c9674199becd85a5af077b225fc1ddcc7f12fbf564439eb74943  Info.plist
+28519969af74f80df45feb842a5bad05833c22e85e52e49a65cc16188f4e5f4f  MacOS/AirDesk
+N24_AIR_CHECK
+        );then
+        /usr/bin/open "$app" || echo '  请从桌面打开 N24Air 无线助手。'
+    else
+        echo '  已识别 N24Air。请用同版介质上的 POST 安装无线助手，或手动打开已验证的副本。'
+    fi
+    echo '  以太网服务使用 DHCP。助手里点“刷新列表”选网，手填名称无需位置许可。'
+}
 snapshot(){
     local ports sound builtin
     {
         ports=$(/usr/sbin/networksetup -listallhardwareports) || ports=""
         printf '#N24:ports\n%s\n' "$ports"
+        echo '#N24:air'; air_listing || :
         echo '#N24:links'; /sbin/ifconfig -a
         echo '#N24:route4'; /sbin/route -n get -inet default
         echo '#N24:route6'; /sbin/route -n get -inet6 default
@@ -237,6 +285,7 @@ net_view(){
     route4=$(/sbin/route -n get -inet default 2>/dev/null) || route4=""
     route6=$(/sbin/route -n get -inet6 default 2>/dev/null) || route6=""
     printf '#N24:ports\n%s\n#N24:links\n%s\n#N24:route4\n%s\n#N24:route6\n%s\n' "$ports" "$links" "$route4" "$route6"
+    echo '#N24:air'; air_listing || :
 }
 web_path(){
     printf '#N24:via %s\n%s\n' "$1" "$2" | /usr/bin/awk -v mode=web -f "$dir/Observe.awk"
@@ -297,11 +346,17 @@ driver_state()(
     set -o pipefail
     /usr/bin/kmutil showloaded 2>/dev/null | /usr/bin/awk '
         BEGIN {
+            ids["org.navi24lab.N24Radeon"]="card"; want["card"]="(1.0.0)"
+            ids["org.navi24lab.N24BT"]="n24bt"; want["n24bt"]="(1.0.0)"
             ids["io.github.gethackbook.radeon"]="hbr"; want["hbr"]="(0.2.2)"
             ids["as.vit9696.WhateverGreen"]="weg"; want["weg"]="(1.7.1)"
+            ids["org.navi24lab.N24Ether"]="ether"; want["ether"]="(1.0.0)"
             ids["com.insanelymac.RTL812xLucy"]="lan"; want["lan"]="(1.1.402)"
             ids["com.insanelymac.LucyRTL8125Ethernet"]="old"; want["old"]="(1.2.500)"
+            ids["org.navi24lab.N24ALC"]="codec"; want["codec"]="(1.0.0)"
+            ids["org.navi24lab.N24Zen"]="meter"; want["meter"]="(1.0.0)"
             ids["as.vit9696.AppleALC"]="alc"; want["alc"]="(1.9.8)"
+            ids["org.navi24lab.N24Air"]="air"; want["air"]="(1.0.0)"
             ids["com.senmiko.AirportRTW"]="wlan"; want["wlan"]="(2.3.3)"
             ids["com.realtek.RealtekBluetoothFirmware"]="bt"; want["bt"]="(1.0.3)"
             ids["com.realtek.RealtekBTPatcher"]="patch"; want["patch"]="(1.0.3)"
@@ -328,19 +383,33 @@ driver_state()(
             }
             print "  驱动记录    按系统加载列表和版本核对，仍需测试实物。"
             print "  核心        Lilu " state("lilu") "    VirtualSMC " state("vsmc") "    RestrictEvents " state("rev")
-            if(seen["weg"] && seen["hbr"])print "  显卡        两套显卡扩展同时出现。先用 S 回退并检查 EFI。"
+            if((seen["weg"] && (seen["hbr"]||seen["card"])) || (seen["card"]&&seen["hbr"]))print "  显卡        两套显卡扩展同时出现。先用 S 回退并检查 EFI。"
             else if(seen["weg"])print "  显卡        WhateverGreen " state("weg") "，基础显示配置不验证 Metal。"
+            else if(seen["card"])print "  显卡        N24Radeon " state("card") "。用 G 测计算和绘制，扩展加载不能证明加速。"
             else print "  显卡        HackbookRadeon " state("hbr") "，用 G 测计算和绘制。"
-            if(seen["old"] && seen["lan"])print "  有线        发现两代网卡扩展，先用 S 检查引导配置。"
+            if(seen["ether"] && (seen["lan"]||seen["old"]))print "  有线        N24Ether 与上游扩展同时出现。请用 A 回退并核对配置。"
+            else if(seen["ether"])print "  有线        N24Ether " state("ether") "，按 1 确认速率，按 2 对比拔插网线前后。"
+            else if(seen["old"] && seen["lan"])print "  有线        发现两代网卡扩展，先用 S 检查引导配置。"
             else if(seen["old"])print "  有线        LucyRTL8125Ethernet " state("old") "，旧版回退。"
-            else print "  有线        RTL812xLucy " state("lan") "，新驱动异常可用 E 或 A 对照。"
-            print "  板载音频    AppleALC " state("alc") "，冷启动无声可在下次启动试 D。"
-            print "  无线        AirportRTW " state("wlan") "，按 1 核对网口和路由，协商不稳可试 Y。"
-            if(present("bt")&&present("blue")&&present("patch"))print "  蓝牙        三个扩展已加载，仍需配对和唤醒测试，空闲后断开可试 J。"
+            else print "  有线        RTL812xLucy " state("lan") "，异常时可试 V 的 N24Ether，或用 A 对照。"
+            if(seen["codec"] && seen["alc"])print "  板载音频    出现重复的音频扩展，请回到 B 并检查配置。"
+            else if(seen["codec"])print "  板载音频    N24ALC " state("codec") "。请实测前后面板、输入与唤醒。"
+            else print "  板载音频    AppleALC " state("alc") "，冷启动无声可在下次启动试 D。"
+            if(seen["air"]&&seen["wlan"])print "  无线        两个驱动同时出现，请改用独立入口并检查 EFI。"
+            else if(seen["air"])print "  无线        N24Air " state("air") "。用桌面无线助手连接，设备在系统中显示为以太网。"
+            else print "  无线        AirportRTW " state("wlan") "，按 1 核对网口和路由，协商不稳可试 Y。"
+            if(seen["n24bt"]&&seen["bt"])print "  蓝牙        同时发现两套固件扩展，请用 A 回退并检查 EFI。"
+            else if(seen["n24bt"])print "  蓝牙        N24BT " state("n24bt") "    BlueToolFixup " state("blue") "    补丁 " state("patch") "。需实测配对和唤醒。"
+            else if(present("bt")&&present("blue")&&present("patch"))print "  蓝牙        三个扩展已加载，仍需配对和唤醒测试，空闲后断开可试 J。"
             else if(seen["bt"]||seen["blue"]||seen["patch"])print "  蓝牙        固件 " state("bt") "    BlueToolFixup " state("blue") "    补丁 " state("patch")
             else print "  蓝牙        未确认加载。可在启动菜单单独试 R 或 T。"
+            if(seen["meter"]){
+                if(present("meter")&&!seen["pm"]&&!seen["smc"])exit 57
+                print "  CPU         功耗扩展版本不符或重复，跳过采样。"
+                exit 1
+            }
             if(!seen["pm"]&&!seen["smc"]){
-                print "  CPU         本次没有传感器扩展记录，开机选择 P 才会请求加载。"
+                print "  CPU         本次没有传感器扩展记录，可在 P 或 Z 中检查。"
                 exit 1
             }
             if(!present("pm")||!present("smc")||!present("vsmc")||!present("lilu")){
@@ -376,8 +445,36 @@ zen_read(){
             print "  以上为驱动最近一次采样值，可能存在偏差。未调整电压、频率或风扇。"
         }'
 }
+board_audio(){
+    /usr/sbin/ioreg -r -c N24ALC -d 1 -l -w 0 2>/dev/null | /usr/bin/awk '
+        /<class N24ALC[, >]/{n++}
+        $1=="\"N24AudioState\"" && $2=="=" && $3~/^[1-7]$/{s=$3;sn++}
+        $1=="\"N24AudioCodec\"" && $2=="=" && $3~/^(283906592|283906408)$/{c=$3;cn++}
+        $1=="\"N24AudioLayout\"" && $2=="=" && $3~/^(1|2|3|5|7|11|20|69)$/{l=$3;ln++}
+        END{
+            if(n!=1 || sn!=1 || cn!=1 || ln!=1 || (l==69 && c!=283906592))exit
+            print "  音频布局    " (c==283906592?"ALC1220":"S1220A") "    " l "    " \
+              (s==1?"已匹配，等待插孔配置":s==2?"已写入启动配置":s==3?"已配置启动与唤醒":s==4?"最近一次唤醒配置已恢复":s==5?"配置失败，回 B 检查":s==6?"唤醒恢复失败，回 B 检查":"本次不使用插孔配置")
+        }' || :
+}
+package_read(){
+    local data
+    echo '  CPU         N24Zen 只读采样约 4 秒。不会修改功耗、频率或电压。'
+    if data=$("$dir/N24Probe" power 2>/dev/null) &&
+       printf '%s\n' "$data" | /usr/bin/awk '
+          NR==1 && NF==3 && $1=="N24Zen" && $2~/^[1-9][0-9]*$/ && length($2)<=6 &&
+          $2>=100 && $2<=350000 && $2%100==0 && $3~/^[3-8][0-9][0-9][0-9]$/ && $3<=8000 {p=$2;t=$3}
+          END{if(NR!=1 || !p || !t)exit 1
+              printf "  CPU 只读    近 %.2f 秒封装平均功耗 %.1f W。仅供比较，不能替代温度读数。\n",t/1000,p/1000}';then
+        return 0
+    fi
+    echo '  CPU         本次没有有效功耗样本。请确认型号与本机登录状态，唤醒或重复读取后请等 10 秒。'
+}
 drivers(){
-    if driver_state;then zen_read;fi
+    local result=0
+    driver_state || result=$?
+    board_audio
+    case "$result" in 0)zen_read;; 57)package_read;; esac
 }
 hold(){
     local t answer
@@ -392,7 +489,7 @@ hold(){
         /usr/bin/caffeinate -i -t "$((60*t))" && echo '  本次保持唤醒已结束。' || echo '  未完成定时任务。';;
     esac
 }
-printf '\n  NAVI 24    /    设备助手    1.6.0\n'
+printf '\n  NAVI 24    /    设备助手    1.7.0\n'
 echo '  本地检查不联网，不写入报告。联网测试及下载播放器另行确认。'
 while :; do
     printf '\n  1    设备与网络状态             2    唤醒和重连对照\n'
@@ -400,11 +497,11 @@ while :; do
     printf '  C    左右声道试听               A    声音设置\n'
     printf '  O    选择声音输出               I    选择默认麦克风\n'
     printf '  B    蓝牙设置                   T    临时保持唤醒\n'
-    printf '  W    无线设置                   N    网络与手机热点\n'
+    printf '  W    无线助手或设置                   N    网络与手机热点\n'
     printf '  D    显示器                     F    减少动画与透明效果\n'
-    printf '  V    测试 Apple 连接和出口      U    打开 Wi-Fi\n'
+    printf '  V    测试 Apple 连接和出口      U    启用或连接无线\n'
     printf '  G    Metal 计算和绘制             Z    驱动与 CPU 传感器\n'
-    printf '  Q    退出                       回车查看状态\n\n  输入选项    '
+    printf '  K    键盘映射与鼠标侧键         Q    退出    回车查看状态\n\n  输入选项    '
     IFS= read -r option || exit 0
     case "$option" in
        1|"") echo '  正在读取当前状态…';snapshot | /usr/bin/awk -v mode=summary -f "$dir/Report.awk";;
@@ -416,13 +513,14 @@ while :; do
        i|I) "$dir/Audio" input || echo '  按 A 用系统声音设置核对。';;
        b|B) echo '  先连接蓝牙设备，再用 O 选择声音输出。';pane b;;
        a|A) pane a;;
-       w|W) pane w;;
+       k|K) input_window;;
+       w|W) air_window w;;
        n|N) echo '  手机热点可在 iPhone 打开个人热点，用数据线连接并在手机上确认信任。注意流量。'
             echo '  在网络设置中核对 iPhone USB、服务顺序或网卡的 TCP/IP。';pane n;;
        d|D) display_info;;
        f|F) echo '  在辅助功能的显示中可手动开启减弱动态效果和降低透明度。可随时改回。';pane f;;
        v|V) check_web;;
-       u|U) enable_radio;;
+       u|U) air_window u;;
        g|G) graphics;;
        z|Z) drivers;;
        t|T) hold;;

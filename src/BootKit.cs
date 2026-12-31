@@ -86,6 +86,12 @@ namespace TwinBoot {
     static readonly string[] Drivers={"OpenRuntime.efi","OpenHfsPlus.efi"};
     public static readonly string[] CpuExpected={"b80600000000","ba0600000000","ba0600000090","ba06000000"};
     readonly Assets kit;
+#if N24_TESTS
+    // Optional sharing of identical read-only fixture bytes in BoardMatrix only.
+    internal Action<string,byte[]> SaveModule=Util.Save;
+#else
+    static void SaveModule(string p,byte[] b){ Util.Save(p,b); }
+#endif
     readonly string serial,mlb,uuid,validate;
     readonly byte[] rom;
     public BootKit(Assets assets,string dir) {
@@ -142,6 +148,7 @@ namespace TwinBoot {
         if(mode=="N24D")args+=DriverRules.Delay;
         if(mode=="N24J")args+=DriverRules.BtIdle;
         if(mode=="N24Y")args+=DriverRules.WifiCompat;
+        if(mode=="N24Q")args+=DriverRules.AirCompat;
         if(mode=="N24P")args+=DriverRules.Sensors;
         if(DriverRules.Hd(mode))c.Set("UEFI/Output/Resolution","1920x1080");
         if(extensions.Contains("RestrictEvents"))args+=" revpatch=cpuname,pci revblock=pci";
@@ -151,7 +158,7 @@ namespace TwinBoot {
         boot.Set("csr-active-config",new byte[4]);
         c.Set("NVRAM/WriteFlash",false);
         c.Set("NVRAM/Delete",Pl.Dict(Nv,Pl.List("boot-args")));
-        if(extensions.Contains("RealtekBluetoothFirmware")){
+        if(extensions.Contains(DriverRules.BtFor(mode))){
             // Volatile defaults. Preserve pre-existing settings instead of deleting controller state.
             boot.Add(new XElement("key","bluetoothExternalDongleFailed"),Pl.Val(new byte[1]));
             boot.Add(new XElement("key","bluetoothInternalControllerInfo"),Pl.Val(new byte[14]));
@@ -164,34 +171,35 @@ namespace TwinBoot {
     }
     public string Create(string folder, Options options, bool trial, bool radio=false, bool wireless=false,string extra=""){
         options.Check();
-        Util.Require(extra==""||(extra!=null&&extra.Length==1&&DriverRules.NewModes.Contains(extra)&&radio==(extra=="J")&&wireless==(extra=="N"||extra=="Y")&&trial==(extra!="V")&&
+        Util.Require(extra==""||(extra!=null&&extra.Length==1&&DriverRules.NewModes.Contains(extra)&&radio==(extra=="J"||extra=="U"||(extra=="Z"&&options.Radio))&&wireless==(extra=="N"||extra=="Y"||DriverRules.IsAir("N24"+extra))&&trial==(extra!="V"&&extra!="I")&&
             (extra!="D"||options.UseSound)&&(extra!="N"||(options.Radio&&options.Wireless))),"扩展配置与主板条件不符。");
         string mode=extra!=""?"N24"+extra:wireless?(trial?"N24W":"N24F"):radio?(trial?"N24R":"N24T"):trial?"N24B":"OC";
         Util.Require(!options.HidTrial||(extra==""&&radio&&!wireless),"蓝牙键鼠兼容参数仅允许在 K / H 中使用。");
-        var extensions=new List<string>{"Lilu","VirtualSMC",trial?"HackbookRadeon":"WhateverGreen"};
+        var extensions=new List<string>{"Lilu","VirtualSMC",trial?DriverRules.GpuFor(mode):"WhateverGreen"};
         // No optional CPU / slot UI plugin on A, which is the recovery path.
         if(trial||radio||wireless)extensions.Add("RestrictEvents");
-        if(options.UseNetwork)extensions.Add(DriverRules.LegacyLan(mode)?DriverRules.Old:DriverRules.Lan);
-        if(options.UseSound)extensions.Add("AppleALC");
+        if(options.UseNetwork)extensions.Add(DriverRules.LanFor(mode));
+        if(options.UseSound)extensions.Add(DriverRules.AudioFor(mode));
         if(mode=="N24P")extensions.AddRange(new[]{"AMDZenPM","AMDZenSMC"});
         // The base A profile always retains the firmware/system USB path.
         if(options.Map&&(trial||radio||wireless))extensions.Add("B550Ports");
         if(radio){
             Util.Require(options.Radio,"无线扩展入口需要已匹配的模块和端口。");
-            extensions.AddRange(new[]{"RealtekBluetoothFirmware","BlueToolFixup","RealtekBTPatcher"});
+            extensions.AddRange(new[]{DriverRules.BtFor(mode),"BlueToolFixup","RealtekBTPatcher"});
         }
         if(wireless){
             Util.Require(options.Wireless,"无线入口只适用于目标 RTL8922AE 模块。");
-            extensions.Add("AirportRTW");
+            extensions.Add(DriverRules.IsAir(mode)?DriverRules.Air:DriverRules.Wlan);
         }
-        foreach(string f in kit.Keys.Where(k=>k.StartsWith("EFI/"))) Util.Save(Path.Combine(folder,f),kit.Get(f));
+        if(mode=="N24Z")extensions.Add(DriverRules.Meter);
+        foreach(string f in kit.Keys.Where(k=>k.StartsWith("EFI/"))) SaveModule(Path.Combine(folder,f),kit.Get(f));
         string path=Path.Combine(folder,"EFI","OC");
         foreach(string ext in extensions){
             if(ext=="B550Ports"){
                 var map=Pl.Export(Usb(options.Hw));if(options.Direct)PortMap.Check(map);
                 Util.Save(Path.Combine(path,PortMap.Item),map);continue;
             }
-            foreach(string f in kit.Keys.Where(k=>k.StartsWith("Kexts/"+ext+".kext/"))) Util.Save(Path.Combine(path,f),DriverRules.Prepare(f,kit.Get(f),mode,options.Hw));
+            foreach(string f in kit.Keys.Where(k=>k.StartsWith("Kexts/"+ext+".kext/"))) SaveModule(Path.Combine(path,f),DriverRules.Prepare(f,kit.Get(f),mode,options.Hw));
         }
         string cfg=Path.Combine(path,"config.plist");
         Util.Save(cfg,Pl.Export(Config(options,trial,extensions,mode)));
@@ -224,15 +232,23 @@ namespace TwinBoot {
         var list=cfg.At("Kernel/Add").Elements().Where(x=>x.On("Enabled")).ToList();
         var names=list.Select(x=>x.At("BundlePath").Value).ToArray();
         var audio=Regex.Matches(args,@"(?:^| )alcid=([0-9]+)(?= |$)");
-        Util.Require(names.Contains("AppleALC.kext")?audio.Count==1&&new[]{"1","2","3","5","7","11","20","69"}.Contains(audio[0].Groups[1].Value):audio.Count==0,"注入的声卡布局不符合本次配置。");
-        Util.Require(names.Length>=3 && names[0]=="Lilu.kext" && names[1]=="VirtualSMC.kext" && names[2]==(trial?"HackbookRadeon.kext":"WhateverGreen.kext") && !names.Contains(trial?"WhateverGreen.kext":"HackbookRadeon.kext") && names.Distinct().Count()==names.Length,"显卡驱动冲突或顺序错误。");
+        Util.Require(!names.Contains((DriverRules.AudioFor(mode)==DriverRules.Audio?"AppleALC":DriverRules.Audio)+".kext")&&
+            names.Contains("N24Zen.kext")== (mode=="N24Z"),"声卡或处理器驱动与配置不符。");
+        Util.Require(names.Contains(DriverRules.AudioFor(mode)+".kext")?audio.Count==1&&new[]{"1","2","3","5","7","11","20","69"}.Contains(audio[0].Groups[1].Value):audio.Count==0,"注入的声卡布局不符合本次配置。");
+        Util.Require(names.Length>=3 && names[0]=="Lilu.kext" && names[1]=="VirtualSMC.kext" && names[2]==(trial?DriverRules.GpuFor(mode)+".kext":"WhateverGreen.kext") && names.Count(n=>n=="WhateverGreen.kext"||n=="HackbookRadeon.kext"||n=="N24Radeon.kext")==1 && names.Distinct().Count()==names.Length,"显卡驱动冲突或顺序错误。");
         Util.Require(cfg.At("Kernel/Block").Elements().Any(v=>v.On("Enabled")&&v.At("Identifier").Value=="com.apple.driver.AppleIntelMCEReporter"),"AMD 的 MCE Reporter 设置错误。");
         Util.Require(DriverRules.Modes.Contains(mode)&&cfg.At("UEFI/Output/Resolution").Value==(DriverRules.Hd(mode)?"1920x1080":"Max")&&!cfg.At("UEFI/Output").On("ForceResolution"),"引导显示模式异常。");
-        Util.Require(!names.Contains((DriverRules.LegacyLan(mode)?DriverRules.Lan:DriverRules.Old)+".kext"),"两代有线网卡配置混用。");
+        Util.Require(new[]{DriverRules.Lan,DriverRules.Old,DriverRules.Ether}.All(n=>n==DriverRules.LanFor(mode)||!names.Contains(n+".kext")),"有线网卡配置混用。");
         Util.Require(args.Contains(DriverRules.Delay)==(mode=="N24D")&&args.Contains(DriverRules.Sensors)==(mode=="N24P")&&
             names.Contains("AMDZenPM.kext")== (mode=="N24P")&&names.Contains("AMDZenSMC.kext")== (mode=="N24P"),"声卡或传感器选项混用。");
-        string[] radioNames={"RealtekBluetoothFirmware.kext","BlueToolFixup.kext","RealtekBTPatcher.kext"};
+        string firmware=DriverRules.BtFor(mode);
+        Util.Require(!names.Contains((firmware==DriverRules.Bt?DriverRules.BtNew:DriverRules.Bt)+".kext"),"蓝牙固件驱动混用。");
+        string[] radioNames={firmware+".kext","BlueToolFixup.kext","RealtekBTPatcher.kext"};
         bool hasBt=names.Any(t=>radioNames.Contains(t));
+        bool air=names.Contains("N24Air.kext");
+        Util.Require(air==DriverRules.IsAir(mode)&&args.Split(' ').Contains("-nohe")== (mode=="N24Q")&&
+            (!air||(!names.Contains("AirportRTW.kext")&&(mode=="N24Z"||hasBt==(mode=="N24U"))&&trial==(mode!="N24I"))),
+            "独立无线扩展、显卡模式或蓝牙组合不符。");
         Util.Require(args.Contains(DriverRules.BtIdle)==(mode=="N24J")&&args.Contains(DriverRules.WifiCompat)==(mode=="N24Y")&&
             (mode!="N24J"||(hasBt&&!names.Contains("AirportRTW.kext")&&!args.Contains("-rtbtlefix")))&&
             ((mode!="N24Y"&&mode!="N24N")||(!hasBt&&names.Contains("AirportRTW.kext"))),"无线和蓝牙兼容参数超出范围。");
@@ -251,6 +267,14 @@ namespace TwinBoot {
                     Util.Require(dep.StartsWith("com.apple.") || seen.Contains(dep),"缺少依赖 "+dep);
             } else Util.Require(bn=="B550Ports.kext","驱动主文件为空。");
             Util.Require(seen.Add(item.At("CFBundleIdentifier").Value),"重复驱动标识。");
+            if(bn=="N24Air.kext"){
+                string wlan=DriverRules.Selection(DriverRules.Air,hw);
+                string match=item.At("IOKitPersonalities/N24Air/IOPCIMatch").Value;
+                Util.Require(match==(wlan=="board"?"0x892210ec 0x892b10ec":"0x"+wlan.ToLowerInvariant()+"10ec")&&
+                    item.At("CFBundleVersion").Value=="1.0.0"&&item.At("CFBundleIdentifier").Value=="org.navi24lab.N24Air"&&
+                    item.At("IOKitPersonalities/N24Air/IOClass").Value=="N24AirController"&&
+                    cfg.At("Misc/Security/SecureBootModel").Value=="Default","N24Air 设备或安全策略不符。");
+            }
             if(bn=="AirportRTW.kext"){
                 string ids=item.At("IOKitPersonalities/AirportRTW/IOPCIMatch").Value.ToLowerInvariant();
                 string wlan=DriverRules.Selection(DriverRules.Wlan,hw);
@@ -261,16 +285,49 @@ namespace TwinBoot {
             }
             if(bn=="RealtekBluetoothFirmware.kext"||bn=="RealtekBTPatcher.kext")
                 Util.Require(item.At("CFBundleVersion").Value=="1.0.3","未知版本的蓝牙配套扩展。");
-            if(bn=="RealtekBluetoothFirmware.kext"){
+            if(bn=="N24BT.kext")Util.Require(item.At("CFBundleIdentifier").Value=="org.navi24lab.N24BT"&&item.At("CFBundleVersion").Value=="1.0.0","蓝牙加载驱动不匹配。");
+            if(bn==firmware+".kext"){
                 string bt=DriverRules.Selection(DriverRules.Bt,hw);
                 var ids=bt=="board"?DriverRules.Radios:new[]{bt};
                 var table=item.At("IOKitPersonalities");
                 Util.Require(table.Elements("key").Count()==ids.Length&&ids.All(id=>table.Elements("key").Any(key=>key.Value=="RealtekBluetoothFirmware_"+id.Replace(':','_').ToLowerInvariant())),"板载蓝牙匹配错误。");
             }
+            if(bn=="N24ALC.kext"||bn=="N24Zen.kext"){
+                string module=bn.Split('.')[0],id="org.navi24lab."+module;
+                var service=item.At("IOKitPersonalities").At(id);
+                Util.Require(item.At("CFBundleIdentifier").Value==id&&item.At("CFBundleVersion").Value=="1.0.0"&&
+                    item.At("CFBundleExecutable").Value==module&&item.At("IOKitPersonalities").Elements("key").Count()==1&&
+                    service.At("IOClass").Value==module&&service.At("IOProviderClass").Value=="IOResources"&&
+                    service.At("IOResourceMatch").Value=="IOKit"&&f.At("MinKernel").Value=="24.0.0"&&f.At("MaxKernel").Value=="24.99.99",
+                    "板载驱动标识或系统范围异常。");
+                if(bn=="N24ALC.kext"){
+                    var pinsets=service.At("HDAConfigDefault").Elements("dict").ToArray();
+                    Util.Require(pinsets.Length==15&&audio.Count==1&&
+                        pinsets.Any(p=>p.At("LayoutID").Value==audio[0].Groups[1].Value)&&
+                        item.At("OSBundleLibraries").At("as.vit9696.Lilu").Value=="1.7.2","声卡布局或依赖异常。");
+                }
+            }
+            if(bn=="N24Ether.kext"){
+                var match=item.At("IOKitPersonalities/N24Ether");
+                Util.Require(item.At("CFBundleIdentifier").Value=="org.navi24lab.N24Ether"&&
+                    item.At("CFBundleVersion").Value=="1.0.0"&&match.At("IOClass").Value=="N24Ether"&&
+                    match.At("IOPCIPrimaryMatch").Value=="0x812510ec"&&item.At("IOKitPersonalities").Elements("key").Count()==1&&
+                    match.At("Driver Parameters/fallbackMAC").Value==""&&!match.On("IOPCITunnelCompatible")&&
+                    f.At("MinKernel").Value=="24.0.0"&&f.At("MaxKernel").Value=="24.99.99","N24Ether 有线设备范围异常。");
+            }
             if(bn=="RTL812xLucy.kext"||bn=="LucyRTL8125Ethernet.kext")
                 Util.Require(item.At("CFBundleVersion").Value==(DriverRules.LegacyLan(mode)?"1.2.500":"1.1.402"),"有线网卡版本错误。");
             if(bn=="AMDZenPM.kext"||bn=="AMDZenSMC.kext")
                 Util.Require(item.At("CFBundleVersion").Value=="0.0.4"&&args.Contains(DriverRules.Sensors),"传感器扩展版本或只读参数错误。");
+            if(bn=="N24Radeon.kext"){
+                Util.Require(DriverRules.Selection(DriverRules.Gpu,hw)=="743F"&&item.At("CFBundleIdentifier").Value=="org.navi24lab.N24Radeon"&&
+                    item.At("CFBundleVersion").Value=="1.0.0"&&item.At("IOKitPersonalities/Service/IOClass").Value=="N24Radeon"&&
+                    item.At("IOKitPersonalities").Elements("key").Count()==5&&f.At("MinKernel").Value=="24.0.0"&&f.At("MaxKernel").Value=="24.99.99","单卡显卡组件不符。");
+                foreach(string id in new[]{"Controller24","Accelerator24","Library","Wrangler"}){
+                    var target=item.At("IOKitPersonalities/"+id);
+                    Util.Require(target.At("IOPCIMatch").Value=="0x743F1002"&&target.On("IOPropertyMatch/HackbookRadeon"),"显卡范围不符。");
+                }
+            }
             if(bn=="HackbookRadeon.kext"){
                 Util.Require(item.At("CFBundleVersion").Value=="0.2.2" && f.At("MinKernel").Value=="24.0.0" && f.At("MaxKernel").Value=="24.99.99","实验驱动版本或内核范围错误。");
                 foreach(string p in new[]{"Controller24","Accelerator24","Library","Wrangler"})Util.Require(item.At("IOKitPersonalities/"+p+"/IOPCIMatch").Value.ToUpperInvariant().Contains("0X743F1002"),"缺少 Navi 24 匹配路径。");

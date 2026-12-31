@@ -177,6 +177,7 @@ static int metal(int render){
 }
 #include "VideoTest.h"
 #include "DeviceTest.h"
+#include "PowerTest.h"
 int main(int argc,char **argv){
     if(argc==2&&!strcmp(argv[1],"stereo"))return stereo_probe(stdout);
     setvbuf(stdout,0,_IONBF,0);
@@ -191,7 +192,8 @@ int main(int argc,char **argv){
     framework("/usr/lib/libobjc.A.dylib");sendp=sym("objc_msgSend");
     FUNC(Ref,objc_autoreleasePoolPush,void);FUNC(void,objc_autoreleasePoolPop,Ref);
     Ref pool=objc_autoreleasePoolPush();
-    int rc=argc==2&&!strcmp(argv[1],"devices")?devices():
+    int rc=argc==2&&!strcmp(argv[1],"power")?power_probe():
+      argc==2&&!strcmp(argv[1],"devices")?devices():
       argc==2&&!strcmp(argv[1],"metal")?metal(0):
       argc==2&&!strcmp(argv[1],"draw")?metal(1):
       argc==2&&!strcmp(argv[1],"soft-h264")?software_video(0):

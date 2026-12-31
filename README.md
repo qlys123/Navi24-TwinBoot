@@ -1,14 +1,14 @@
 # Navi 24 双盘引导助手
 
-**1.6.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
+**1.7.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
 
-[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.6.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.6.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.6.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md) · [RX 6500 XT 验收与加载顺序](docs/Radeon-Loading.md)
+[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.7.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.7.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.7.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md) · [RX 6500 XT 验收与加载顺序](docs/Radeon-Loading.md)
 
-已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.6.0/Navi24-Desk-1.6.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command`，保留已有 EFI 和系统分区。[查看桌面说明](docs/Desk.txt)
+已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.7.0/Navi24-Desk-1.7.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command` 添加设备助手。另可将包内键鼠和无线两个应用原样复制到桌面。无线助手需要同版 N24Air 驱动。[查看桌面说明](docs/Desk.txt)
 
-**1.6 驱动更新**　直装按实测硬件收窄 RX 6500 XT、无线和蓝牙的匹配范围。启动器在选盘前显示实际驱动组合。常用入口更新有线驱动，保留 A、E 等回退选项。设备助手新增 Z 核对扩展与 CPU 传感器。[查看验证结果和实机边界](docs/Validation.md)。
+**1.7 驱动与键鼠**　新增六个从源码编译的组件，保留可单独对照的启动入口。无线先试 I 或 O，键盘、鼠标在桌面用 N24Input 单独设置。[查看实测范围](docs/Validation.md) · [查看驱动改动、来源和构建](docs/Drivers.md) · [下载对应驱动源码](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.7.0/Navi24-Driver-Sources-1.7.0.zip)
 
-**已装用户**　只更新桌面助手不会更改当前 EFI，旧版启动器不会自动获得新的启动选项。1.5 的桌面工具可与 1.6 共存。已有系统请勿按新盘流程重装。未完成的安装继续使用原版。
+**已装用户**　只更新桌面助手不会更改当前 EFI，旧版启动器不会自动获得新的启动选项。1.4 至 1.6 的桌面工具可与 1.7 共存。已有系统请勿按新盘流程重装。未完成的安装继续使用原版。
 
 ![中文启动器首页](screens/launcher.png)
 
@@ -29,7 +29,7 @@
 2. 先看体检中标为“阻止”的项目。展开 **主板与驱动选项** 复核声卡布局、内部 USB、内置有线标记、蓝牙、无线和 ReBAR。条件通过后，程序在普通用户进程核验运行包、驱动与 Apple 来源，离线模式会读完整包。再到管理员窗口核对 PM9A1 和 870 EVO，按界面输入当次盘号确认。程序自动建分区，按实测硬件选取驱动，从 GitHub 和 Apple 获取并校验文件。完整准备约下载 16.6 GB。需要时可从同一入口继续。已完整分区并核验本地标记后，重试不再执行格式化。
 3. 校验完成后批准把新建的 512 MiB 引导区标记为 EFI。保存工作，重启按 F12 选 870 EVO 的 UEFI 项。先试 B，黑屏回 A，仍卡住再试 S 和 M。OpenCore 中选 **NAVI24 (dmg)**，未显示时按空格。
 4. 从有权使用的恢复环境“实用工具 → 终端”执行下方第一条命令。按提示核对专用分区，再确认 APFS。Apple 安装器中亲自选 **MacLab**。每次重启用 F12 回到 870 EVO，优先选 macOS Installer，完成后选 MacLab。
-5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按后续提示可分别创建 **Navi24 体检.command**、**Navi24 兼容播放.command** 和 **Navi24 设备助手 1.6.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
+5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按需添加 **N24Air 无线助手**、**N24Input 键鼠助手**，后续提示可分别创建 **Navi24 体检.command**、**Navi24 兼容播放.command** 和 **Navi24 设备助手 1.7.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
 
 ```bash
 # 恢复环境，首次安装
@@ -58,15 +58,15 @@ bash /Volumes/NAVI24/Verify.command quick
 
 仅下载启动器即可联网准备。启动器固定运行包版本、大小、SHA-256 和 GitHub 资产 ID。驱动从[固定上游](dependencies.json)获取，核对[存档及文件摘要](data/Pinned.tsv)。完整 Apple 包分成四段直接写到安装区。
 
-在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.6.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
+在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.7.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
 
 安装前预检会实际读取两个 Apple 文件的样本。若只收到开头而后续一直为空，程序分阶段延长等待，支持取消。遇到限流、拒绝访问、签名不匹配、目标变化或错误区间会停止。网络不稳定时可优先在另一台电脑准备好整包。
 
-已有配套的本地资料时，可把同版运行 ZIP 和 `N24Offline` 放在启动器旁。资料目录下包括 `Apple-24H350` 和 `Components`，详见[中文指南](docs/Guide.txt)。独立 SATA 与 U 盘向导都可复用整套资料，在 Windows 本地核验并制作。Apple 安装器仍可能联网。仓库及 Release 不含 Apple 系统文件、驱动发行包或个人 EFI。
+已有配套的本地资料时，可把同版运行 ZIP 和 `N24Offline` 放在启动器旁。资料目录下包括 `Apple-24H350` 和 `Components`，详见[中文指南](docs/Guide.txt)。独立 SATA 与 U 盘向导都可复用整套资料，在 Windows 本地核验并制作。Apple 安装器仍可能联网。仓库及 Release 不含 Apple 系统文件、上游固件包或个人 EFI。
 
 ## 黑屏排查和安装资料复核
 
-从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0、1.3.0、1.4.0、1.5.0 和 1.6.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
+从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0、1.3.0、1.4.0、1.5.0、1.6.0 和 1.7.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
 
 管理页的 **只读检查切换条件** 单独请求管理员权限，复查现有 UEFI 记录和两盘关系。**定位进入macos.exe** 只选中文件。两项都不执行重启。切换仍须双击安装资料区根目录下的工具并确认。
 
@@ -76,26 +76,45 @@ bash /Volumes/NAVI24/Verify.command quick
 
 ## 按故障选择入口
 
-按空格可暂停第一层菜单。首次准备好网线和有线键鼠，直连一台显示器。先确认稳定开机，再一次加一项功能。菜单会省略未匹配或关闭的选项，最多 20 个。一个制作任务的各入口共用一套平台身份。
+在第一层菜单输入字母可直接启动。方向键、Home、End 选择，回车确认。空格暂停，Esc 恢复默认倒计时。兼容的 USB 鼠标可滚动或右键选择，核对下方 Selected 后左键确认。首次准备好网线和有线键鼠，直连一台显示器。先确认稳定开机，再一次加一项功能。菜单会省略未匹配或关闭的选项，最多 26 个。一个制作任务的各入口共用一套平台身份。
 
 | 需要排查的功能 | 基础显示 | 试验显卡 | 与日常入口的区别 |
 | --- | --- | --- | --- |
 | 首次启动 | A | B | 不加载无线和蓝牙。A 保留系统 USB 枚举 |
 | 蓝牙 | T | R | 试板载 Realtek 蓝牙和耳机重连 |
-| 无线 | F | W | 试 Wi-Fi，蓝牙匹配且启用时一并加载 |
+| 系统 Wi-Fi 实验 | F | W | 使用上游 AirportRTW，蓝牙匹配且启用时一并加载 |
 | 板载声卡 | C | L | 换一套布局，ALC1220 默认从 3 换到 69 |
 | 蓝牙键鼠 | K | H | T 或 R 出现 BLE 连接异常时试用，不加载 Wi-Fi |
 | 精简排查 | S | — | 只保留 Lilu、VirtualSMC、WhateverGreen 三个扩展 |
 | UEFI 内存映射 | M | — | 在 S 的基础上切换 SetupVirtualMap |
-| 高分辨率引导黑屏 | V | G | 请求 1920×1080 引导，系统桌面另行选择 |
+| 高分辨率引导黑屏 | V | G | 请求 1920×1080 引导，V 在网卡匹配时试用 N24Ether |
 | 显卡或新版网卡异常 | — | E | 使用上游原始显卡匹配表及旧有线驱动 |
-| 冷启动没声音 | — | D | 保留主布局，延迟板载音频控制器初始化 500 毫秒 |
+| 冷启动没声音 | — | D | 用 N24ALC 复核板载引脚，在目标控制器延迟 500 毫秒 |
 | CPU 监测 | — | P | 只请求传感器读取。进入桌面后用设备助手 Z 核对 |
 | 排查蓝牙共存 | — | N | 无线、蓝牙均可用时单独试 Wi-Fi |
-| 蓝牙空闲掉线 | — | J | 只试蓝牙，取消蓝牙扩展自身的 USB 空闲请求，可能增加功耗 |
+| 蓝牙空闲掉线 | — | J | 单测 N24BT，取消蓝牙扩展自身的 USB 空闲请求，可能增加功耗 |
 | 能扫描但协商不稳 | — | Y | 只试无线，请求关闭 VHT 和 2.4 GHz HT40，可能降速 |
+| 独立无线 | I | O | N24Air 只测无线，进入桌面后用无线助手 |
+| 无线协商 | — | Q | 在 O 的基础上关闭 802.11ax 协商 |
+| 无线加蓝牙 | — | U | N24Air 与 N24BT 共同加载 |
+| 显卡对照 | — | X | 单测 N24Radeon，与 B 对照 |
+| 综合试验 | — | Z | N24Radeon、N24Air 和只读 N24Zen，视选择与硬件加 N24Ether、N24ALC、N24BT |
 
 ![QEMU 中实际显示的引导菜单](screens/menu.png)
+
+## 无线连接和键鼠
+
+### 连接板载无线
+
+优先用网线完成安装。I 和 O 使用独立的 N24Air，无线网卡以以太网接口出现。进入桌面用 POST 选装 N24Air，打开助手核对接口，在系统网络设置启用对应服务及 DHCP。手填名称无需定位授权，刷新列表需许可。先试 2.4 或 5 GHz 的 WPA2 个人级 AES，WPA3 个人级仍需验证。选择记住网络后，只有认证成功才保存到本机钥匙串。点击“测试无线通路”时，TCP 连接必须绑定到该无线接口，无法绑定即停止。接着实测传输和睡眠唤醒。列表和网络限制见[连接说明](docs/Desk.txt)。
+
+### 调整键鼠
+
+首次安装请用直连有线键鼠。直装时程序尝试沿设备链识别键鼠和 USB 接收器的根端口，遇到歧义保留原枚举。蓝牙键鼠需要先在系统中配对。登录后打开 N24Input，选定键盘再应用键位。按需交换左 Alt 与 Win 或左 Ctrl 与 Win，右侧和 Caps Lock 与 Esc 各自可选。交换 Ctrl 后，终端的中断键改为 Win + C。
+
+### 鼠标与还原
+
+鼠标功能默认关闭，需要手动授予辅助功能权限。可反转离散滚轮、将侧键 4 / 5 用作后退和前进，并按需对调。对当前会话的鼠标生效，跳过连续滚动和手势。工具不订阅键盘事件。点击恢复键位或关闭鼠标功能即可停止。正常退出尝试恢复，意外退出后可断开并重接所选键盘。
 
 ## 桌面设备助手
 
@@ -106,17 +125,18 @@ bash /Volumes/NAVI24/Verify.command quick
 | 兼容播放 | 3、P | 先用系统只请求 H.264 和 HEVC 软解，各做三次独立测试。P 尝试用 VLC 软件解码本地影片 |
 | 系统设置 | B、A、W、N、D、F | 蓝牙、声音、Wi-Fi、网络、显示器和辅助功能。不会自动改显示模式 |
 | 临时保持唤醒 | T | 选择 15、30、60 分钟，窗口内运行，不改长期设置 |
-| 打开 Wi-Fi | U | 仅在唯一识别且关闭时提供，确认后重新核实，开启并回读。可能自动加入已知网络 |
+| 键鼠助手 | K | 打开桌面上校验通过的 N24Input |
+| 连接 Wi-Fi | U | 识别 N24Air 时打开无线助手。系统 Wi-Fi 仅在唯一识别且关闭时提供，确认后重新核实，开启并回读。可能自动加入已知网络 |
 | 联网与出口 | V | 经确认访问一次 Apple 测试页。在本机比对请求所用地址、活动接口和前后默认路由。不指定出口，无法唯一匹配时留作未知 |
-| 驱动版本和监测 | Z | 区分两代网卡、显卡和蓝牙驱动。采样前后均确认只读才显示 Tdie、封装功耗、最高有效频率和平均 C0 占比 |
+| 驱动版本和监测 | Z | 区分派生和原版驱动。开机 P 检查只读状态并读取温度等传感器，开机 Z 则按需采样约 4 秒封装平均功耗 |
 | 显卡 | G | 保存工作，按 Y 后做 8 轮 Metal 计算。通过后另起进程画 4 帧并逐像素比对。实验驱动可能黑屏或重启 |
 
 助手在本地运行，不需要常驻或访问安装盘。用户名下的默认音频选择会保留，在 O 或 I 选回原设备即可。蓝牙通话音质下降时可尝试[切换麦克风](https://support.apple.com/zh-cn/102217)。播放器下载也需另行确认。
 
 ## 主板与功能验证
 
-- **有线**　上游已[停止维护旧驱动](https://github.com/Mieze/LucyRTL8125Ethernet/blob/v1.2.5/README.md)。已匹配的常规入口采用 [RTL812xLucy 1.1.4](https://github.com/Mieze/RTL812xLucy/releases/tag/v.1.1.4)。A、C、V、E 用 LucyRTL8125Ethernet 1.2.5。S、M 省略附加网卡。两个版本分开加载。
-- **设备匹配**　先验证原包和选定文件。仅生成三个未签名扩展的 IOKit 匹配表，核验全部派生摘要。RX 6500 XT 保留 743F 的 4 组 PCI 规则和服务项。直装保留唯一板载 Wi-Fi PCI ID 及蓝牙 USB ID。跨机参考模式保留主板家族 2 组 Wi-Fi、6 组蓝牙候选。驱动二进制、固件、依赖和签名文件保持上游原值。Z 检查扩展版本，不替代硬件测试。
+- **有线**　上游已[停止维护旧驱动](https://github.com/Mieze/LucyRTL8125Ethernet/blob/v1.2.5/README.md)。已匹配的常规入口采用 [RTL812xLucy 1.1.4](https://github.com/Mieze/RTL812xLucy/releases/tag/v.1.1.4)。A、C、E 用 LucyRTL8125Ethernet 1.2.5。V、Z 选择 N24Ether。S、M 省略附加网卡。每次只启用一种有线驱动。
+- **设备匹配**　先验证原包和选定文件。程序再校验各驱动匹配表和组装后的二进制摘要。RX 6500 XT 保留 743F 的 4 组 PCI 规则和服务项。直装保留唯一板载 Wi-Fi PCI ID 及蓝牙 USB ID。跨机参考模式保留主板家族 2 组 Wi-Fi、6 组蓝牙候选。本项目编译的四个模板在本机从指定上游包补全固定固件或配置数据，另有两个不需补全的模块。Z 检查扩展版本，不替代硬件测试。
 - **CPU**　P 入口单独使用 [AMDZen 0.0.4](https://github.com/Dino-VN/AMDZen/releases/tag/v0.0.4) 的 PM 与 SMC 组件，并传入 `-amdzenro amdzen.gov=none amdzen.idle=0`。不安装其管理软件或虚拟化模块。传感器未验证时回到 B 或 A，勿据此调整硬件。
 - 直装在网卡 ID、技嘉子系统、设备类别和本机 PCI 位置都能唯一核实时，才提供 RTL8125 内置选项。只向相应网卡写入引导属性。A、C、S、M、V 都保留原有属性。系统是否把首个网络接口识别为内置要到桌面实测，不自动重排接口或保证 Apple 服务登录。
 - [板载设备规格](https://www.gigabyte.com/Motherboard/B550M-X-AORUS-ELITE-WIFI7/sp)给出的无线模块为 RTL8922AE。蓝牙固件更新到 [1.0.3](https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/tag/1.0.3)。W / F、N、Y 使用 [AirportRTW](https://github.com/souissiak1-maker/AirportRTW) 的 Sequoia 试验版。这里保留系统保护设置，上游所列前提并不全部满足，驱动可能无法加载。无法保证 Wi-Fi 7、AirDrop、接力和蓝牙配对。安装优先使用 2.5GbE 有线网，桌面另可试 [iPhone USB 个人热点](https://support.apple.com/zh-cn/119837)，注意流量费用。
@@ -129,7 +149,7 @@ bash /Volumes/NAVI24/Verify.command quick
 - 目标系统为 Sequoia 15.8.5（24H350），引导恢复环境为 15.6.1（24G90）。两者同属 Darwin 24。完整模式也可能需要联网验证。恢复模式安装时必须联网。
 - 实验路径使用 [HackbookRadeon 0.2.2](https://github.com/aalmamunsikder/hackbook-radeon/releases/tag/v0.2.2)，与 WhateverGreen 分开。上游明确在征集实卡测试。没有通过改名、假显卡 ID 或 VESA 画面宣称硬件加速。
 - Windows 侧的 **进入macos.exe** 位于 NAVI24 根目录或镜像工作目录，会复核当前 Windows 固件项与目标 SATA 盘，确认后仅设置一次 BootNext。macOS 侧应用请求正常重启，依赖 Windows Boot Manager 保持固件首位。若找不到唯一固件入口，请使用 F12。
-- 仓库及 Release 不包含 macOS、预制个人 EFI、第三方驱动二进制包或真实硬件报告。工具从 [上游清单](dependencies.json) 指定来源拉取文件，并检查 [固定摘要](data/Pinned.tsv)。用户报告仅保存在本机。请勿在 Issue 中粘贴整份 EFI、机器身份或个人日志。
+- 仓库及 Release 不包含 macOS、预制个人 EFI、第三方原始驱动发行包或真实硬件报告。工具从 [上游清单](dependencies.json) 指定来源拉取文件，并检查 [固定摘要](data/Pinned.tsv)。用户报告仅保存在本机。请勿在 Issue 中粘贴整份 EFI、机器身份或个人日志。
 
 ## 使用范围
 

@@ -12,7 +12,7 @@ namespace TwinBoot {
             throw new Exception("untrusted match was accepted");
         };
         var hw=SataMedia.Sample();
-        foreach(string name in new[]{"HackbookRadeon","RealtekBluetoothFirmware","AirportRTW"}){
+        foreach(string name in new[]{"HackbookRadeon","RealtekBluetoothFirmware","AirportRTW","N24Air","N24BT"}){
             string path=DriverRules.Info(name);
             byte[] info=kit.Get(path);
             string raw=Util.Sha(info);
@@ -23,21 +23,21 @@ namespace TwinBoot {
             string bin="Kexts/"+name+".kext/Contents/MacOS/"+name;
             byte[] binary=kit.Get(bin);
             Util.Require(object.ReferenceEquals(DriverRules.Prepare(bin,binary,"N24W",hw),binary),"binary mutation");
-            foreach(string value in name==DriverRules.Bt?new[]{"board","0489:E130","0BDA:8922","0BDA:D922","0BDA:D923","13D3:3616","13D3:3617"}:
-                name==DriverRules.Wlan?new[]{"board","8922","892B"}:new[]{"743F"}){
+            foreach(string value in (name==DriverRules.Bt||name==DriverRules.BtNew)?new[]{"board","0489:E130","0BDA:8922","0BDA:D922","0BDA:D923","13D3:3616","13D3:3617"}:
+                (name==DriverRules.Wlan||name==DriverRules.Air)?new[]{"board","8922","892B"}:new[]{"743F"}){
                 var h=SataMedia.Sample();
                 if(value=="board")h=null;
-                else if(name==DriverRules.Bt)h.Devices[3]="USB "+value+" Bluetooth";
-                else if(name==DriverRules.Wlan)h.Devices[2]="PCI 10EC:"+value+" WLAN";
+                else if((name==DriverRules.Bt||name==DriverRules.BtNew))h.Devices[3]="USB "+value+" Bluetooth";
+                else if((name==DriverRules.Wlan||name==DriverRules.Air))h.Devices[2]="PCI 10EC:"+value+" WLAN";
                 var b=DriverRules.Prepare(path,info,"N24W",h);
                 string expected=DriverRules.Expected(path,raw,"N24W",h);
-                Util.Require(expected==Util.Sha(b)&&raw!=expected&&seen.Add(expected)&&Util.Sha(info)==raw,"unstable match ");
+                Util.Require(expected==Util.Sha(b)&&(raw!=expected||(name==DriverRules.Air&&value=="board"))&&seen.Add(expected)&&Util.Sha(info)==raw,"unstable match ");
                 var table=Pl.Parse(b).At("IOKitPersonalities");
-                if(name==DriverRules.Bt){
+                if((name==DriverRules.Bt||name==DriverRules.BtNew)){
                     Util.Require(table.Elements("key").Count()==(value=="board"?6:1),"USB scope");
                     Util.Require(!table.Elements("key").Any(k=>k.Value.ToLowerInvariant().Contains("generic")),"generic USB match");
-                }else if(name==DriverRules.Wlan){
-                    string ids=table.At("AirportRTW/IOPCIMatch").Value.ToUpperInvariant();
+                }else if((name==DriverRules.Wlan||name==DriverRules.Air)){
+                    string ids=table.At(name+"/IOPCIMatch").Value.ToUpperInvariant();
                     Util.Require(ids==(value=="board"?"0X892210EC 0X892B10EC":"0X"+value+"10EC"),"PCI scope");
                 }else{
                     Util.Require(table.Elements("key").Count()==5&&table.At("Library/IOPCIMatch").Value=="0x743F1002","GPU scope");
@@ -52,8 +52,38 @@ namespace TwinBoot {
         hw=SataMedia.Sample();hw.Devices.Add("PCI 10EC:892B WLAN");no(()=>DriverRules.Selection(DriverRules.Wlan,hw));
         hw=SataMedia.Sample();hw.Devices.Add("USB 13D3:3616 Bluetooth");no(()=>DriverRules.Selection(DriverRules.Bt,hw));
         hw=SataMedia.Sample();hw.Cards.Clear();no(()=>DriverRules.Selection(DriverRules.Gpu,hw));
-        Util.Require(seen.Count==11&&rejects==14,"driver case count");
-        Console.WriteLine("PASS 11 pinned IOKit match tables, raw GPU fallback, unchanged binaries and 14 rejected changes or ambiguous matches.");
+        var template=kit.Get("N24Air.template");var source=kit.Get("Kexts/AirportRTW.kext/Contents/MacOS/AirportRTW");
+        var badT=(byte[])template.Clone();badT[badT.Length-1]^=1;
+        var badS=(byte[])source.Clone();badS[21770272]^=1;
+        no(()=>Drivers.AssembleAir(badT,source));no(()=>Drivers.AssembleAir(template,badS));
+        no(()=>Drivers.AssembleAir(template,new byte[2]));no(()=>Drivers.AssembleAir(null,source));
+        Util.Require(Util.Sha(Drivers.AssembleAir(template,source))==DriverRules.AirDigest,"RTL8922A firmware binding");
+        var btTemplate=kit.Get("N24BT.template");var btSource=kit.Get("Kexts/RealtekBluetoothFirmware.kext/Contents/MacOS/RealtekBluetoothFirmware");
+        foreach(int pos in new[]{749248,96028,0}){
+            var wrong=(byte[])btSource.Clone();wrong[pos]^=1;
+            no(()=>Drivers.AssembleBt(btTemplate,wrong));
+        }
+        var corrupt=(byte[])btTemplate.Clone();corrupt[0]^=1;
+        no(()=>Drivers.AssembleBt(corrupt,btSource));no(()=>Drivers.AssembleBt(btTemplate,null));
+        Util.Require(Util.Sha(Drivers.AssembleBt(btTemplate,btSource))==DriverRules.BtDigest,"N24BT firmware binding");
+        var card=kit.Get("N24Radeon.template");var driver=kit.Get("Kexts/HackbookRadeon.kext/Contents/MacOS/HackbookRadeon");
+        var wrongGpu=(byte[])driver.Clone();wrongGpu[1744896]^=1;
+        no(()=>Drivers.AssembleCard(card,wrongGpu));no(()=>Drivers.AssembleCard(card,new byte[0]));
+        var wrongT=(byte[])card.Clone();wrongT[28672]^=1;
+        no(()=>Drivers.AssembleCard(wrongT,driver));no(()=>Drivers.AssembleCard(null,driver));
+        Util.Require(Util.Sha(Drivers.AssembleCard(card,driver))==DriverRules.CardDigest,"N24Radeon firmware");
+        var ether=kit.Get("N24Ether.template");var lucy=kit.Get("Kexts/RTL812xLucy.kext/Contents/MacOS/RTL812xLucy");
+        var result=Drivers.AssembleEther(ether,lucy);
+        Util.Require(Util.Sha(result)==DriverRules.EtherDigest&&Util.Sha(ether)=="29ed3e7d1ec6c0e0ea7b2929e3320139c72b1070b0c8e9fed54ffa8a41e369c6","N24Ether firmware and immutable input");
+        foreach(int off in new[]{269680,178496,178688,178944,179200,180736,182272,182416,182560,183008,183696,193408,197248,198048,198208,207824,208336,211200,216288,218496,219184,226704,227264,227744,255712,256464}){
+            var broken=(byte[])lucy.Clone();broken[off]^=1;
+            no(()=>Drivers.AssembleEther(ether,broken));
+        }
+        no(()=>Drivers.AssembleEther(ether,null));no(()=>Drivers.AssembleEther(null,lucy));
+        var damaged=(byte[])ether.Clone();damaged[245840]=7;
+        no(()=>Drivers.AssembleEther(damaged,lucy));
+        Util.Require(seen.Count==21&&rejects==62,"driver case count");
+        Console.WriteLine("PASS 21 pinned IOKit match tables, exact Wi-Fi, Bluetooth, RTL8125 and GPU assembly and 62 rejected changes or ambiguous matches.");
     }
  }
 }

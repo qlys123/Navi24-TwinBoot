@@ -64,7 +64,7 @@
       <TextBlock Foreground="#C0D3DF" Margin="0,7,0,5" FontSize="12" Text="Windows 保留在 PM9A1"/>
       <TextBlock Foreground="#C0D3DF" FontSize="12" Text="macOS 仅选 870 EVO"/>
       <Border Background="#284256" Height="1" Margin="0,16"/>
-      <TextBlock Name="Edition" Foreground="#9DBBCD" FontSize="12" Text="1.6.0   /   实验版"/>
+      <TextBlock Name="Edition" Foreground="#9DBBCD" FontSize="12" Text="1.7.0   /   实验版"/>
      </StackPanel>
     </Grid>
    </Border>
@@ -182,8 +182,8 @@
             <ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="5"/><ComboBoxItem Content="7"/><ComboBoxItem Content="11"/><ComboBoxItem Content="20"/><ComboBoxItem Content="69"/>
           </ComboBox>
          </WrapPanel>
-         <WrapPanel Margin="0,5,0,0"><CheckBox Name="Bt" IsChecked="True" Content="T / R    板载蓝牙试验"/><CheckBox Name="Wifi" IsChecked="True" Content="F / W    RTL8922AE 无线试验"/></WrapPanel>
-         <TextBlock Style="{StaticResource Note}" Name="RadioHint" Text="R 和 W 用实验显卡，T 和 F 用基础显示。安装时优先接网线。"/>
+         <WrapPanel Margin="0,5,0,0"><CheckBox Name="Bt" IsChecked="True" Content="T / R / J    板载蓝牙"/><CheckBox Name="Wifi" IsChecked="True" Content="I / O / Q 等    RTL8922AE 无线"/></WrapPanel>
+         <TextBlock Style="{StaticResource Note}" Name="RadioHint" Text="I 或 O 使用无线助手，Q 关闭 802.11ax。安装时优先接网线。"/>
         </StackPanel></Border>
         <Border Style="{StaticResource Card}"><StackPanel>
          <CheckBox Name="UseMap" Content="应用目标机的实测 USB 端口" FontWeight="SemiBold" FontSize="15"/>

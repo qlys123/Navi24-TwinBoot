@@ -6,6 +6,10 @@ cd "$(dirname "$0")"
 . ../mac/N24/guard.sh
 . ../mac/N24/sata.sh
 scratch=fixture
+if (( $# < 1 || $# > 2 )) || [[ ! -f "$1/N24DISK.TXT" ]]; then
+    echo 'Usage: sata_fixture.sh TEST_INSTALLER_FOLDER [NEW_EMPTY_TEST_DIRECTORY]' >&2
+    exit 2
+fi
 media="$1"
 target=/Volumes/MacLab
 get_info(){ :; }

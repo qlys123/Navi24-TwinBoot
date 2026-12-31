@@ -1,6 +1,6 @@
 # 双盘共存测试
 
-在 Windows 上用 QEMU 同时接入两块虚拟盘，检查第一层菜单、OpenCore 的设备筛选，以及两块盘的读写。测试用的是 [1.6.0 的引导助手](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.6.0) 和文件样本。用户无需运行这些开发测试。
+在 Windows 上用 QEMU 同时接入两块虚拟盘，检查第一层菜单、OpenCore 的设备筛选，以及两块盘的读写。测试用的是 [1.7.0 的引导助手](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.7.0) 和文件样本。用户无需运行这些开发测试。
 
 ## 如果你在真机上看到了 Windows
 
@@ -16,22 +16,25 @@
 | --- | --- |
 | NVMe 优先 | 到达[测试程序的提示画面](../screens/dual-marker.png)。这块盘上没有 Windows 系统 |
 | SATA 优先，另有模拟 Windows 路径的 NVMe | 按 B 后[只看到 NAVI24 (dmg)](../screens/dual-picker.png)，与单 SATA 时的选择界面逐像素相同 |
-| 第一层按空格暂停，再敲无效键 Z | 超过原本 9 秒倒计时仍停留在同一画面。之后按 A 到达同一选择界面 |
+| 第一层按空格暂停，再敲无效键 1 | 超过原本 9 秒倒计时仍停留在同一画面。之后按 A 到达同一选择界面 |
 | 手选 W | 仍能进相同菜单。这一步不测试 Wi-Fi 是否加载 |
-| 第一层不按键 | 自动使用测试样本保存的 S，进入 OpenCore。全新安装盘默认 B |
+| 第一层不按键 | 按默认 B 进入 OpenCore。另用六份文件样本验证 A、W、S、G、O、Z 偏好 |
 | 仅将同一份对照盘改接为第二块 SATA | OpenCore [出现 Windows 项](../screens/dual-other-sata.png)。说明菜单识别该模拟启动路径，接口会影响筛选 |
 | 保留 NVMe，进入 OpenCore 后按空格 | 检查显示辅助项后的画面。没有新增 Windows 启动项 |
+| 关闭 PS/2，USB 集线器下接键鼠 | 左、下、右、上依次选 A、T、R、B。Home 到 A，End 到 Z，Esc 回到默认 B 并重新计时，再左移到 A 并回车 |
+| 同样的 USB 集线器和鼠标 | 右键从 B 切到 T，左键确认，进入恢复选择界面 |
+| 同样的集线器和鼠标滚轮 | 向上滚动从 B 切到 A，左键确认，进入恢复选择界面 |
 
-每次以两个全新临时覆盖层运行。QEMU 的块设备统计显示两盘均被读取，两个虚拟磁盘上的写请求与写入字节均为零。批次前后的两份基础镜像 SHA-256 完全相同。固件使用单独的临时变量文件。这个结果覆盖引导菜单阶段，不能证明真实 Windows、APFS、macOS 安装、系统切换、休眠或显卡加速可用，也不能证明安装过程中没有物理盘访问。
+共十组。测试将方向键、鼠标、滚轮、暂停及随后的 OpenCore 界面与人工确认过的截图逐项比对。每次以两个全新临时覆盖层运行。QEMU 的块设备统计显示两盘均被读取，两个虚拟磁盘上的写请求与写入字节均为零。本次为节省空间，测试用 SATA 映像只读复用了早期样本中已逐块核实的完整包区间。其余数据由本次样本生成，重新读取虚拟扇区和全部 689 份文件。批次前后，SATA 的父文件、覆盖文件和 NVMe 对照文件 SHA-256 均完全相同。下方公开脚本从零生成独立的 SATA 映像，使用相同的文件检查、输入和画面对照逻辑。固件使用单独的临时变量文件。这个结果覆盖引导菜单阶段，不能证明真实 Windows、APFS、macOS 安装、系统切换、休眠或显卡加速可用，也不能证明安装过程中没有物理盘访问。
 
 对照盘只含合成 GPT、一个 100 MiB 的 FAT32 EFI 分区、预留区和空数据区。在两个标准发现路径放入同一个只显示提示的[测试入口](../tests/DualMarker.c)，不带微软程序、用户引导配置或系统身份。SATA 与 NVMe 的逻辑容量分别为 1,000,204,886,016 和 1,024,209,543,168 字节。不使用真实设备路径和宿主机固件接口。
 
 ## 开发复测
 
-按 [BUILD.md](../BUILD.md) 准备 Windows x64、PowerShell 7.4 或以上版本、Python 3.11 或以上版本、Zig 0.13.0、QEMU 11.2.0、离线资料及测试程序。建议先准备约 36 GiB 额外空间，使用短路径的项目测试目录。仓库使用 `tests/dual_disk.py`，标签 v1.4.0 的旧源码 ZIP 不含本次后续测试。这里的命令都针对新建的普通文件目录。
+按 [BUILD.md](../BUILD.md) 准备 Windows x64、PowerShell 7.4 或以上版本、Python 3.11 或以上版本、Zig 0.13.0、QEMU 11.2.0、离线资料及测试程序。建议先准备约 36 GiB 额外空间，使用短路径的项目测试目录。使用同版本 `tests/dual_disk.py`。这里的命令都针对新建的普通文件目录。
 
 1. 完成公开构建。准备好 `$work`、`$bin`、匹配的正式运行包 `$archive` 和完整 `$offline`。从环境中找到 zig 和 qemu-system-x86_64 的实际位置。不要混用不同版本的核心工具与入口文件。
-2. 在仓库根目录先生成新样本。下列代码只用模拟硬件。把测试样本的 S 首选项写入文件，检查通过后才创建虚拟盘。
+2. 在仓库根目录先生成新样本。下列代码只用模拟硬件。保留默认 B，检查通过后才创建虚拟盘。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -47,7 +50,6 @@ Expand-Archive -LiteralPath $archive -DestinationPath "$dual\tools"
 [IO.File]::Copy("$dual\tools\进入macos.exe", "$pair\Installer\进入macos.exe", $false)
 $mode = Join-Path $pair 'Installer\N24MODE.TXT'
 if (Test-Path -LiteralPath $mode) { throw 'Expected a new test folder.' }
-[IO.File]::WriteAllText($mode, "N24MODE=S" + [char]10, [Text.Encoding]::ASCII)
 & "$bin\LauncherTests.exe" "$pair\Installer" checkstage
 & "$bin\Tests.exe" satapins $pair
 & "$bin\Tests.exe" satamap $pair

@@ -24,6 +24,12 @@ namespace TwinBoot {
         string map;data.TryGetValue("EFI/N24B/"+PortMap.Item,out map);
         Action validate=()=>SataReview.ValidatePins(data,Util.Sha(assets.Get("selector.efi")),assets.Get("Pinned.tsv"),map,Sample());
         validate();
+        foreach(string air in new[]{"N24I","N24O","N24Q","N24U","N24Z"}){
+            string key="EFI/"+air+"/"+DriverRules.AirPath+"MacOS/N24Air";
+            var wanted=data[key];data[key]=new string('0',64);bool refused=false;
+            try{validate();}catch(InvalidDataException){refused=true;}
+            data[key]=wanted;Util.Require(refused,"bad N24Air binary accepted in "+air);
+        }
         foreach(var badHw in new[]{"wifi","bt","gpu","unconfirmed"}){
             var hw=Sample();
             if(badHw=="wifi")hw.Devices[2]="PCI 10EC:892B WLAN";
@@ -61,13 +67,19 @@ namespace TwinBoot {
         hw.Disks=new SataCases.Memory().Disks();
         return hw;
     }
-    public static int Run(string dest,string src,string cache=null,string portable=null,bool mapped=false){
+    public static int Run(string dest,string src,string cache=null,string portable=null,bool mapped=false,string complete=null){
         Util.CheckDir(dest);Util.CheckDir(src);
         string lab=Util.Fresh(dest,"Twin");
         string root=Path.Combine(lab,"Installer"),loader=Path.Combine(lab,"Loader");
         Directory.CreateDirectory(loader);Directory.CreateDirectory(root);
         var m=new SataCases.Memory();var plan=SataProvision.Execute(m,m.Scan(),"SATA 2 870",line=>Console.WriteLine("SIM "+line));
         foreach(var path in new[]{loader,root})Util.Text(Path.Combine(path,SataPlan.Stamp),plan.Receipt());
+        using(var locked=new SharedCases.CompletePieces()){
+        if(complete!=null){
+            Util.Require(portable!=null&&mapped,"Only the offline test fixture can re-use validated pieces.");
+            locked.Attach(complete,root,plan);
+            Console.WriteLine("Read-only QA input reuse from a completed synthetic installer.");
+        }
         var rec=Path.Combine(root,SataPlan.Kit,"Temp-24H350","com.apple.recovery.boot");
         if(portable==null){
             Directory.CreateDirectory(rec);
@@ -86,10 +98,10 @@ namespace TwinBoot {
             string digest=SataFiles.Prepare(root,loader,o,j,validate,(i,c,b,r)=>{lock(pkg){pkg.Position=c.Start;Util.ReadAll(pkg,b,c.Length);pulls++;}},portable);
             Util.Require(SataFiles.ReadDigest(loader)==digest&&pulls==(portable==null?1493:0)&&calls>=8,"readback or packet count");
             if(portable!=null)Console.WriteLine("PASS standalone portable Apple and driver reader, all 1493 Apple pieces; no custom packet reader or network fetch");
-            Util.Require(Directory.GetFiles(Path.Combine(loader,"EFI"),"*",SearchOption.AllDirectories).Length==(mapped?466:451),"EFI element count");
+            Util.Require(Directory.GetFiles(Path.Combine(loader,"EFI"),"*",SearchOption.AllDirectories).Length==(mapped?647:626),"EFI element count");
             Util.Require(!Directory.Exists(Path.Combine(root,"EFI"))&&!Directory.Exists(Path.Combine(loader,"N24FULL")),"mixed locations");
-            Util.Require(File.ReadAllText(Path.Combine(root,"N24MENU.TXT"),Util.Utf8)=="ABRTWFSMCLKHVGEDPNJY\n","menu");
-            Console.WriteLine("PASS release file flow, twenty profiles, four 24H350 pieces, "+(mapped?466:451)+" EFI files, stage receipt");
+            Util.Require(File.ReadAllText(Path.Combine(root,"N24MENU.TXT"),Util.Utf8)=="ABRTWFSMCLKHVGEDPNJYIOQUXZ\n","menu");
+            Console.WriteLine("PASS release file flow, 26 profiles, four 24H350 pieces, "+(mapped?647:626)+" EFI files, stage receipt");
             Console.WriteLine("PASS "+calls+" layout checks, "+pulls+" injected source chunks, file-only mock");
             Console.WriteLine("FOLDER "+Path.GetFileName(lab));
             var a=new Assets();bool bad=false;
@@ -112,6 +124,7 @@ namespace TwinBoot {
             Util.Require(another==digest&&Directory.Exists(Path.Combine(loader,"EFI"))&&File.Exists(ready),"resume failed");
             SataReview.Ready(root,digest);
             Console.WriteLine("PASS resume after manifest placement, no second partitioning, no second transfer or changed identity.");
+        }
         }
         return 0;
     }

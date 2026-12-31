@@ -157,10 +157,11 @@ namespace TwinBoot {
             }
             foreach(char entry in DriverRules.NewModes){
                 string key=entry.ToString();
-                if((key=="D"&&!o.UseSound)||(key=="N"&&!(o.Radio&&o.Wireless))||(key=="J"&&!o.Radio)||(key=="Y"&&!o.Wireless))continue;
+                if((key=="D"&&!o.UseSound)||(key=="N"&&!(o.Radio&&o.Wireless))||(key=="J"&&!o.Radio)||(key=="Y"&&!o.Wireless)||
+                    (DriverRules.IsAir("N24"+key)&&(!o.Wireless||(key=="U"&&!o.Radio))))continue;
                 var directory=Path.Combine(prof,key+"-Driver");
                 j.Poll();
-                boot.Create(directory,o,key!="V",key=="J",key=="N"||key=="Y",key);
+                boot.Create(directory,o,key!="V"&&key!="I",key=="J"||key=="U"||(key=="Z"&&o.Radio),key=="N"||key=="Y"||DriverRules.IsAir("N24"+key),key);
                 ReadEfi(p,directory,"N24"+key);
             }
             j.Say(96,"已核对独立回退配置和适用的备用设备入口。");
@@ -208,15 +209,15 @@ namespace TwinBoot {
             j.Say(94,"已核对 Apple 安装器归档，可在恢复环境本地展开。");
         }
         p.Add("N24-Readme.txt",Util.Utf8.GetBytes("双盘引导助手  •  "+Names[o.Mode]+"  "+Builds[o.Mode]+"\r\n"+
-          "F12 选 870 EVO 的 UEFI 项（U 盘模式选 U 盘）。首次只接一台显示器，使用网线和有线键鼠。空格暂停。\r\n\r\n"+
+          "F12 选 870 EVO 的 UEFI 项（U 盘模式选 U 盘）。首次只接一台显示器，使用网线和有线键鼠。方向键选项，回车启动，Esc 回默认，空格暂停。支持鼠标的固件可用滚轮或右键选项、左键确认。\r\n\r\n"+
           DriverRules.Preview(o.Hw,o.UseNetwork,o.UseSound?o.Layout:0,o.UseSound?BoardFit.Alternate(o.Hw,o.Layout):0,o.Map,o.Radio,o.Wireless)+"\r\n\r\n"+
-          "V / G 尝试 1080p 引导。P 仅用于只读 CPU 监测测试，进入桌面后在设备助手按 Z。\r\n"+
+          "V / G 尝试 1080p 引导。P 试原有 CPU 监测。D 测 N24ALC，Z 组合入口含按需 CPU 功耗采样。在设备助手按 Z 查看，K 打开键鼠助手。\r\n"+
           (o.Radio?"J 不启用蓝牙扩展自身的空闲挂起请求，可能增加待机耗电。\r\n":"")+
-          (o.Wireless?"Y 省略蓝牙扩展并尝试保守协商，速度可能降低。无线可能被系统拒绝加载。\r\n":"")+
+          (o.Wireless?"系统无线试 F / W，独立无线试 I / O。进入桌面运行 POST 安装 N24Air，然后选网络。Q 关闭 802.11ax。\r\n":"")+
           "S 和 M 为精简模式，省略板载音频、网络和 USB 映射，M 切换 SetupVirtualMap 设置。\r\n"+
           "仅使用已核实的独立 1 TB 870 EVO SATA。保留 PM9A1 与所有 Windows 分区。请先读随附中文指南。\r\n"+
           (o.Mode==2?"完整包在 N24FULL 中。进入恢复环境后，在终端运行 bash /Volumes/NAVI24/GO，实际卷名以核对结果为准。只检查时运行 bash /Volumes/NAVI24/GO CHECK。\r\n":"")+
-          "进入 macOS 后在终端运行 bash /Volumes/NAVI24/POST，可分别添加回切、体检、兼容播放和设备助手。\r\n"+
+          "进入 macOS 后在终端运行 bash /Volumes/NAVI24/POST，可分别添加回切、无线助手、键鼠助手、体检、兼容播放和设备助手。\r\n"+
           "未经目标实机验证。仅在符合 Apple 软件许可的设备与授权范围内使用。\r\n"));
         foreach(var entry in p.Files.Where(f=>f.Data!=null)){
             var output=Path.Combine(dest,"Boot",entry.Name);

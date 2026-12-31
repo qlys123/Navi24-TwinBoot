@@ -69,6 +69,7 @@ namespace TwinBoot {
     public string Device {get;set;}
     public int Kind {get;set;}
     public bool Selected {get;set;}
+    public int Input {get;set;}
     [ScriptIgnore] public string Location {get{return Controller+"  /  "+Port;}}
  }
  public sealed class Hardware {
@@ -85,6 +86,8 @@ namespace TwinBoot {
     // Only a locally observed 8125 on this Gigabyte board is eligible. Never
     // store a PCI route in JSON, take one from the CLI or assume a slot number.
     internal string LanLocation="";
+    internal int BluetoothInput;
+    public bool InputUnsafe {get;set;}
     internal string BuiltInPath {get{
         if(!Exact||!Lan||Devices.Count(n=>n.StartsWith("PCI 10EC:8125 "))!=1||
            !Devices.Any(n=>Regex.IsMatch(n,@"\APCI 10EC:8125 SUBSYS [A-F0-9]{4}1458(?: |\z)")))return "";
@@ -153,7 +156,8 @@ namespace TwinBoot {
         foreach(string x in Controllers) Util.Require(Regex.IsMatch(x??"",@"\A[0-9A-F]{4}:[0-9A-F]{4}(?: [0-9A-F]{8})?\z"),"USB 控制器标识无效。");
         foreach(var p in Ports){
             Util.Require(p!=null && Controllers.Contains(p.Controller) && p.Port>=1 && p.Port<=255 && new[]{0,3,8,9,10,255}.Contains(p.Kind),"USB 端口信息无效。");
-            p.Device=Util.Clean(p.Device,40);
+            Util.Require(p.Input>=0&&p.Input<=7&&p.Input!=4&&(p.Input==0||!IsRadio(p.Device)),"键鼠连接信息无效。");
+            p.Device=p.Input==0?Util.Clean(p.Device,40):"USB 输入";
         }
         Util.Require(Ports.Select(p=>p.Location).Distinct().Count()==Ports.Count,"USB 端口重复，请重新采集。");
     }
@@ -174,6 +178,7 @@ namespace TwinBoot {
         if(WifiAmbiguous||BluetoothAmbiguous)s.AppendLine("检测到重复或无法确认的无线设备。本次停用有歧义的匹配，请先拔下外接无线设备。");
         s.AppendLine("板载设备    "+(Lan?"RTL8125 已识别":"8125 未核实")+"   ·   "+(Wifi?"RTL8922AE 候选":"8922AE 未核实")+"   ·   "+(Audio?"ALC1220 系列候选":"ALC1220 未核实"));
         s.AppendLine("蓝牙    "+(Bt?"USB 匹配板载候选与固件表 · 待测配对":"未匹配到已核对的板载 USB ID"));
+        s.AppendLine("键鼠    "+InputPorts.Status(this));
         s.AppendLine("USB    "+Controllers.Count+" 个 xHCI 控制器   ·   已观察 "+Ports.Count+" 个逻辑端口");
         s.AppendLine();s.AppendLine("双盘核对    "+(Pair?"已找到保护盘与唯一 SATA 候选，仍须人工核对":"未建立唯一安全对应，禁止按盘号操作"));
         foreach(var disk in Disks){s.AppendLine(disk.Title);s.AppendLine("    "+disk.Role+"    "+disk.Layout);}
@@ -246,6 +251,7 @@ namespace TwinBoot {
     static void Pnp(Hardware h) {
         var controllers=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var plugs=new List<Tuple<string,string,bool>>();
+        var inputs=new InputPorts();h.InputUnsafe=true;
         int lanCount=0,wlanCount=0;h.WifiFunctions=0;h.RadioDevices=0;string lanLocation="";bool allDevices=false;
         IntPtr set=SetupDiGetClassDevs(IntPtr.Zero,null,IntPtr.Zero,6);if(set==new IntPtr(-1))return;
         try{
@@ -253,6 +259,7 @@ namespace TwinBoot {
                 var di=new DevInfo{size=Marshal.SizeOf(typeof(DevInfo))};
                 if(!SetupDiEnumDeviceInfo(set,i,ref di)){allDevices=Marshal.GetLastWin32Error()==259;break;}
                 string raw=Prop(set,di,1).Split('\0')[0].ToUpperInvariant();
+                inputs.Observe(di.id,di.cls,raw);
                 bool usb=raw.StartsWith(@"USB\VID_"),pci=raw.StartsWith(@"PCI\VEN_"),audio=raw.StartsWith(@"HDAUDIO\");
                 if(!(pci||audio||usb))continue;
                 var m=Regex.Match(raw,usb?@"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})":@"VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})");
@@ -278,7 +285,7 @@ namespace TwinBoot {
                 }
                 if(usb){
                     bool bt=Hardware.IsRadio(id)||cls.Equals("Bluetooth",StringComparison.OrdinalIgnoreCase)||compat.Contains("CLASS_E0&SUBCLASS_01");
-                    if(!raw.Contains("&MI_"))plugs.Add(Tuple.Create(loc,id,bt));
+                    if(!raw.Contains("&MI_")){plugs.Add(Tuple.Create(loc,id,bt));inputs.Plug(di.id,loc,bt);}
                     if(bt || id.StartsWith("0BDA:"))h.Devices.Add("USB "+id+(bt?" 蓝牙":" Realtek"));
                 }else if(audio || Regex.IsMatch(compat,@"CC_(01|02|03|04|0C03)")||id.StartsWith("10EC:")){
                     h.Devices.Add((pci?"PCI ":"HDA ")+full+" "+Util.Clean(cls,18));
@@ -293,6 +300,7 @@ namespace TwinBoot {
             if(!match.Success || !controllers.TryGetValue(match.Groups[1].Value,out ctrl)||!int.TryParse(match.Groups[2].Value,out port)||port<1||port>255)continue;
             if(!h.Ports.Any(x=>x.Controller==ctrl&&x.Port==port))h.Ports.Add(new UsbPort{Controller=ctrl,Port=port,Device=item.Item2+(item.Item3?" 蓝牙候选":""),Kind=item.Item3?255:3,Selected=true});
         }
+        inputs.Attach(h,controllers,allDevices);
     }
     [DllImport("dxgi.dll")]static extern int CreateDXGIFactory1(ref Guid iid,out IntPtr factory);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]delegate int EnumOne(IntPtr self,uint n,out IntPtr adapter);
@@ -361,13 +369,23 @@ namespace TwinBoot {
         var h=new Hardware();
         try{h.Cpu=Reg(@"CentralProcessor\0","ProcessorNameString");h.Board=Reg("BIOS","BaseBoardProduct");h.Brand=Reg("BIOS","BaseBoardManufacturer");h.Revision=Reg("BIOS","BaseBoardVersion");}catch{}
         h.Cores=Cores();h.Threads=Environment.ProcessorCount;
-        try{Pnp(h);}catch{}
+        try{Pnp(h);}catch{h.InputUnsafe=true;}
         try{VideoRam(h);}catch{}
         if(disks)h.Disks=Storage();h.Validate();return h;
     }
     public static void MergePorts(Hardware into,Hardware now) {
         Util.Require(now.Cpu==into.Cpu && now.Board==into.Board && String.Join(";",now.Controllers.OrderBy(x=>x))==String.Join(";",into.Controllers.OrderBy(x=>x)),"控制器与上次采集不符，不合并不同电脑的数据。");
-        foreach(var p in now.Ports)if(!into.Ports.Any(old=>old.Location==p.Location))into.Ports.Add(p);
+        into.InputUnsafe|=now.InputUnsafe;into.BluetoothInput|=now.BluetoothInput;
+        foreach(var p in now.Ports){
+            var old=into.Ports.FirstOrDefault(slot=>slot.Location==p.Location);
+            if(old==null){into.Ports.Add(p);continue;}
+            if((old.Input!=0&&IsInternal(p))||(p.Input!=0&&IsInternal(old))){into.InputUnsafe=true;continue;}
+            old.Input|=p.Input;
+            if(old.Input!=0){old.Selected=true;old.Device="USB 输入";}
+        }
+    }
+    static bool IsInternal(UsbPort p){
+        return p.Kind==255||Hardware.IsRadio(p.Device);
     }
  }
 }

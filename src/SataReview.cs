@@ -8,7 +8,7 @@ namespace TwinBoot {
  internal static class SataReview {
     public const string Sums="EFI.SHA256",Done="N24READY.TXT";
     public static string Menu(bool radio,bool wifi,bool audio){
-        return "AB"+(radio?"RT":"")+(wifi?"WF":"")+"SM"+(audio?"CL":"")+(radio?"KH":"")+"VGE"+(audio?"D":"")+"P"+(radio&&wifi?"N":"")+(radio?"J":"")+(wifi?"Y":"");
+        return "AB"+(radio?"RT":"")+(wifi?"WF":"")+"SM"+(audio?"CL":"")+(radio?"KH":"")+"VGE"+(audio?"D":"")+"P"+(radio&&wifi?"N":"")+(radio?"J":"")+(wifi?"YIOQ":"")+(wifi&&radio?"U":"")+"X"+(wifi?"Z":"");
     }
     public static void Ready(string root,string digest){
         string path=Path.Combine(root,Done);Util.NoLink(path);
@@ -62,18 +62,20 @@ namespace TwinBoot {
             else yield return p;
         }
     }
-    internal static bool Basic(string mode){return mode=="OC"||new[]{"N24T","N24F","N24S","N24M","N24C","N24K","N24V"}.Contains(mode);}
+    internal static bool Basic(string mode){return mode=="OC"||new[]{"N24T","N24F","N24S","N24M","N24C","N24K","N24V","N24I"}.Contains(mode);}
     internal static List<string> Components(string mode,bool lan,bool audio,bool radio,bool map){
-        var names=new List<string>{"Lilu","VirtualSMC",Basic(mode)?"WhateverGreen":"HackbookRadeon"};
+        var names=new List<string>{"Lilu","VirtualSMC",Basic(mode)?"WhateverGreen":DriverRules.GpuFor(mode)};
         if(mode=="N24S"||mode=="N24M")return names;
         if(UsesMap(mode))names.Add("RestrictEvents");
-        if(lan)names.Add(DriverRules.LegacyLan(mode)?DriverRules.Old:DriverRules.Lan);
-        if(audio)names.Add("AppleALC");
+        if(lan)names.Add(DriverRules.LanFor(mode));
+        if(audio)names.Add(DriverRules.AudioFor(mode));
         if(mode=="N24P")names.AddRange(new[]{"AMDZenPM","AMDZenSMC"});
         if(map&&UsesMap(mode))names.Add("B550Ports");
-        if(radio&&new[]{"N24R","N24T","N24W","N24F","N24K","N24H","N24J"}.Contains(mode))
-            names.AddRange(new[]{"RealtekBluetoothFirmware","BlueToolFixup","RealtekBTPatcher"});
+        if(radio&&new[]{"N24R","N24T","N24W","N24F","N24K","N24H","N24J","N24U","N24Z"}.Contains(mode))
+            names.AddRange(new[]{DriverRules.BtFor(mode),"BlueToolFixup","RealtekBTPatcher"});
         if(mode=="N24W"||mode=="N24F"||mode=="N24N"||mode=="N24Y")names.Add("AirportRTW");
+        if(DriverRules.IsAir(mode))names.Add(DriverRules.Air);
+        if(mode=="N24Z")names.Add(DriverRules.Meter);
         return names;
     }
     static bool UsesMap(string mode){
@@ -85,6 +87,7 @@ namespace TwinBoot {
             var x=line.Split('\t');
             if(x.Length==4&&x[0]=="F")known.Add(x[1],x[2]);
         }
+        DriverRules.AddAirPins(known);DriverRules.AddBtPins(known);DriverRules.AddCardPins(known);DriverRules.AddEtherPins(known);DriverRules.AddBoardPins(known);
         Util.Require(known.Count>30,"内置组件约束缺失。");
         var fixedFiles=new Dictionary<string,string>(StringComparer.Ordinal){
             {"EFI/BOOT/BOOTX64.EFI",selectorHash},
@@ -96,7 +99,7 @@ namespace TwinBoot {
         var modes=new HashSet<string>(StringComparer.Ordinal);
         foreach(var pair in files){
             if(fixedFiles.ContainsKey(pair.Key))continue;
-            var match=Regex.Match(pair.Key,@"\AEFI/(OC|N24[BRWTFSMCLKHVGEDPNJY])/(.+)\z");
+            var match=Regex.Match(pair.Key,@"\AEFI/(OC|N24[BRWTFSMCLKHVGEDPNJYIOQUXZ])/(.+)\z");
             Util.Require(match.Success,"清单中有未授权的引导目录。");
             string mode=match.Groups[1].Value,child=match.Groups[2].Value;
             modes.Add(mode);
@@ -112,14 +115,16 @@ namespace TwinBoot {
         bool radio=modes.Contains("N24R"),audio=modes.Contains("N24C");
         Util.Require(modes.Contains("N24M")&&modes.Contains("N24S")&&modes.Contains("N24L")==audio&&
             modes.Contains("N24K")==radio&&modes.Contains("N24H")==radio,"缺少备用硬件配置或配对入口。");
-        Util.Require(new[]{"N24V","N24G","N24E","N24P"}.All(modes.Contains)&&modes.Contains("N24D")==audio&&
+        Util.Require(new[]{"N24V","N24G","N24E","N24P","N24X"}.All(modes.Contains)&&modes.Contains("N24D")==audio&&
             modes.Contains("N24J")==radio&&modes.Contains("N24Y")==modes.Contains("N24W")&&modes.Contains("N24N")==(radio&&modes.Contains("N24W")),"专用驱动入口不完整。");
+        Util.Require(new[]{"N24I","N24O","N24Q","N24Z"}.All(s=>modes.Contains(s)==modes.Contains("N24W"))&&
+            modes.Contains("N24U")== (radio&&modes.Contains("N24W")),"N24Air 与本次无线组合不一致。");
         Util.Require(hw!=null||(!radio&&!modes.Contains("N24W")),"未提供本机无线模块核验记录。");
         bool wired=files.ContainsKey("EFI/OC/Kexts/LucyRTL8125Ethernet.kext/Contents/MacOS/LucyRTL8125Ethernet");
         foreach(string mode in modes){
             string prefix="EFI/"+mode+"/";
             Util.Require(files.ContainsKey(prefix+PortMap.Item)==(mapped!=null&&UsesMap(mode)),"各入口的 USB 映射不一致。");
-            string gpu=Basic(mode)?"WhateverGreen":"HackbookRadeon";
+            string gpu=Basic(mode)?"WhateverGreen":DriverRules.GpuFor(mode);
             var modules=Components(mode,wired,audio,radio,mapped!=null);
             var list=known.Keys.Where(path=>path.StartsWith("Kexts/",StringComparison.Ordinal)&&
                 modules.Any(ext=>path.StartsWith("Kexts/"+ext+".kext/",StringComparison.Ordinal))).ToList();
@@ -142,7 +147,7 @@ namespace TwinBoot {
             Util.Require(Regex.IsMatch(row,@"\A[0-9a-f]{64}  EFI/[A-Za-z0-9_./+\-]+\z")&&!row.Contains(".."),"引导清单路径有误。");
             allowed.Add(row.Substring(66),row.Substring(0,64));
         }
-        Util.Require(allowed.Count>20&&allowed.Count<512&&allowed.ContainsKey("EFI/BOOT/BOOTX64.EFI")&&allowed["EFI/BOOT/BOOTX64.EFI"]==selectorHash&&allowed.ContainsKey("EFI/OC/OpenCore.efi")&&allowed.ContainsKey("EFI/N24B/OpenCore.efi"),"引导程序不属于本版本。");
+        Util.Require(allowed.Count>20&&allowed.Count<768&&allowed.ContainsKey("EFI/BOOT/BOOTX64.EFI")&&allowed["EFI/BOOT/BOOTX64.EFI"]==selectorHash&&allowed.ContainsKey("EFI/OC/OpenCore.efi")&&allowed.ContainsKey("EFI/N24B/OpenCore.efi"),"引导程序不属于本版本。");
         string mapped=null;
         // Only build paths using a fixed directory list, never untrusted index text.
         foreach(string dir in DriverRules.Modes.Where(UsesMap)){
@@ -175,7 +180,7 @@ namespace TwinBoot {
             }
         }
         gate.Finish(plan);
-        var files=Members(Path.Combine(root,"EFI")).Take(513).ToArray();
+        var files=Members(Path.Combine(root,"EFI")).Take(768).ToArray();
         Util.Require(files.Length==allowed.Count,"引导文件数量有变化。");
         foreach(string path in files){
             string key=FileKey(root,path);string digest;

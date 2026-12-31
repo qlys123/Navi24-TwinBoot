@@ -31,8 +31,33 @@ function route_stat(k, family,   x) {
     if(status[x]!="active")return "unknown"
     return ((family==4?ip4[x]:ip6[x])?"address":"noaddress")
 }
-/^#N24:(ports|links|route4|route6|dns|power|radio|audio|assert|usb|display|ethernet)$/ {
+/^#N24:(air|ports|links|route4|route6|dns|power|radio|audio|assert|usb|display|ethernet)$/ {
     part=substr($0,6);k=dev=""
+    next
+}
+# Consume only a unique N24Air service and its direct Ethernet child.
+# No radio addresses, envelope text, user-supplied names or arbitrary values.
+mode=="air" {
+    if(/<class [^,> ]+[,> ]/){
+        controller=($0~/<class N24AirController[,> ]/)
+        child=($0~/<class IOEthernetInterface[,> ]/)
+        if(controller)airCount++
+        if(child)children++
+    } else if(controller && /"N24API"[[:space:]]*=/){
+        apiFields++
+        if($NF=="1")api=1
+    } else if(controller && /"N24State"[[:space:]]*=/){
+        statusFields++
+        if($NF~/^([0-9]|10|11)$/)airCode=$NF+0
+    } else if(child && /"BSD Name"[[:space:]]*=/){
+        bsdFields++
+        if($NF~/^"en[0-9]+"$/ && length($NF)<=8)airDevice=substr($NF,2,length($NF)-2)
+    }
+    next
+}
+part=="air" {
+    if(/^AirIf=en[0-9]+$/ && length($0)<=12){airName=substr($0,7);airIfCount++}
+    if(/^AirState=([0-9]|10|11)$/){airStatus=substr($0,10);airStateCount++}
     next
 }
 mode=="web" && NR==1 && $1=="#N24:via" && NF==2 {
@@ -101,6 +126,19 @@ part=="assert" {
 }
 function emitFlag(key,title){print title "=" (flagN[key]==1?flag[key]:"?")}
 END {
+    if(mode=="air"){
+        if(airCount==1 && apiFields==1 && api && statusFields==1 && length(airCode)){
+            print "AirState=" airCode
+            if(children==1 && bsdFields==1 && length(airDevice))print "AirIf=" airDevice
+        }
+        exit
+    }
+    if(airIfCount==1 && airStateCount==1 && !(airName in dup)){
+        if(airName in port && port[airName]!="lan")dup[airName]=1
+        else port[airName]="wifi"
+        if(n4==1)d4=route_kind(i4)
+        if(n6==1)d6=route_kind(i6)
+    }
     if(mode=="web"){
         # Kept in the caller for a second comparison only. No address, network
         # name, server-supplied string or arbitrary interface may pass through.
@@ -136,6 +174,7 @@ END {
     print "dns=" (dns?"listed":"?")
     print "internal=" (builtN==1 && !("en0" in dup) && ("en0" in port)?builtin:"?")
     print "primaryKind=" (!("en0" in dup) && ("en0" in port)?port["en0"]:"?")
+    if(airStateCount==1)print "airState=" airStatus
     print "radio=" (radioN==1?radio:"?")
     print "bt=" (btN==1?bt:"?")
     print "paired=" (btN==1&&bt=="on"&&pairN==1?paired+0:"?")

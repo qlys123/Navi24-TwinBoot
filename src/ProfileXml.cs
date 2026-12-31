@@ -131,14 +131,14 @@ namespace TwinBoot {
         Same(c.At("Kernel/Add"),add);
         Same(c.At("DeviceProperties/Add"),Properties(lanPath,DriverRules.Wired(modules)&&modules.Contains("RestrictEvents")));
         var boot=c.At(PathNv);
-        bool radio=modules.Contains("RealtekBluetoothFirmware");
+        bool radio=modules.Contains(DriverRules.Bt)||modules.Contains(DriverRules.BtNew);
         if(radio){
             Same(boot.At("bluetoothExternalDongleFailed"),Pl.Val(new byte[1]));
             Same(boot.At("bluetoothInternalControllerInfo"),Pl.Val(new byte[14]));
         }
         var args=boot.At("boot-args").Value;
         string expected="-v keepsyms=1 debug=0x100";
-        if(modules.Contains("AppleALC")){
+        if(modules.Contains(DriverRules.AudioFor(mode))){
             var id=Regex.Match(args,@" alcid=(1|2|3|5|7|11|20|69)(?= |$)");
             Util.Require(id.Success,"音频布局编号异常。");
             expected+=id.Value;
@@ -159,6 +159,7 @@ namespace TwinBoot {
         if(mode=="N24D")expected+=DriverRules.Delay;
         if(mode=="N24J")expected+=DriverRules.BtIdle;
         if(mode=="N24Y")expected+=DriverRules.WifiCompat;
+        if(mode=="N24Q")expected+=DriverRules.AirCompat;
         if(mode=="N24P")expected+=DriverRules.Sensors;
         if(modules.Contains("RestrictEvents"))expected+=" revpatch=cpuname,pci revblock=pci";
         Same(boot.At("boot-args"),Pl.Val(expected));
@@ -191,9 +192,10 @@ namespace TwinBoot {
     private const string Model="MacPro7,1";
     public static XElement Render(Hardware h){
         h.Validate();
+        Util.Require(!h.InputUnsafe&&h.Ports.All(p=>p.Input==0||(p.Selected&&p.Kind!=255)),"不可排除键鼠所在端口或标为内置。请保留端口或关闭自定义映射。");
         XElement personalities=Pl.Dict();int index=0;
         foreach(var group in h.Ports.Where(p=>p.Selected).GroupBy(p=>p.Controller).OrderBy(p=>p.Key,StringComparer.Ordinal)){
-            Util.Require(group.Count()<=15 && h.Controllers.Count(x=>x==group.Key)==1,"同控制器超过 15 个逻辑端口或控制器 ID 重复。请减少端口，或暂不应用映射。");
+            Util.Require(group.Count()<=15 && h.Controllers.Count(x=>x==group.Key||x.StartsWith(group.Key+" ",StringComparison.Ordinal)||group.Key.StartsWith(x+" ",StringComparison.Ordinal))==1,"同控制器超过 15 个逻辑端口或控制器 ID 重复。请减少端口，或暂不应用映射。");
             var ids=group.Key.Split(' ');var pair=ids[0].Split(':');
             var match=Pl.Dict("IOPCIPrimaryMatch","0x"+pair[1]+pair[0]);
             if(ids.Length>1)match.Add(new XElement("key","IOPCISecondaryMatch"),Pl.Val("0x"+ids[1]));

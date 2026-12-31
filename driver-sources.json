@@ -1,0 +1,99 @@
+{
+  "archives": {
+    "srtw233-source.zip": {
+      "url": "https://codeload.github.com/souissiak1-maker/AirportRTW/zip/refs/tags/V2.3.3",
+      "sha256": "01190210cef52880eb9059a805c69577c574dba142e1cba7131d01c8a461ece2"
+    },
+    "bt103-source.zip": {
+      "url": "https://codeload.github.com/Nguyen12345tt/RealtekBluetoothFirmware/zip/refs/tags/1.0.3",
+      "sha256": "a9a79f3ea132f75cb29ed60409b2627e4f1528c63bb0c7dd920ad97253185bc6"
+    },
+    "RTL812xLucy-source.zip": {
+      "url": "https://codeload.github.com/Mieze/RTL812xLucy/zip/refs/tags/v.1.1.4",
+      "sha256": "a828dff21755d4ae9edf28e88c5c9c8598ecf0cef7677efd9b60c5990fa94da0"
+    },
+    "HackbookRadeon-0.2.2-source.zip": {
+      "url": "https://codeload.github.com/aalmamunsikder/hackbook-radeon/zip/refs/tags/v0.2.2",
+      "sha256": "b9d3eb1a8ebabc2a6a515704269abd5c0e472990a1dc975ac852892a8acb1eb2"
+    },
+    "MacKernelSDK-gpu.zip": {
+      "url": "https://codeload.github.com/acidanthera/MacKernelSDK/zip/3f750085caa17ec3a7880f11c11bf4f48cd6a164",
+      "sha256": "f028466e8a18cae2e95724152f915a44afc6352a8a80ae3d85567c55b6c1d60d"
+    },
+    "Lilu-gpu.zip": {
+      "url": "https://codeload.github.com/acidanthera/Lilu/zip/05001c3997eb2d7f342ebf006068702732710e37",
+      "sha256": "619d50fcd29e9e7c999daa9ab393707911ed012237738168ca7cee6f863df08e"
+    },
+    "Lilu-1.7.2-src.zip": {
+      "url": "https://codeload.github.com/acidanthera/Lilu/zip/refs/tags/1.7.2",
+      "sha256": "cf6022dec4a965cab344d867b77761858b8ee20c91efd4c86eaa8c89f6ebb57f"
+    },
+    "AppleALC-1.9.8-src.zip": {
+      "url": "https://codeload.github.com/acidanthera/AppleALC/zip/refs/tags/1.9.8",
+      "sha256": "b805e8767647cc75c3e3d6dad8d353a59f8bddcc031f114b6df6a017a8f4d51f"
+    },
+    "OcSrc.zip": {
+      "url": "https://codeload.github.com/acidanthera/OpenCorePkg/zip/refs/tags/1.0.8",
+      "sha256": "ef6eaa0c1b63db7daad2da189a4383610fa9177ebaf76650ad2c8d1a7968b76d"
+    },
+    "audk.zip": {
+      "url": "https://codeload.github.com/acidanthera/audk/zip/f6faced30797bfc4278f86d4b56b915b16176176",
+      "sha256": "8b107e7b158fbdc9b857ec658f4e6441614496efa05b6db2bcb85ae4e80a3f21"
+    }
+  },
+  "targets": {
+    "wireless": {
+      "binary": "N24Air.template",
+      "inputs": [
+        "srtw233-source.zip"
+      ],
+      "objects": 98,
+      "sha256": "e0150c5bd9d94ccdc3910c64981f0ff59080f106901a3230ef9ea9aea853ca75"
+    },
+    "bluetooth": {
+      "binary": "N24BT.template",
+      "inputs": [
+        "bt103-source.zip",
+        "srtw233-source.zip"
+      ],
+      "objects": 6,
+      "sha256": "1e8a04d5e2f6f72f5144b28209cdfb5fe6071e6e6a873c6293f56b906c517096"
+    },
+    "ethernet": {
+      "binary": "N24Ether.template",
+      "inputs": [
+        "RTL812xLucy-source.zip"
+      ],
+      "objects": 10,
+      "sha256": "29ed3e7d1ec6c0e0ea7b2929e3320139c72b1070b0c8e9fed54ffa8a41e369c6"
+    },
+    "radeon": {
+      "binary": "N24Radeon.template",
+      "inputs": [
+        "HackbookRadeon-0.2.2-source.zip",
+        "Lilu-gpu.zip",
+        "MacKernelSDK-gpu.zip"
+      ],
+      "objects": 4,
+      "sha256": "4d11fa70d59329e8570ec230e40be10d4c87a6425203e31820212db33d46d06e"
+    },
+    "audio": {
+      "binary": "N24ALC",
+      "inputs": [
+        "AppleALC-1.9.8-src.zip",
+        "Lilu-1.7.2-src.zip",
+        "MacKernelSDK-gpu.zip"
+      ],
+      "objects": 5,
+      "sha256": "36a665dd99bf8aae22faf9514db17c3780941754d894aa94ef417da75afbcf46"
+    },
+    "processor": {
+      "binary": "N24Zen",
+      "inputs": [
+        "MacKernelSDK-gpu.zip"
+      ],
+      "objects": 2,
+      "sha256": "3bd953113ab724f81978f91b91d70d5bc31b3023b596606a3b32ecdcdab4893f"
+    }
+  }
+}

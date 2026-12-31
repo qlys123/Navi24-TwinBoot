@@ -151,6 +151,7 @@ namespace TwinBoot {
             Option("Bt").IsChecked=fit.Bt;Option("Bt").IsEnabled=BoardFit.CanBt(h)&&view.Conflict==0;
             Option("Debug").IsChecked=fit.Debug;Option("Memory").IsChecked=fit.VirtualMap;Option("Bar").IsChecked=fit.Rebar;
             Text("BoardPortHint",!BoardFit.CanMap(h,view)?
+                view.InputConflict?"键鼠所在根端口待核对，保留原枚举。建议接主板 USB 后重查。":
                 "缺少完整端口资料或板载蓝牙位置，保留原枚举。也可在备用镜像模式逐个采集。":
                 view.Radio!=view.Confirmed?"固件把蓝牙候选标成外接。仅在确认它来自主板后手动勾选。":
                 view.CPorts+" 个 Type-C 逻辑端口，"+view.Mirrors+" 个端口提供配对信息。每个控制器最多 15 个。");
@@ -262,9 +263,12 @@ namespace TwinBoot {
         var all=new[]{"A   基础显示，禁用加速","B   RX 6500 XT 实验驱动","R   实验显卡 + 蓝牙","T   基础显示 + 蓝牙","W   实验显卡 + 无线","F   基础显示 + 无线",
             "S   精简显示，无附加网卡和声卡","M   精简显示，备用 UEFI 映射","C   基础显示，备用声卡布局","L   实验显卡，备用声卡布局",
             "K   基础显示，低功耗蓝牙键鼠","H   实验显卡，低功耗蓝牙键鼠",
-            "V   基础显示，1080p 启动","G   实验显卡，1080p 启动","E   实验显卡，原包与旧有线",
+            "V   基础显示，1080p，已启用的有线改用 N24Ether","G   实验显卡，1080p 启动","E   实验显卡，原包与旧有线",
             "D   实验显卡，声卡延迟 500 ms","P   实验显卡，CPU 仅监测","N   实验显卡，仅无线不加蓝牙",
-            "J   实验显卡，蓝牙不请求空闲挂起","Y   实验显卡，保守无线协商"};
+            "J   实验显卡，蓝牙不请求空闲挂起","Y   实验显卡，保守无线协商",
+            "I   基础显示 + N24Air 无线助手","O   实验显卡 + N24Air 无线助手",
+            "Q   实验显卡 + N24Air 关闭 802.11ax","U   实验显卡 + N24Air 与 N24BT",
+            "X   N24Radeon 单独测试","Z   组合测试，显卡、无线和匹配的蓝牙及有线"};
         foreach(string label in all)if(item.Modes.Contains(label.Substring(0,1)))Modes.Items.Add(label);
         Modes.SelectedIndex=item.Modes.IndexOf(now[0]);Show("ModesPanel",true);
         Primary.Content="保存默认入口";Status("切换默认入口不会立即重启电脑。");Update();

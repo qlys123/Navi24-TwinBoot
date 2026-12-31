@@ -1,0 +1,1 @@
+// Test include only. OSCompareAndSwap is provided by PowerSim.cpp.

@@ -26,6 +26,10 @@ namespace TwinBoot {
     public static int Main(string[] args) {
         try{
             if(args.Length==3&&(args[0]=="satamapped"||args[0]=="sataoffline")||args.Length==2&&args[1]=="usbpack")NoDownloads.Enable();
+            if(args.Length==4&&args[0]=="satareuse"){
+                NoDownloads.Enable();
+                return SataMedia.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]),null,Path.GetFullPath(args[2]),true,Path.GetFullPath(args[3]));
+            }
             if(args.Length==3&&args[0]=="boardmatrix")return BoardMatrix.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]));
             if(args.Length==3&&args[0]=="satamapped")return SataMedia.Run(Path.GetFullPath(args[1]),Path.GetFullPath(args[2]),null,Path.GetFullPath(args[2]),true);
             if(args.Length==2&&args[0]=="satapins")return SataMedia.CheckFiles(Path.GetFullPath(args[1]));

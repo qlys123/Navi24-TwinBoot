@@ -76,12 +76,18 @@ printf 'A 基础显示    B 实验显卡'
 [ ! -f "$media/EFI/N24N/OpenCore.efi" ] || printf '    N 无线单测'
 [ ! -f "$media/EFI/N24J/OpenCore.efi" ] || printf '\nJ 蓝牙不请求空闲挂起'
 [ ! -f "$media/EFI/N24Y/OpenCore.efi" ] || printf '    Y 保守无线协商'
-printf '\nB、R、W、L、H 使用实验显卡，其他选项为基础显示。输入大写字母，或直接回车沿用 U 盘默认项    '
+[ ! -f "$media/EFI/N24I/OpenCore.efi" ] || printf '\nI 基础显示与 N24Air'
+[ ! -f "$media/EFI/N24O/OpenCore.efi" ] || printf '    O 实验显卡与 N24Air'
+[ ! -f "$media/EFI/N24Q/OpenCore.efi" ] || printf '    Q 关闭 AX'
+[ ! -f "$media/EFI/N24U/OpenCore.efi" ] || printf '    U N24Air 与蓝牙'
+[ ! -f "$media/EFI/N24X/OpenCore.efi" ] || printf '\nX 单卡版显卡驱动'
+[ ! -f "$media/EFI/N24Z/OpenCore.efi" ] || printf '    Z 单卡版、N24Air 和匹配的蓝牙'
+printf '\nA、T、F、S、M、C、K、V、I 为基础显示。输入大写字母，或直接回车沿用 U 盘默认项    '
 IFS= read -r choice
 case "$choice" in
   '') : ;;
   A) [ -f "$media/EFI/OC/OpenCore.efi" ] || fail "缺少基础入口。" ;;
-  B|R|W|T|F|S|M|C|L|K|H|V|G|E|D|P|N|J|Y) [ -f "$media/EFI/N24$choice/OpenCore.efi" ] || fail "该入口未生成。" ;;
+  B|R|W|T|F|S|M|C|L|K|H|V|G|E|D|P|N|J|Y|I|O|Q|U|X|Z) [ -f "$media/EFI/N24$choice/OpenCore.efi" ] || fail "该入口未生成。" ;;
   *) fail "无效的菜单选择，未写入。" ;;
 esac
 printf '选择将随这块 SATA 盘保存，不改变主板默认启动顺序。\n'

@@ -15,7 +15,7 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $gen=Join-Path $Out 'obj'
 New-Item -ItemType Directory -Force -Path $gen | Out-Null
 if(Test-Path -LiteralPath "$root\resources\app.manifest"){$common+="/win32manifest:$root\resources\app.manifest"}
-$base=@("$root\src\Common.cs","$root\src\Hardware.cs")
+$base=@("$root\src\Common.cs","$root\src\Hardware.cs","$root\src\InputPorts.cs")
 if(Test-Path -LiteralPath "$root\src\Switcher.cs"){
   $switchArgs=$common+@('/target:winexe',"/out:$Out\$([char]0x8FDB)$([char]0x5165)macos.exe",'/main:TwinBoot.Switcher')+$base+@("$root\src\BootRead.cs","$root\src\Switcher.cs","$root\src\SataPlan.cs","$root\src\SataBind.cs","$root\src\SataReview.cs","$root\src\ProfileXml.cs","$root\src\DriverRules.cs")
   if(Test-Path -LiteralPath "$root\resources\app.ico"){$switchArgs+="/win32icon:$root\resources\app.ico"}
@@ -40,7 +40,7 @@ try{
     if(-not (Test-Path -LiteralPath $dir)){continue}
     foreach($f in (Get-ChildItem -LiteralPath $dir -Recurse -File | Sort-Object FullName)){
       $rel=$f.FullName.Substring($dir.Length+1).Replace('\','/')
-      if($PublicBuild -and $sub -eq 'data' -and $rel -notin @('selector.efi','Pinned.tsv','Assistant.exe')){continue}
+      if($PublicBuild -and $sub -eq 'data' -and $rel -notin @('selector.efi','Pinned.tsv','Assistant.exe','N24Air.template','N24Air.plist','N24BT.plist','N24BT.template','N24Radeon.template','N24Radeon.plist','N24Ether.template','N24Ether.plist','N24ALC.driver','N24ALC.plist','N24Zen.driver','N24Zen.plist')){continue}
       if($PublicBuild -and $sub -eq 'notices' -and $rel -in @('AMD_Vanilla.md','Dortania-README.md')){continue}
       if($sub -ne 'data'){$rel="$sub/$rel"}
       if($rel -eq 'FullHashes.tsv' -or $rel -eq 'ApplePublicModulus.txt'){continue}
@@ -66,7 +66,7 @@ if(-not $TestOnly) {
   if($LASTEXITCODE){throw 'Main build failed'}
 }
 if($TestOnly -or $Dev) {
-  $testArgs=$common+@('/target:exe',"/out:$Out\Tests.exe",'/main:TwinBoot.Tests')+$files+@(Get-ChildItem -LiteralPath "$root\tests" -File -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
+  $testArgs=$common+@('/define:N24_TESTS','/target:exe',"/out:$Out\Tests.exe",'/main:TwinBoot.Tests')+$files+@(Get-ChildItem -LiteralPath "$root\tests" -File -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
   & $compiler @testArgs
   if($LASTEXITCODE){throw 'Test build failed'}
 }

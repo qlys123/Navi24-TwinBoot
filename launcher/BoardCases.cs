@@ -101,8 +101,64 @@ namespace TwinBoot {
         Case((h,v,r)=>{h.Ports.Clear();r.Ports[0].Flags=8;r.Ports[0].Attached="0BDA:8922";},"Type-C root is not an internal radio");
         Case((h,v,r)=>{h.Ports[0].Device="1234:5678";r.Ports[0].Attached="0BDA:8922";},"reused physical location");
     }
+    static void InputCases(){
+        const string Host="PCIROOT(0)#PCI(0801)#PCI(0003)",Root=Host+"#USBROOT(0)";
+        string id;int port;bool via;
+        for(int p=0;p<=256;p++)for(int n=0;n<8;n++){
+            bool ok=InputPorts.Socket(Root+"#USB("+p+")"+String.Concat(Enumerable.Repeat("#USB(3)",n)),out id,out port,out via);
+            if(ok!=(p>0&&p<=255&&n<6)||(ok&&(via!=(n!=0)||id!=Host||port!=p)))throw new Exception("path parser");
+        }
+        Expect(new[]{"",Root,"X"+Root+"#USB(3)",Root+"#USB(02)",Root+"#USB(4)#USB(256)",Root+"#USB(4)#USBMI(1)",Root+"#USB(3)\n"}
+            .All(s=>!InputPorts.Socket(s,out id,out port,out via)),"2,056 USB path boundaries and malformed inputs");
+        for(int i=0;i<12;i++){
+            var hw=LabChecks.Sample();var survey=Populate(hw);
+            var usb=new InputPorts();
+            var c=new Dictionary<string,string>{{Host,Id}};
+            var first=new UsbPort{Controller=Id,Port=2,Selected=true,Device="FADE:BABE",Kind=3};
+            hw.Ports.Add(first);
+            var trace=new Dictionary<uint,uint>{{10,30},{11,30},{30,40},{40,50}};
+            usb.Observe(10,InputPorts.Keyboard,@"HID\VID_DDDD&PID_1111");
+            usb.Observe(11,InputPorts.Mouse,@"HID\VID_DDDD&PID_2222");
+            usb.Observe(30,Guid.Empty,@"USB\VID_0000&PID_0000&MI_02");
+            usb.Observe(12,InputPorts.Keyboard,@"ROOT\VIRTUAL");
+            usb.Observe(13,Guid.Empty,@"HID\UNKNOWN");
+            usb.Plug(40,Root+"#USB(2)"+(i==1?"#USB(3)#USB(7)":""),false);
+            if(i==2){usb.Observe(30,Guid.Empty,@"BTHLE\DEV_0000");}
+            if(i==3){trace[30]=10;}
+            if(i==4){usb.Plug(40,"bad",false);}
+            if(i==5){c.Clear();}
+            if(i==6){hw.Controllers.Add(Id);}
+            if(i==7){trace.Remove(10);}
+            if(i==8){usb.Plug(40,Root+"#USB(1)",false);}
+            if(i==9){survey.Roots[0].Ports[1].Attached="";}
+            if(i==10){hw.Controllers.Add("1022:149C");}
+            usb.Attach(hw,c,i!=11,p=>trace.ContainsKey(p)?(uint?)trace[p]:null);
+            survey.Evaluate(hw);var fit=BoardFit.Auto(hw,survey);
+            if(i==2){
+                Expect(fit.Map&&hw.BluetoothInput==3&&first.Input==0,"Bluetooth stops before the USB radio");
+            }else if(i>2){
+                Expect(survey.InputConflict&&!fit.Map&&!BoardFit.CanMap(hw,survey),"ambiguous or disconnected input "+i);
+            }else{
+                int role=i==0?3:7;
+                Expect(fit.Map&&first.Input==role&&survey.Proposed.Single(p=>p.Port==2).Input==role&&first.Device=="USB 输入","protect USB composite receiver on root "+i);
+                var copy=new Hardware{Controllers=hw.Controllers,Ports=survey.Proposed.ToList()};
+                var raw=Pl.Export(PortMap.Render(copy));PortMap.Check(raw);
+                Expect(!Util.Utf8.GetString(raw).Contains("输入")&&!hw.Summary().Contains("FADE:BABE"),"do not embed receiver name or usage in EFI");
+                var change=copy.Ports.First(p=>p.Port==2);change.Selected=false;
+                Bad(()=>PortMap.Render(copy),"cannot omit active receiver");
+                change.Selected=true;change.Kind=255;
+                Bad(()=>PortMap.Render(copy),"cannot classify input as internal Bluetooth");
+                change.Kind=3;change.Input=4;
+                Bad(()=>copy.Validate(),"invalid hub flag");
+                var prior=new Hardware{Controllers=hw.Controllers.ToList(),Board=hw.Board,Cpu=hw.Cpu};
+                prior.Ports.Add(new UsbPort{Controller=Id,Port=2,Selected=false,Kind=3});
+                Inventory.MergePorts(prior,hw);
+                Expect(prior.Ports[0].Input==role&&prior.Ports[0].Selected,"keep newly discovered receiver in rescans");
+            }
+        }
+    }
     internal static int Run(string path){
-        DescriptorCases();NetworkCases();
+        DescriptorCases();NetworkCases();InputCases();
         var hw=LabChecks.Sample();var snap=Populate(hw);
         var fit=BoardFit.Auto(hw,snap);string stamp=fit.Encode(hw,snap);var decoded=BoardFit.Decode(stamp,hw,snap);
         const ulong high=0x100000000UL;
@@ -134,7 +190,7 @@ namespace TwinBoot {
         Expect(snap.Ready&&snap.Valid==1&&snap.Confirmed==1&&snap.Radio==1&&snap.Mirrors==4&&snap.CPorts==2,"one direct xHCI controller, confirmed internal radio and two paired sockets");
         Expect(snap.Proposed.Select(t=>t.Kind).SequenceEqual(new[]{255,3,9,0,3,9}),"internal, paired USB-A, USB-C and USB 2 types");
         Expect(decoded.AudioId==3&&decoded.Map&&decoded.Bt&&decoded.Wifi&&!decoded.VirtualMap&&!decoded.Debug,"automatic three-jack audio and non-debug defaults");
-        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B16/")&&stamp.Length<128,"bounded settings without raw identifiers");
+        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B17/")&&stamp.Length<128,"bounded settings without raw identifiers");
         foreach(var id in BoardFit.Layouts(hw)){
             fit.AudioId=id;Expect(BoardFit.Decode(fit.Encode(hw,snap),hw,snap).AudioId==id,"audio selection "+id);
         }
@@ -145,7 +201,7 @@ namespace TwinBoot {
         other.Devices.Clear();
         Expect(!BoardFit.Auto(other,null).Wifi&&!BoardFit.Auto(other,null).Bt&&BoardFit.Auto(other,null).AudioId==0,"unknown peripherals not injected");
         Bad(()=>BoardFit.Decode(stamp,other,null),"settings from another hardware inventory refused");
-        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B16/","B13/"),stamp.Replace("B16/","B14/"),stamp.Replace("B16/","B15/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
+        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B17/","B13/"),stamp.Replace("B17/","B14/"),stamp.Replace("B17/","B15/"),stamp.Replace("B17/","B16/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
             Bad(()=>BoardFit.Decode(bad,hw,snap),"invalid settings");
         foreach(bool includeBt in new[]{false,true})foreach(bool includeWifi in new[]{false,true})foreach(bool sound in new[]{false,true}){
             string preview=DriverRules.Preview(hw,true,sound?3:0,sound?69:0,true,includeBt,includeWifi);
@@ -168,8 +224,11 @@ namespace TwinBoot {
             Expect(!BoardFit.CanBt(repeated)&&repeated.Wifi==!pci,"identical device names before normalization");
         }
         var cached=Util.Fresh(path,"Config");
+        string prior16=Util.Fresh(path,"Before17");
+        Util.Save(Path.Combine(prior16,"Board-16.txt"),Util.Utf8.GetBytes(stamp.Replace("B17/","B16/")));
+        Bad(()=>BoardFit.Load(prior16,hw,snap),"1.6 settings never re-used for new drivers");
         string otherTask=Util.Fresh(path,"PriorTask");
-        Util.Save(Path.Combine(otherTask,"Board-15.txt"),Util.Utf8.GetBytes(stamp.Replace("B16/","B15/")));
+        Util.Save(Path.Combine(otherTask,"Board-15.txt"),Util.Utf8.GetBytes(stamp.Replace("B17/","B15/")));
         Bad(()=>BoardFit.Load(otherTask,hw,snap),"previous version task not overwritten");
         Expect(!BoardFit.Load(cached,hw,snap).Locked,"empty cache available for new choices");
         Util.Save(Path.Combine(cached,BoardFit.Settings),Util.Utf8.GetBytes(stamp));

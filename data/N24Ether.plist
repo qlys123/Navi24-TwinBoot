@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>N24Ether</string>
+	<key>CFBundleIdentifier</key>
+	<string>org.navi24lab.N24Ether</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>N24Ether</string>
+	<key>CFBundlePackageType</key>
+	<string>KEXT</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.0</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleSupportedPlatforms</key>
+	<array>
+		<string>MacOSX</string>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>1.0.0</string>
+	<key>IOKitPersonalities</key>
+	<dict>
+		<key>N24Ether</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>org.navi24lab.N24Ether</string>
+			<key>Driver Parameters</key>
+			<dict>
+				<key>enableAspmL0s</key>
+				<true/>
+				<key>enableAspmL1</key>
+				<true/>
+				<key>enableTSO4</key>
+				<true/>
+				<key>enableTSO6</key>
+				<true/>
+				<key>fallbackMAC</key>
+				<string></string>
+				<key>µsPollTime10G</key>
+				<integer>100</integer>
+				<key>µsPollTime2G</key>
+				<integer>160</integer>
+				<key>µsPollTime5G</key>
+				<integer>130</integer>
+			</dict>
+			<key>DriverVersion</key>
+			<string>1.0.0</string>
+			<key>IOClass</key>
+			<string>N24Ether</string>
+			<key>IOPCIPrimaryMatch</key>
+			<string>0x812510ec</string>
+			<key>IOPCITunnelCompatible</key>
+			<false/>
+			<key>IOProbeScore</key>
+			<integer>5000</integer>
+			<key>IOProviderClass</key>
+			<string>IOPCIDevice</string>
+		</dict>
+	</dict>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 Laura Müller. All rights reserved.</string>
+	<key>OSBundleLibraries</key>
+	<dict>
+		<key>com.apple.iokit.IONetworkingFamily</key>
+		<string>1.8.0</string>
+		<key>com.apple.iokit.IOPCIFamily</key>
+		<string>2.6</string>
+		<key>com.apple.kpi.bsd</key>
+		<string>8.10.0</string>
+		<key>com.apple.kpi.iokit</key>
+		<string>8.10.0</string>
+		<key>com.apple.kpi.libkern</key>
+		<string>8.10.0</string>
+		<key>com.apple.kpi.mach</key>
+		<string>8.10.0</string>
+	</dict>
+	<key>OSBundleRequired</key>
+	<string>Network-Root</string>
+</dict>
+</plist>

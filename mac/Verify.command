@@ -58,15 +58,22 @@ runprobe() {
     for k in hw.physicalcpu hw.logicalcpu kern.osrelease; do /usr/sbin/sysctl "$k" 2>/dev/null; done
     printf '\n已加载的相关扩展（不显示内存地址）\n'
     /usr/bin/kmutil showloaded 2>/dev/null | /usr/bin/awk '{
-      for(i=1;i<NF;i++) if(($i=="io.github.gethackbook.radeon"||$i~/[.](Lilu|VirtualSMC|RestrictEvents|WhateverGreen|AppleALC|LucyRTL8125Ethernet|RTL812xLucy|AMDZenPM|AMDZenSMC|HackbookRadeon|AirportRTW|RealtekBTPatcher|RealtekBluetoothFirmware|BlueToolFixup|AMDRadeonX6000[A-Za-z0-9]*|B550Ports|AppleHDA|AppleAHCIPort|IONVMeFamily)$/) && $(i+1)~/^[(][0-9.]+[)]$/ && length($(i+1))<=24)print $i,$(i+1)
+      for(i=1;i<NF;i++) if(($i=="io.github.gethackbook.radeon"||$i~/[.](Lilu|VirtualSMC|RestrictEvents|WhateverGreen|AppleALC|LucyRTL8125Ethernet|RTL812xLucy|AMDZenPM|AMDZenSMC|HackbookRadeon|N24Radeon|N24Ether|N24ALC|N24Zen|N24Air|N24BT|AirportRTW|RealtekBTPatcher|RealtekBluetoothFirmware|BlueToolFixup|AMDRadeonX6000[A-Za-z0-9]*|B550Ports|AppleHDA|AppleAHCIPort|IONVMeFamily)$/) && $(i+1)~/^[(][0-9.]+[)]$/ && length($(i+1))<=24)print $i,$(i+1)
     }'
-    printf '\nHackbookRadeon 设备服务\n'
-    /usr/sbin/ioreg -r -c HackbookRadeon -l -w0 -d 1 2>/dev/null | /usr/bin/awk '
+    printf '\nRX 6500 XT 设备服务\n'
+    { /usr/sbin/ioreg -r -c HackbookRadeon -l -w0 -d 1 2>/dev/null
+      /usr/sbin/ioreg -r -c N24Radeon -l -w0 -d 1 2>/dev/null
+    } | /usr/bin/awk '
         function status(s){
             sub(/^.*= "/,"",s);sub(/"[[:space:]]*$/,"",s)
             return (s=="ready"?"ready":(s=="not loaded"?"waiting":(s=="nothing to do"?"unchanged":(s=="not needed"?"skipped":"other"))))
         }
-        /<class HackbookRadeon[, >]/{found++}
+        /<class (HackbookRadeon|N24Radeon)[, >]/{found++}
+        /"N24Selection" = [1-5][[:space:]]*$/ {ns++;selection=$NF}
+        /"N24Ready" = ([0-9]|1[0-5])[[:space:]]*$/ {nr++;ready=$NF}
+        /"N24Callbacks" = ([0-9]|1[0-5])[[:space:]]*$/ {nc++;calls=$NF}
+        /"N24Repeated" = [0-9]+[[:space:]]*$/ {nd++;if(length($NF)<=8)repeats=$NF}
+        /"N24Revision" = [0-9]+[[:space:]]*$/ {nv++;if($NF+0<=255)revision=$NF+0}
         /"Card number" =/ {count++;target=($NF=="29759"||tolower($NF)=="0x743f")}
         /"Library" = "/ {libs++;lib=status($0)}
         /"Graphics" = "/ {graphs++;gfx=status($0)}
@@ -75,6 +82,11 @@ runprobe() {
         END{
             print "HBRService=" (found==1?"present":(found?"multiple":"unconfirmed"))
             if(found!=1)exit
+            if(ns==1)print "N24Selection=" selection
+            if(nr==1)print "N24Ready=" ready
+            if(nc==1)print "N24Callbacks=" calls
+            if(nd==1 && length(repeats))print "N24Repeated=" repeats
+            if(nv==1 && length(revision))print "N24Revision=" revision
             if(count==1)print "HBRTarget=" (target?"743F":"other")
             if(libs==1)print "HBRLibrary=" lib
             if(graphs==1)print "HBRGraphics=" gfx
@@ -89,6 +101,7 @@ runprobe() {
     /usr/sbin/ioreg -r -c IOUSBHostDevice -l -d 1 2>/dev/null | /usr/bin/awk '
         function emit(){if((v==3034&&(p==35106||p==55586||p==55587))||(v==5075&&(p==13846||p==13847))||(v==1161&&p==57648))printf "USB %04X:%04X\n",v,p}
         /<class IOUSBHostDevice/{emit();v=0;p=0}
+        /"N24BTResult" = "(verified|unconfirmed)"[[:space:]]*$/ {print "N24BTResult=" ($NF=="\"verified\""?"verified":"unconfirmed")}
         /"idVendor" =/{v=$NF+0}
         /"idProduct" =/{p=$NF+0}
         END{emit()}'
@@ -98,10 +111,21 @@ runprobe() {
       ctrl && /^[[:space:]]*State:[[:space:]]*On[[:space:]]*$/ {print "BTState=on";ctrl=0}
       ctrl && /^[[:space:]]*State:[[:space:]]*Off[[:space:]]*$/ {print "BTState=off";ctrl=0}'
     printf '\n网络接口与链路（不主动联网）\n'
-    /usr/sbin/networksetup -listallhardwareports 2>/dev/null | /usr/bin/awk '
+    air=""
+    if [ -f "$home/N24/Desk/Observe.awk" ] && [ ! -L "$home/N24/Desk/Observe.awk" ];then
+        air=$(set -o pipefail; /usr/sbin/ioreg -r -c N24AirController -l -d 2 -w 0 2>/dev/null |
+            /usr/bin/awk -v mode=air -f "$home/N24/Desk/Observe.awk") || air=""
+    fi
+    printf '%s\n' "$air" | /usr/bin/awk '/^AirState=([0-9]|10|11)$/{print}'
+    airname=$(printf '%s\n' "$air" | /usr/bin/awk -F= '/^AirIf=en[0-9]+$/&&length($0)<=12{print $2}')
+    /usr/sbin/networksetup -listallhardwareports 2>/dev/null | /usr/bin/awk -v air="$airname" '
       /^Hardware Port:/ {kind=($0~/Wi-Fi/?"Wi-Fi":($0~/Ethernet/?"Ethernet":"other"))
         if($0~/^Hardware Port: (iPhone|iPad) USB[[:space:]]*$/)kind="PhoneUSB"}
-      /^Device: en[0-9]+[[:space:]]*$/ && kind!="other" && kind!="" {print kind,$2}'
+      /^Device: en[0-9]+[[:space:]]*$/ {
+        if($2==air)print "N24Air",$2
+        else if(kind!="other" && kind!="")print kind,$2
+        kind=""
+      }'
     /sbin/ifconfig -a 2>/dev/null | /usr/bin/awk '/^[a-zA-Z0-9]+: / {n=$1} /^[[:space:]]+status: / && n~/^en[0-9]+:$/ && $2~/^(active|inactive)$/ {print n,$2}'
     printf 'IO NVMe controllers='
     /usr/sbin/ioreg -r -c IONVMeController -d 1 2>/dev/null | /usr/bin/awk '/<class / {n++} END{print n+0}'

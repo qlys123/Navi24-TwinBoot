@@ -7,7 +7,8 @@ testroot="$1"
 [ -d "$testroot" ] && [ ! -L "$testroot" ] && [ -z "$(ls -A "$testroot")" ] || exit 2
 export HOME="$testroot"
 media="$HOME/NAVI24 fixture"
-mkdir "$HOME/Desktop" "$media" "$media/N24"
+mkdir "$HOME/Desktop" "$media" "$media/N24" "$media/N24/Desk"
+cp ../mac/N24/Desk/Observe.awk "$media/N24/Desk/"
 cp ../mac/N24/devices.sh ../mac/N24/Devices.awk ../mac/N24/Summary.awk ../mac/N24/Checklist.txt "$media/N24/"
 cat > "$media/N24/N24Probe" <<'FAKEPROBE'
 #!/bin/bash
@@ -49,8 +50,21 @@ sha256sum "$media/N24/N24Probe" | awk '{print $1}' > "$media/N24/Probe.sha"
 cat > "$media/stubs.sh" <<'END_STUBS'
 fake_id(){ echo 501; }
 fake_empty(){ :; }
-fake_kmutil(){ printf '99 0 io.github.gethackbook.radeon (0.2.2) 0xdeadbeef\n98 0 com.insanelymac.RTL812xLucy (1.1.402) 0xdeadbeef\n97 0 as.vit9696.AppleALC PRIVATE_LABEL\n'; }
+fake_kmutil(){
+    if [ -e "$HOME/n24combo" ];then
+        printf '99 0 org.navi24lab.N24Radeon (1.0.0)\n98 0 org.navi24lab.N24Air (1.0.0)\n97 0 org.navi24lab.N24BT (1.0.0)\n96 0 org.navi24lab.N24Ether (1.0.0)\n'
+        return 0
+    fi
+    printf '99 0 io.github.gethackbook.radeon (0.2.2) 0xdeadbeef\n98 0 com.insanelymac.RTL812xLucy (1.1.402) 0xdeadbeef\n97 0 as.vit9696.AppleALC PRIVATE_LABEL\n'; }
 fake_ioreg(){
+    if [ -e "$HOME/n24combo" ];then
+        case "$*" in
+            *N24AirController*) printf '<class N24AirController, registered>\n "N24API" = 1\n "N24State" = 6\n "N24Epoch" = 98764510\n <class IOEthernetInterface, registered>\n "BSD Name" = "en2"\n "Key" = "PRIVATE_LABEL"\n';return;;
+            *HackbookRadeon*)return 0;;
+            *N24Radeon*) printf '<class N24Radeon, registered>\n "Card number" = 29759\n "Library" = "ready"\n "Graphics" = "ready"\n "Display" = "ready"\n "N24Selection" = 1\n "N24Ready" = 7\n "N24Callbacks" = 15\n "N24Repeated" = 2\n "N24Revision" = 0\n';return;;
+            *IOUSBHostDevice*) printf '<class IOUSBHostDevice, registered>\n "idVendor" = 3034\n "idProduct" = 55586\n "N24BTResult" = "verified"\n';return;;
+        esac
+    fi
     case "$*" in
         *HackbookRadeon*) printf '<class HackbookRadeon, registered>\n "Card number" = 29759\n "Library" = "ready"\n "Graphics" = "ready"\n "Display" = "ready"\n "Board check" = "nothing to do"\n "Serial Number" = "PRIVATE_LABEL"\n';;
         *IOAudioEngine*) echo '<class IOAudioEngine, registered>';;
@@ -140,3 +154,13 @@ if /bin/bash "$entry" <<< 3 > "$HOME/rejected.txt" 2>&1;then exit 7;fi
 grep -q '请接好原始' "$HOME/rejected.txt"
 [ "$(find "$HOME/Desktop" -name Summary.txt | wc -l)" = 7 ]
 echo 'PASS previous entry preserved, changed media refused. Synthetic fixtures only.'
+touch "$HOME/n24combo"
+(cd "$media" && /bin/bash ./Verify.command > "$HOME/combo.txt")
+grep -q 'N24Radeon    驱动确认单张目标卡' "$HOME/combo.txt"
+grep -q 'N24Air 认证通过。接口活动' "$HOME/combo.txt"
+grep -q 'N24Ether 已加载' "$HOME/combo.txt"
+grep -q 'N24BT    固件加载器已回读确认' "$HOME/combo.txt"
+if grep -q '有线     观察到活动链路' "$HOME/combo.txt";then exit 68;fi
+grep -Fxq 'N24Revision=0' "$HOME"/Desktop/Navi24-Check-*/Result.txt
+if grep -Eq 'PRIVATE_LABEL|98764510' "$HOME"/Desktop/Navi24-Check-*/Result.txt;then exit 69;fi
+echo 'PASS four compiled drivers, active N24Air, no false LAN, status without private values'
