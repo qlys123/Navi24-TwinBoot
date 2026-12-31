@@ -14,3 +14,4 @@ mac/N24/Windows.app/Contents/MacOS/ToWindows binary
 *.command text eol=lf
 *.sh text eol=lf
 *.awk text eol=lf
+extras/Navi24-Input-Check.zip binary

@@ -8,6 +8,8 @@
 
 **1.7 驱动与键鼠**　新增六个从源码编译的组件，保留可单独对照的启动入口。无线先试 I 或 O，键盘、鼠标在桌面用 N24Input 单独设置。[查看实测范围](docs/Validation.md) · [查看驱动改动、来源和构建](docs/Drivers.md) · [下载对应驱动源码](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.7.0/Navi24-Driver-Sources-1.7.0.zip)
 
+**键鼠实测**　[下载独立测试 ZIP](https://raw.githubusercontent.com/qlys123/Navi24-TwinBoot/main/extras/Navi24-Input-Check.zip) · [说明](extras/README.md) · [核对摘要](extras/SHA256SUMS.txt)。解压后打开 HTML，可在 Windows 和 macOS 分别测试 8 个键位与 7 个鼠标操作。只显示当前浏览器收到的结果，不改系统设置。另附[键鼠与无线助手的模拟测试](tests/actions/README.md)。
+
 **已装用户**　只更新桌面助手不会更改当前 EFI，旧版启动器不会自动获得新的启动选项。1.4 至 1.6 的桌面工具可与 1.7 共存。已有系统请勿按新盘流程重装。未完成的安装继续使用原版。
 
 ![中文启动器首页](screens/launcher.png)
