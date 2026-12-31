@@ -24,6 +24,10 @@ static int testRoute(const N24Readout *a) {
            getsockopt(fd,level,option,&verify,&n) || n!=sizeof(verify) || verify!=index ||
            fcntl(fd,F_SETFL,O_NONBLOCK)<0) { close(fd); continue; }
         ++attempts; answer=4;
+        N24Readout before=readAir();
+        if(!air_current(a,&before) || if_nametoindex(a->interfaceName)!=index) {
+            close(fd);answer=1;break;
+        }
         int rc=connect(fd,it->ai_addr,it->ai_addrlen);
         if(rc<0 && errno==EINPROGRESS) {
             struct pollfd p={fd,POLLOUT,0};
@@ -38,13 +42,14 @@ static int testRoute(const N24Readout *a) {
     freeaddrinfo(list);
     return answer;
 }
-enum Request { JOIN_NEW, RECALL, SAVE, DELETE_SAVED, LEAVE, ROUTE, BROWSE };
+enum Request { JOIN_NEW, RECALL, SAVE, DELETE_SAVED, LEAVE, ROUTE, BROWSE, CHECK_PORT, CREATE_PORT };
 typedef struct {
     enum Request task;
     int result,remember;
     N24Join req;
     N24Readout snapshot;
     N24Nearby page;
+    PortTicket ticket;
 } Work;
 static Work job;
 static atomic_int progress;
@@ -59,6 +64,8 @@ static void *background(void *ptr) {
     case SAVE: w->result=vault(SAVE_ITEM,&w->req); break;
     case DELETE_SAVED: w->result=vault(DELETE_ITEM,NULL); break;
     case BROWSE: w->result=nearby(&w->page); break;
+    case CHECK_PORT:
+    case CREATE_PORT: w->result=portSetup(&w->ticket,w->task==CREATE_PORT); break;
     case ROUTE: w->result=testRoute(&w->snapshot); break;
     }
     atomic_store(&progress,2);

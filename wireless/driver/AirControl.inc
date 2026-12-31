@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * N24Air, 2026-12-30. Console station control for one Realtek 8922 device.
+ * N24Air, 2026-12-31. Console station control for one Realtek 8922 device.
  * Included by RTWEthernetController.cpp, not the native WCL frontend.
  */
 
@@ -115,7 +115,7 @@ IOReturn N24AirController::airApply(const N24Join &req)
 void N24AirController::airTick()
 {
     if (!airReady || !airEnabled || airAsleep) return;
-    if (airListing && ++airBrowseTicks>=10) airEndBrowse();
+    if (airListing && ++airBrowseTicks>=15) airEndBrowse();
     if (!airWanted) return;
     auto *ic = fHalService->get80211Controller();
     auto *node = ic->ic_bss;

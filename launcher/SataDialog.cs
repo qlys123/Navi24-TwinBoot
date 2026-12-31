@@ -207,7 +207,7 @@ namespace TwinBoot {
           "3   只检查可在 GO 后加空格和 CHECK。正式安装需确认 APFS，只选 MacLab。\n"+
           "4   安装期间重启按 F12 回到 870 EVO，优先 macOS Installer，完成后选 MacLab。\n"+
           "5   到桌面后在终端运行 bash /Volumes/NAVI24/POST，按提示添加回切和设备助手。\n"+
-          "6   如菜单有 I 或 O，重启按 I（基础显示）或 O（显卡实验）后用 N24Air 连无线。");
+          "6   到桌面后可按 X 试显卡、I 试无线。都有信号后选 U 联用显卡、无线与蓝牙。");
         State("Windows 切换工具保存在 "+plan.StageRoot+"进入macos.exe");
         Next.Content="完成";Next.IsEnabled=true;Display("Stop",runtime);Stop.IsEnabled=runtime;Stop.Content="打开所在位置";
     }

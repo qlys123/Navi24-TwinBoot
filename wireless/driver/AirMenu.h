@@ -29,20 +29,46 @@ static inline int n24_visible(const unsigned char *s,unsigned n) {
     }
     return 1;
 }
-static inline void n24_offer(N24Nearby *out,const unsigned char *name,unsigned length,unsigned security) {
-    if (!out || !n24_visible(name,length) || !security || security>3 || out->count>N24_PICK_COUNT) return;
-    for (unsigned i=0;i<out->count;i++) {
-        N24Choice *c=&out->networks[i];
-        if (c->len!=length) continue;
+/* Keep RSSI only in workloop scratch memory, never in the 832-byte reply.
+ * Collapse 2.4/5 GHz duplicates before reserving a slot. When full, an AP
+ * discovered late may displace the weakest, but ties preserve their order.
+ */
+typedef struct { N24Nearby *view; unsigned char quality[N24_PICK_COUNT]; } N24Ranking;
+static inline void n24_rank(N24Ranking *r,const unsigned char *name,unsigned length,
+                            unsigned security,unsigned quality) {
+    if (!r || !r->view || !n24_visible(name,length) || !security || security>3) return;
+    N24Nearby *out=r->view;
+    if (out->count>N24_PICK_COUNT) return;
+    if (quality>100) quality=0;
+    unsigned pos=0;
+    for (;pos<out->count;pos++) {
+        N24Choice *old=&out->networks[pos];
+        if (old->len!=length) continue;
         unsigned k=0;
-        while(k<length && c->name[k]==name[k]) ++k;
-        if (k==length) { c->personal|=(unsigned char)security;return; }
+        while(k<length && old->name[k]==name[k]) ++k;
+        if (k==length) {
+            old->personal|=(unsigned char)security;
+            if (r->quality[pos]>=quality) return;
+            security=old->personal;
+            break;
+        }
     }
-    if (out->count==N24_PICK_COUNT) { out->more=1;return; }
-    N24Choice *c=&out->networks[out->count++];
+    if (pos==out->count) {
+        if (pos==N24_PICK_COUNT) {
+            out->more=1;
+            if (quality<=r->quality[--pos]) return;
+        } else ++out->count;
+    }
+    while (pos>0 && quality>r->quality[pos-1]) {
+        out->networks[pos]=out->networks[pos-1];
+        r->quality[pos]=r->quality[pos-1];
+        --pos;
+    }
+    N24Choice *c=&out->networks[pos];
+    r->quality[pos]=(unsigned char)quality;
     c->len=(unsigned char)length;
     c->personal=(unsigned char)security;
-    for(unsigned i=0;i<length;++i) c->name[i]=name[i];
+    for(unsigned i=0;i<sizeof(c->name);++i) c->name[i]=i<length?name[i]:0;
 }
 static inline int n24_list_valid(const N24Nearby *view) {
     if (!view || view->api!=N24_API || view->count>N24_PICK_COUNT || view->more>1 ||

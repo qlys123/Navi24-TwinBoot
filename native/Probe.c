@@ -135,6 +135,8 @@ static int hypervisor(void) {
     return (c>>31)||(rc==0&&hv);
 }
 #include "Render.h"
+#include "TransferMetal.h"
+#include "PresentMetal.h"
 static int metal(int render){
     FRAME(IOKit);FRAME(CoreGraphics);FRAME(Metal);
     FUNC(Ref,MTLCopyAllDevices,void);
@@ -160,6 +162,14 @@ static int metal(int render){
         int same=owner&&N(owner,"registryID")==N(target,"registryID")&&CGDisplayIsActive(id);
         matched+=same;
         printf("Display=%llux%llu active_target_gpu=%s\n",(unsigned long long)CGDisplayPixelsWide(id),(unsigned long long)CGDisplayPixelsHigh(id),same?"yes":"no");
+    }
+    if(render==3){
+        if(vm||!matched||count!=1)return showError("insufficient_display_evidence");
+        return presentDisplay(target);
+    }
+    if(render==2){
+        if(vm||!matched||count!=1)return tx_error("insufficient_display_evidence",60);
+        return transfer(target);
     }
     if(render){
         if(vm||!matched||count!=1)return draw_error("insufficient_display_evidence",40);
@@ -196,6 +206,8 @@ int main(int argc,char **argv){
       argc==2&&!strcmp(argv[1],"devices")?devices():
       argc==2&&!strcmp(argv[1],"metal")?metal(0):
       argc==2&&!strcmp(argv[1],"draw")?metal(1):
+      argc==2&&!strcmp(argv[1],"transfer")?metal(2):
+      argc==2&&!strcmp(argv[1],"present")?metal(3):
       argc==2&&!strcmp(argv[1],"soft-h264")?software_video(0):
       argc==2&&!strcmp(argv[1],"soft-hevc")?software_video(1):
       argc==2&&!strcmp(argv[1],"h264")?video(0,0):

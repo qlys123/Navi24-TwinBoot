@@ -98,10 +98,10 @@ namespace TwinBoot {
             string digest=SataFiles.Prepare(root,loader,o,j,validate,(i,c,b,r)=>{lock(pkg){pkg.Position=c.Start;Util.ReadAll(pkg,b,c.Length);pulls++;}},portable);
             Util.Require(SataFiles.ReadDigest(loader)==digest&&pulls==(portable==null?1493:0)&&calls>=8,"readback or packet count");
             if(portable!=null)Console.WriteLine("PASS standalone portable Apple and driver reader, all 1493 Apple pieces; no custom packet reader or network fetch");
-            Util.Require(Directory.GetFiles(Path.Combine(loader,"EFI"),"*",SearchOption.AllDirectories).Length==(mapped?647:626),"EFI element count");
+            Util.Require(Directory.GetFiles(Path.Combine(loader,"EFI"),"*",SearchOption.AllDirectories).Length==(mapped?648:627),"EFI element count");
             Util.Require(!Directory.Exists(Path.Combine(root,"EFI"))&&!Directory.Exists(Path.Combine(loader,"N24FULL")),"mixed locations");
             Util.Require(File.ReadAllText(Path.Combine(root,"N24MENU.TXT"),Util.Utf8)=="ABRTWFSMCLKHVGEDPNJYIOQUXZ\n","menu");
-            Console.WriteLine("PASS release file flow, 26 profiles, four 24H350 pieces, "+(mapped?647:626)+" EFI files, stage receipt");
+            Console.WriteLine("PASS release file flow, 26 profiles, four 24H350 pieces, "+(mapped?648:627)+" EFI files, stage receipt");
             Console.WriteLine("PASS "+calls+" layout checks, "+pulls+" injected source chunks, file-only mock");
             Console.WriteLine("FOLDER "+Path.GetFileName(lab));
             var a=new Assets();bool bad=false;

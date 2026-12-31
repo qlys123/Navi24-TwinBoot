@@ -14,7 +14,7 @@ cat > "$media/N24/N24Probe" <<'FAKEPROBE'
 #!/bin/bash
 echo "$1" >> "$HOME/order"
 case "$1" in
-  metal|draw)
+  metal|draw|transfer|present)
         if [ ! -e "$HOME/draw-test" ];then echo "MetalCompute=NO_DEVICE";exit 11;fi
         echo 'HypervisorIndicator=none_detected CPUID=0 sysctl=0'
         echo 'MetalDeviceCount=1'
@@ -23,6 +23,12 @@ case "$1" in
         if [ "$1" = metal ];then
             echo 'MetalChecked=8388608 mismatches=0 checksum=0040009472239a00'
             echo 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY'
+        elif [ "$1" = present ];then
+            echo 'PresentChecked=1179648 frames=8 pixels=512x288 bgra8=1 timestamps=8 skipped=0 checksum=6f4c1fde8a4d3968'
+            echo 'PresentResult=PASS_1002_743F_ONSCREEN'
+        elif [ "$1" = transfer ];then
+            echo 'TransferChecked=50331648 queues=2 rounds=6 private=1 guards=ok mismatches=0 checksum=005ffff854e00000'
+            echo 'TransferResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY'
         else
             echo 'RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400'
             echo 'RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY'
@@ -52,17 +58,17 @@ fake_id(){ echo 501; }
 fake_empty(){ :; }
 fake_kmutil(){
     if [ -e "$HOME/n24combo" ];then
-        printf '99 0 org.navi24lab.N24Radeon (1.0.0)\n98 0 org.navi24lab.N24Air (1.0.0)\n97 0 org.navi24lab.N24BT (1.0.0)\n96 0 org.navi24lab.N24Ether (1.0.0)\n'
+        printf '99 0 org.navi24lab.N24Radeon (1.1.0)\n98 0 org.navi24lab.N24Air (1.1.0)\n97 0 org.navi24lab.N24BT (1.1.0)\n96 0 org.navi24lab.N24Ether (1.0.0)\n'
         return 0
     fi
     printf '99 0 io.github.gethackbook.radeon (0.2.2) 0xdeadbeef\n98 0 com.insanelymac.RTL812xLucy (1.1.402) 0xdeadbeef\n97 0 as.vit9696.AppleALC PRIVATE_LABEL\n'; }
 fake_ioreg(){
     if [ -e "$HOME/n24combo" ];then
         case "$*" in
-            *N24AirController*) printf '<class N24AirController, registered>\n "N24API" = 1\n "N24State" = 6\n "N24Epoch" = 98764510\n <class IOEthernetInterface, registered>\n "BSD Name" = "en2"\n "Key" = "PRIVATE_LABEL"\n';return;;
+            *N24AirController*) printf '<class N24AirController, registered>\n "N24API" = 1\n "N24State" = 6\n "N24SharePolicy" = 2\n "N24Survey" = 7\n "N24Epoch" = 98764510\n <class IOEthernetInterface, registered>\n "BSD Name" = "en2"\n "Key" = "PRIVATE_LABEL"\n';return;;
             *HackbookRadeon*)return 0;;
-            *N24Radeon*) printf '<class N24Radeon, registered>\n "Card number" = 29759\n "Library" = "ready"\n "Graphics" = "ready"\n "Display" = "ready"\n "N24Selection" = 1\n "N24Ready" = 7\n "N24Callbacks" = 15\n "N24Repeated" = 2\n "N24Revision" = 0\n';return;;
-            *IOUSBHostDevice*) printf '<class IOUSBHostDevice, registered>\n "idVendor" = 3034\n "idProduct" = 55586\n "N24BTResult" = "verified"\n';return;;
+            *N24Radeon*) printf '<class N24Radeon, registered>\n "Card number" = 29759\n "Library" = "ready"\n "Graphics" = "ready"\n "Display" = "ready"\n "N24Selection" = 1\n "N24Ready" = 7\n "N24Callbacks" = 15\n "N24Repeated" = 2\n "N24Regions" = 28\n "N24Verified" = 7\n "N24DisplayBuild" = 3\n "N24Revision" = 0\n';return;;
+            *IOUSBHostDevice*) printf '<class IOUSBHostDevice, registered>\n "idVendor" = 3034\n "idProduct" = 55586\n "N24BTResult" = "verified"\n "N24BTStage" = 12\n';return;;
         esac
     fi
     case "$*" in
@@ -73,9 +79,20 @@ fake_ioreg(){
 }
 fake_network(){ printf 'Hardware Port: Wi-Fi\nDevice: en7\nEthernet Address: PRIVATE_LABEL\nHardware Port: Ethernet\nDevice: en2\nHardware Port: iPad USB\nDevice: en12\n'; }
 fake_ifconfig(){ printf 'en2: flags\n inet PRIVATE_LABEL\n status: active\nen7: flags\n status: inactive\nen12: flags\n status: active\n'; }
+fake_extract(){
+    raw=$(/bin/cat)
+    [ "$raw" = PRIVATE_JSON ] || return 1
+    case "$2" in
+      SPBluetoothDataType)echo 1;;
+      SPBluetoothDataType.0.controller_properties.controller_state)echo attrib_on;;
+      SPBluetoothDataType.0.device_connected)echo 2;;
+      *)return 1;;
+    esac
+}
 fake_profiler(){
     if [ "$1" = -timeout ];then shift 2;fi
     case "$1" in
+       -json) if [ -f "$HOME/n24combo" ];then echo PRIVATE_JSON;fi;;
        SPBluetoothDataType) printf 'Bluetooth:
     Bluetooth Controller:\n       Address: PRIVATE_LABEL\n       State: On\n    Connected:\n       PRIVATE_LABEL:\n         State: Off\n';;
        SPDisplaysDataType) printf '        VRAM: 4 GB\n        Serial Number: PRIVATE_LABEL\n';;
@@ -89,6 +106,7 @@ sed -e '/^set -u$/a . "$(dirname "$0")/stubs.sh"' \
     -e 's@/usr/bin/sw_vers@fake_empty@g' -e 's@/usr/bin/uname@fake_empty@g' \
     -e 's@/usr/sbin/sysctl@fake_empty@g' -e 's@/usr/bin/pmset@fake_empty@g' \
     -e 's@/usr/bin/kmutil@fake_kmutil@g' -e 's@/usr/sbin/ioreg@fake_ioreg@g' \
+    -e 's@/usr/bin/plutil@fake_extract@g' \
     -e 's@/usr/sbin/system_profiler@fake_profiler@g' \
     -e 's@/usr/sbin/networksetup@fake_network@g' -e 's@/sbin/ifconfig@fake_ifconfig@g' \
     ../mac/Verify.command > "$media/Verify.command"
@@ -147,8 +165,14 @@ touch "$HOME/timeout"
 /bin/bash "$entry" <<< 3 > "$HOME/timeout.txt"
 grep -q '未取得完整绘制证明' "$HOME/timeout.txt"
 [ "$(find "$HOME/Desktop" -name Before-Draw.txt | wc -l)" = 2 ]
-[ "$(tail -n 8 "$HOME/order" | tr '\n' ' ')" = 'h264 hevc metal draw h264 hevc metal draw ' ]
-echo 'PASS separate raster evidence, earlier snapshots and refusal after timeout'
+[ "$(tail -n 10 "$HOME/order" | tr '\n' ' ')" = 'h264 hevc metal draw transfer present h264 hevc metal draw ' ]
+grep -q '48 MiB 回读和边界检查通过' "$HOME/graphics.txt"
+[ "$(find "$HOME/Desktop" -name Before-Transfer.txt | wc -l)" = 1 ]
+grep -q '921600 个像素回读通过' "$HOME"/Desktop/Navi24-Check-*/Before-Transfer.txt
+[ "$(find "$HOME/Desktop" -name Before-Present.txt | wc -l)" = 1 ]
+grep -q '48 MiB 回读和边界检查通过' "$HOME"/Desktop/Navi24-Check-*/Before-Present.txt
+grep -q '8 帧屏幕呈现时间及像素回读通过' "$HOME/graphics.txt"
+echo 'PASS conditional raster, transfers and presentation, earlier snapshots and refusal after timeout'
 printf 'changed\n' >> "$media/N24/Probe.sha"
 if /bin/bash "$entry" <<< 3 > "$HOME/rejected.txt" 2>&1;then exit 7;fi
 grep -q '请接好原始' "$HOME/rejected.txt"
@@ -156,11 +180,15 @@ grep -q '请接好原始' "$HOME/rejected.txt"
 echo 'PASS previous entry preserved, changed media refused. Synthetic fixtures only.'
 touch "$HOME/n24combo"
 (cd "$media" && /bin/bash ./Verify.command > "$HOME/combo.txt")
+grep -q '24H350 三个组件共 28 处写入回读一致' "$HOME/combo.txt"
 grep -q 'N24Radeon    驱动确认单张目标卡' "$HOME/combo.txt"
 grep -q 'N24Air 认证通过。接口活动' "$HOME/combo.txt"
 grep -q 'N24Ether 已加载' "$HOME/combo.txt"
+grep -q '天线策略    蓝牙状态持续为零，保留共享天线' "$HOME/combo.txt"
+grep -q '搜索状态    收到热点广播或响应' "$HOME/combo.txt"
+grep -q '蓝牙连接    系统报告当前连接 2 个设备' "$HOME/combo.txt"
 grep -q 'N24BT    固件加载器已回读确认' "$HOME/combo.txt"
 if grep -q '有线     观察到活动链路' "$HOME/combo.txt";then exit 68;fi
 grep -Fxq 'N24Revision=0' "$HOME"/Desktop/Navi24-Check-*/Result.txt
-if grep -Eq 'PRIVATE_LABEL|98764510' "$HOME"/Desktop/Navi24-Check-*/Result.txt;then exit 69;fi
+if grep -Eq 'PRIVATE_LABEL|PRIVATE_JSON|98764510' "$HOME"/Desktop/Navi24-Check-*/Result.txt;then exit 69;fi
 echo 'PASS four compiled drivers, active N24Air, no false LAN, status without private values'

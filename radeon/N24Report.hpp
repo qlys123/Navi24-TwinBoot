@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// N24Radeon 1.0.0. One persistent reporter per successful, resident Lilu plug-in.
+// N24Radeon 1.1.0. One persistent reporter per successful, resident Lilu plug-in.
 // Loader callbacks may run with interrupts off. They only publish immutable
 // pointers and enqueue work. No registry calls or sleeping locks on this path.
 #ifndef N24_TEST
@@ -19,6 +19,7 @@ struct N24Load {
     unsigned phase;  // 0 new, 1 busy, 2 published
     mach_vm_address_t header;
     size_t length;
+    unsigned written,layout;
 };
 static N24Load calls[Kexts];
 static unsigned repeats;
@@ -35,17 +36,26 @@ static void publishN24(thread_call_param_t,thread_call_param_t) {
         to->setProperty("Card number",state.device,32);
         to->setProperty("N24Revision",state.board,32);
         static const char *keys[Kexts]={"Library","Graphics","Display","Board check"};
-        unsigned ready=0,seen=0;
+        unsigned ready=0,seen=0,verified=0,total=0;
         for (unsigned i=0;i<Kexts;++i) {
             const char *value=__atomic_load_n(&state.kexts[i],__ATOMIC_ACQUIRE);
             if (!strcmp(value,"ready")) ready|=1u<<i;
             if (__atomic_load_n(&calls[i].phase,__ATOMIC_ACQUIRE)==2) seen|=1u<<i;
+            unsigned layout=__atomic_load_n(&calls[i].layout,__ATOMIC_ACQUIRE);
+            unsigned count=__atomic_load_n(&calls[i].written,__ATOMIC_ACQUIRE);
+            if (layout && count && !strcmp(value,"ready") && (seen & (1u<<i))) {
+                verified|=1u<<i;
+                total+=count;
+            }
             to->setProperty(keys[i],value);
         }
         to->setProperty("N24Callbacks",seen,32);
         to->setProperty("N24Ready",ready,32);
         to->setProperty("N24Repeated",__atomic_load_n(&repeats,__ATOMIC_RELAXED),32);
         to->setProperty("N24Selection",status,32);
+        to->setProperty("N24Verified",verified,32);
+        to->setProperty("N24Regions",total,32);
+        to->setProperty("N24DisplayBuild",__atomic_load_n(&calls[Display].layout,__ATOMIC_ACQUIRE),32);
     }
     to->release();
 }
@@ -88,6 +98,9 @@ static bool enterN24(unsigned i,mach_vm_address_t start,size_t length) {
         tell();
         return false;
     }
+    __atomic_store_n(&event.written,0u,__ATOMIC_RELEASE);
+    __atomic_store_n(&event.layout,0u,__ATOMIC_RELEASE);
+    __atomic_store_n(&state.kexts[i],"checking",__ATOMIC_RELEASE);
     event.header=start;
     event.length=length;
     return true;

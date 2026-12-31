@@ -111,12 +111,7 @@ primary_flag(){
     )
 }
 usb_count(){
-    /usr/sbin/ioreg -r -c IOUSBHostDevice -l -d 1 | /usr/bin/awk '
-        function finish(){if((v==3034&&(p==35106||p==55586||p==55587))||(v==5075&&(p==13846||p==13847))||(v==1161&&p==57648))matched++}
-        /<class IOUSBHostDevice/{finish();v=p=0;n++}
-        /"idVendor" =/{v=$NF+0}
-        /"idProduct" =/{p=$NF+0}
-        END{finish();if(n>0)print "USB=" n "\nRadio=" (matched+0)}'
+    /usr/sbin/ioreg -r -c IOUSBHostDevice -l -d 1 | /usr/bin/awk -v mode=btpanel -f "$dir/Observe.awk"
 }
 air_listing()(
     set -o pipefail
@@ -148,22 +143,22 @@ air_window(){
         if [ "$1" = w ];then pane w;else enable_radio;fi
         return
     fi
-    app="$HOME/Desktop/N24Air 无线助手.app"
+    app="$HOME/Desktop/N24Air 无线助手 1.8.app"
     if [ -d "$app" ] && [ ! -L "$HOME/Desktop" ] && [ ! -L "$app" ] &&
        [ ! -L "$app/Contents" ] && [ ! -L "$app/Contents/MacOS" ] &&
        [ -f "$app/Contents/Info.plist" ] && [ ! -L "$app/Contents/Info.plist" ] &&
        [ -x "$app/Contents/MacOS/AirDesk" ] && [ ! -L "$app/Contents/MacOS/AirDesk" ] && (
             cd "$app/Contents" || exit 1
             /usr/bin/shasum -a 256 -c - >/dev/null <<'N24_AIR_CHECK'
-690249d7a451c9674199becd85a5af077b225fc1ddcc7f12fbf564439eb74943  Info.plist
-28519969af74f80df45feb842a5bad05833c22e85e52e49a65cc16188f4e5f4f  MacOS/AirDesk
+5cbeb0e34b887da40b05dbfc5e043215b2e7441595e03c190e37b51179eb82a1  Info.plist
+4d011cae064f8571f8669db5c6c4bb54a00859b8777d67fafa367d5c5bc10de7  MacOS/AirDesk
 N24_AIR_CHECK
         );then
         /usr/bin/open "$app" || echo '  请从桌面打开 N24Air 无线助手。'
     else
         echo '  已识别 N24Air。请用同版介质上的 POST 安装无线助手，或手动打开已验证的副本。'
     fi
-    echo '  以太网服务使用 DHCP。助手里点“刷新列表”选网，手填名称无需位置许可。'
+    echo '  助手里先点“检查网口”核对 DHCP，再点“刷新列表”选网。手填名称无需位置许可。'
 }
 snapshot(){
     local ports sound builtin
@@ -322,7 +317,7 @@ check_web(){
 }
 graphics(){
     local answer result
-    echo '  将在独立进程中依次检查 Metal 计算和离屏绘制。实验显卡可能黑屏或重启，请先保存工作。'
+    echo '  将在独立进程中依次检查 Metal 计算、离屏绘制、显存传输和屏幕呈现。请勿遮挡测试窗口。实验显卡可能黑屏或重启，请先保存工作。'
     printf '  输入 Y 运行，其他键取消    '
     IFS= read -r answer || return 0
     case "$answer" in y|Y) :;; *)return 0;;esac
@@ -338,7 +333,17 @@ graphics(){
     if result=$("$dir/N24Probe" draw 2>/dev/null) &&
        [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY')" = 1 ] &&
        [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400')" = 1 ];then
-        echo '  4 帧离屏绘制像素全部吻合。仍须实测桌面、视频、睡眠和冷启动。'
+        echo '  4 帧离屏绘制像素全部吻合。正在检查双队列显存传输…'
+        if result=$("$dir/N24Probe" transfer 2>/dev/null) &&
+           [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'TransferResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY')" = 1 ] &&
+           [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'TransferChecked=50331648 queues=2 rounds=6 private=1 guards=ok mismatches=0 checksum=005ffff854e00000')" = 1 ];then
+            echo '  双队列 48 MiB 回读和边界检查通过。请观察小窗口，八根色条会逐一亮起。'
+            if result=$("$dir/N24Probe" present 2>/dev/null) &&
+               [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'PresentResult=PASS_1002_743F_ONSCREEN')" = 1 ] &&
+               [ "$(printf '%s\n' "$result" | /usr/bin/grep -Fxc 'PresentChecked=1179648 frames=8 pixels=512x288 bgra8=1 timestamps=8 skipped=0 checksum=6f4c1fde8a4d3968')" = 1 ];then
+                echo '  8 帧屏幕呈现时间及像素回读通过。仍需目视核对色条、日常应用、冷启动和唤醒。'
+            else echo '  未能确认屏幕呈现。请保持测试窗口可见，用直连单屏重试，并保留完整体检报告。';fi
+        else echo '  未能确认显存传输。请用完整体检保留分阶段的结果。';fi
     else echo '  未能确认绘制，不能据此认定桌面加速稳定。';fi
 }
 # Only fixed bundle IDs and versions; never echo a kmutil line or a sysctl value.
@@ -346,8 +351,8 @@ driver_state()(
     set -o pipefail
     /usr/bin/kmutil showloaded 2>/dev/null | /usr/bin/awk '
         BEGIN {
-            ids["org.navi24lab.N24Radeon"]="card"; want["card"]="(1.0.0)"
-            ids["org.navi24lab.N24BT"]="n24bt"; want["n24bt"]="(1.0.0)"
+            ids["org.navi24lab.N24Radeon"]="card"; want["card"]="(1.1.0)"
+            ids["org.navi24lab.N24BT"]="n24bt"; want["n24bt"]="(1.1.0)"
             ids["io.github.gethackbook.radeon"]="hbr"; want["hbr"]="(0.2.2)"
             ids["as.vit9696.WhateverGreen"]="weg"; want["weg"]="(1.7.1)"
             ids["org.navi24lab.N24Ether"]="ether"; want["ether"]="(1.0.0)"
@@ -356,7 +361,7 @@ driver_state()(
             ids["org.navi24lab.N24ALC"]="codec"; want["codec"]="(1.0.0)"
             ids["org.navi24lab.N24Zen"]="meter"; want["meter"]="(1.0.0)"
             ids["as.vit9696.AppleALC"]="alc"; want["alc"]="(1.9.8)"
-            ids["org.navi24lab.N24Air"]="air"; want["air"]="(1.0.0)"
+            ids["org.navi24lab.N24Air"]="air"; want["air"]="(1.1.0)"
             ids["com.senmiko.AirportRTW"]="wlan"; want["wlan"]="(2.3.3)"
             ids["com.realtek.RealtekBluetoothFirmware"]="bt"; want["bt"]="(1.0.3)"
             ids["com.realtek.RealtekBTPatcher"]="patch"; want["patch"]="(1.0.3)"
@@ -385,8 +390,8 @@ driver_state()(
             print "  核心        Lilu " state("lilu") "    VirtualSMC " state("vsmc") "    RestrictEvents " state("rev")
             if((seen["weg"] && (seen["hbr"]||seen["card"])) || (seen["card"]&&seen["hbr"]))print "  显卡        两套显卡扩展同时出现。先用 S 回退并检查 EFI。"
             else if(seen["weg"])print "  显卡        WhateverGreen " state("weg") "，基础显示配置不验证 Metal。"
-            else if(seen["card"])print "  显卡        N24Radeon " state("card") "。用 G 测计算和绘制，扩展加载不能证明加速。"
-            else print "  显卡        HackbookRadeon " state("hbr") "，用 G 测计算和绘制。"
+            else if(seen["card"])print "  显卡        N24Radeon " state("card") "。用 G 测计算、绘制和传输，扩展加载不能证明加速。"
+            else print "  显卡        HackbookRadeon " state("hbr") "，用 G 测计算、绘制和传输。"
             if(seen["ether"] && (seen["lan"]||seen["old"]))print "  有线        N24Ether 与上游扩展同时出现。请用 A 回退并核对配置。"
             else if(seen["ether"])print "  有线        N24Ether " state("ether") "，按 1 确认速率，按 2 对比拔插网线前后。"
             else if(seen["old"] && seen["lan"])print "  有线        发现两代网卡扩展，先用 S 检查引导配置。"
@@ -489,7 +494,7 @@ hold(){
         /usr/bin/caffeinate -i -t "$((60*t))" && echo '  本次保持唤醒已结束。' || echo '  未完成定时任务。';;
     esac
 }
-printf '\n  NAVI 24    /    设备助手    1.7.0\n'
+printf '\n  NAVI 24    /    设备助手    1.8.0\n'
 echo '  本地检查不联网，不写入报告。联网测试及下载播放器另行确认。'
 while :; do
     printf '\n  1    设备与网络状态             2    唤醒和重连对照\n'
@@ -500,7 +505,7 @@ while :; do
     printf '  W    无线助手或设置                   N    网络与手机热点\n'
     printf '  D    显示器                     F    减少动画与透明效果\n'
     printf '  V    测试 Apple 连接和出口      U    启用或连接无线\n'
-    printf '  G    Metal 计算和绘制             Z    驱动与 CPU 传感器\n'
+    printf '  G    Metal 计算、绘制和传输       Z    驱动与 CPU 传感器\n'
     printf '  K    键盘映射与鼠标侧键         Q    退出    回车查看状态\n\n  输入选项    '
     IFS= read -r option || exit 0
     case "$option" in

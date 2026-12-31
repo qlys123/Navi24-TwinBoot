@@ -3,6 +3,7 @@
  * See AirIO.h for the only IOKit and optional Keychain calls.
  */
 #include "AirIO.h"
+#include "AirPortSetup.h"
 #include "AirWork.h"
 typedef struct { double x,y,width,height; } Rect;
 static R (*cls)(const char *);
@@ -15,11 +16,14 @@ static R sendObj;
 #define SET(o,m,a) M1(void,(o),m,R,a)
 #define FLAG(o,m,a) M1(void,(o),m,B,(a))
 #define NUM(o,m,a) M1(void,(o),m,L,(a))
-static R window,root,delegate,statusLabel,detailLabel,messageLabel,ssid,pass,auth,remember;
+static R window,root,delegate,statusLabel,detailLabel,surveyLabel,messageLabel,ssid,pass,auth,remember;
 static R connectButton,loadButton,leaveButton,deleteButton,routeButton;
 static N24Join pending;
 static unsigned waiting,deleteWindow;
 static int lastState=-1;
+static R portButton;
+static PortTicket offered;
+static unsigned offerTicks;
 static R str(const char *t) { return P(cls("NSString"),"stringWithUTF8String:",(R)t); }
 static void title(R o,const char *t) { SET(o,"setStringValue:",str(t)); }
 static void caption(R o,const char *t) { SET(o,"setTitle:",str(t)); }
@@ -116,9 +120,9 @@ static void activateList(const N24Nearby *page) {
     }
     if(!choices) {tell("暂未发现兼容的个人网络。可手填名称，或在靠近路由器后重试。");return;}
     expiry=90;
-    SET(M1(R,pick,"itemAtIndex:",L,0),"setTitle:",str("从列表中选择无线网络"));
+    SET(M1(R,pick,"itemAtIndex:",L,0),"setTitle:",str("按信号强度选择无线网络"));
     FLAG(pick,"setEnabled:",1);
-    tell(page->more?"已列出 24 个兼容网络。找不到时可手动输入。":
+    tell(page->more?"已按信号列出前 24 个兼容网络。找不到时可手动输入。":
          page->status==N24_CHOOSE_PARTIAL?"部分信道尚未检查完，可先选网络或稍后刷新。":
          "选择网络后请核对名称与安全模式，再输入密码。列表 90 秒后清空。");
 }
@@ -149,15 +153,45 @@ static void askNearby(void){
     if(atomic_load(&progress)) return;
     Work w={0};w.task=BROWSE;
     resetMenu();
-    tell(beginWork(&w)?"正在查找支持 WPA2 或 WPA3 的个人网络…":"助手正忙，请稍后重试。");
+    tell(beginWork(&w)?"正在查找 WPA2 或 WPA3 个人网络，首次未发现时会多听一轮，最多约 13 秒。":"助手正忙，请稍后重试。");
 }
 static void locationChanged(R self,R action,R manager) {
     (void)self;(void)action;(void)manager;
     if (pick && !canChoose()) resetMenu();
 }
+static void cancelOffer(void) {
+    offerTicks=0;
+    n24_wipe(&offered,sizeof(offered));
+    if(portButton) caption(portButton,"检查网口");
+}
+static void finishPort(int rc) {
+    cancelOffer();
+    switch(rc) {
+    case PORT_MISSING:
+        if(job.task==CHECK_PORT && job.ticket.count) {
+            offered=job.ticket;offerTicks=21;
+            caption(portButton,"创建服务");
+            char info[330];
+            snprintf(info,sizeof(info),"缺少 %s 的以太网服务。20 秒内点“创建服务”可添加 N24Air 并使用自动 DHCP。可能需要系统授权。现有服务保持原样。",offered.device.interfaceName);
+            tell(info);
+        } else tell("网口有变化，请重新检查。");
+        break;
+    case PORT_DONE:tell("已添加 N24Air 并回读自动 DHCP 配置。等待网卡就绪后刷新列表，再选择网络。");break;
+    case PORT_SAVED:tell("新服务已保存，但未确认系统已应用。请在网络设置里核对 N24Air，不要重复添加。");break;
+    case PORT_ACTIVE:tell("当前网口已启用自动 DHCP。若认证成功但仍无地址，请在网络设置中续租 DHCP，或切换手机热点测试。");break;
+    case PORT_DISABLED:tell("现有服务已停用。请在网络设置里手动启用对应网口，再刷新列表。");break;
+    case PORT_EXTERNAL:tell("其他网络位置可能已配置这个接口。请在网络设置中检查当前位置，现有配置保持原样。");break;
+    case PORT_MANUAL:tell("已有服务未启用自动 DHCP，已保留原来的 IP 配置。请在网络设置中核对。");break;
+    case PORT_DENIED:tell("未取得系统授权或网络设置正在使用。可关闭设置后重试，或在网络设置里手动添加。");break;
+    case PORT_CONFLICT:tell("发现多个服务、重名或组合网口。已停止，请在网络设置里核对。");break;
+    case PORT_CHANGED:tell("网卡、网络位置或配置有变化。请等待状态稳定后重新检查。");break;
+    default:tell("无法确认网口配置。请在网络设置里手动核对以太网服务与 DHCP。");break;
+    }
+}
 static void press(R self,R selector,R sender) {
     (void)self; (void)selector;
     long tag=M0(L,sender,"tag");
+    if(tag!=CHECK_PORT) cancelOffer();
     if(tag==9) { settings(); return; }
     if(atomic_load(&progress)) return;
     if(tag==10) {askNearby();return;}
@@ -167,6 +201,16 @@ static void press(R self,R selector,R sender) {
     w.task=(enum Request)tag;
     if(tag!=DELETE_SAVED) deleteWindow=0;
     switch(tag) {
+    case CHECK_PORT:
+        if(offerTicks) {
+            w.task=CREATE_PORT;w.ticket=offered;cancelOffer();
+            tell("正在重新核对接口，可能需要在 macOS 授权窗口确认…");
+        } else {
+            w.ticket.device=readAir();
+            if(!portReady(&w.ticket.device)) { tell("请等待唯一的 N24Air 网卡就绪。");return; }
+            tell("正在只读检查网络位置、服务与 DHCP…");
+        }
+        break;
     case JOIN_NEW: {
         const char *name=O(O(ssid,"stringValue"),"UTF8String");
         const char *key=O(O(pass,"stringValue"),"UTF8String");
@@ -202,6 +246,8 @@ static void finishWork(const N24Readout *a) {
     if(atomic_load(&progress)!=2) return;
     int rc=job.result;
     switch(job.task) {
+    case CHECK_PORT:
+    case CREATE_PORT:finishPort(rc);break;
     case BROWSE:
         if(rc) {
             char note[192];
@@ -252,6 +298,10 @@ static void update(R self,R action,R timer) {
             n24_wipe(&work,sizeof(work));clearPending();
         }
     }
+    if(offerTicks && (!--offerTicks || a.owner!=offered.device.owner ||
+       a.child!=offered.device.child || !portReady(&a))) {
+        cancelOffer();tell("创建提示已关闭。如有需要，请重新检查网口。");
+    }
     if(deleteWindow && --deleteWindow==0) tell("已取消删除。");
     title(statusLabel,air_label(&a));
     char text[330];
@@ -263,17 +313,24 @@ static void update(R self,R action,R timer) {
         snprintf(text,sizeof(text),"%s   ·   %s   ·   信道 %u   ·   %s",a.interfaceName[0]?a.interfaceName:"等待接口",
             phy[p<5?p:0],ch,a.address==3?"IPv4 + IPv6":a.address==1?"IPv4":a.address==2?"IPv6":"检查 DHCP");
     } else if(a.state==N24_OFF || !a.interfaceName[0])
-        snprintf(text,sizeof(text),"在“网络”中添加或启用 N24Air 的以太网服务，使用自动 DHCP。%s",a.interfaceName);
+        snprintf(text,sizeof(text),"点“检查网口”查看服务和 DHCP。如已停用，请到网络设置启用。%s",a.interfaceName);
     else snprintf(text,sizeof(text),"Realtek RTL8922AE   ·   %s   ·   2.4 / 5 GHz   ·   以太网接口",a.interfaceName);
     title(detailLabel,text);
+    if(a.service && a.api==N24_API)
+        snprintf(text,sizeof(text),"%s    ·    %s",air_survey(&a),air_share(a.share));
+    else text[0]=0;
+    title(surveyLabel,text);
     if(lastState!=(int)a.state && a.service) {
-        if(a.state==N24_TIMEOUT) tell("核对名称、密码和安全模式。建议先试 5 GHz、WPA2 个人级 AES，或手机热点。");
+        if(a.state==N24_TIMEOUT && (a.survey&N24_SCAN_VISIT) && !(a.survey&N24_SCAN_RX))
+            tell("未收到热点响应。请检查外接天线，用附近的 2.4 或 5 GHz 热点再试。仍无响应可试 Q 入口。");
+        else if(a.state==N24_TIMEOUT) tell("核对名称、密码和安全模式。建议先试 5 GHz、WPA2 个人级 AES，或手机热点。");
         if(a.state==N24_FAULT) tell("请关机断电后再试，并检查设备 ID 与所选启动入口。");
         lastState=(int)a.state;
     }
     int freeNow=atomic_load(&progress)==0;
     int usable=freeNow && a.service && a.api==N24_API && a.state!=N24_OFF && a.state!=N24_SLEEP;
     int idle=usable && (a.state==N24_IDLE || a.state==N24_TIMEOUT || a.state==N24_FAULT);
+    FLAG(portButton,"setEnabled:",freeNow && portReady(&a) && !waiting);
     FLAG(refresh,"setEnabled:",idle && !awaitAccess);
     FLAG(pick,"setEnabled:",idle && expiry && choices);
     FLAG(connectButton,"setEnabled:",usable);FLAG(loadButton,"setEnabled:",usable);
@@ -290,7 +347,7 @@ static void menuItem(R m,const char *labelText,const char *action,const char *ke
 }
 static B onClose(R self,R action,R app) {
     (void)self; (void)action; (void)app;
-    awaitAccess=0;resetMenu();clearPending();title(pass,"");
+    cancelOffer();awaitAccess=0;resetMenu();clearPending();title(pass,"");
     return 1;
 }
 static void makeWindow(void) {
@@ -299,10 +356,12 @@ static void makeWindow(void) {
         sel("initWithContentRect:styleMask:backing:defer:"),b,7,2,0);
     FLAG(window,"setReleasedWhenClosed:",0); caption(window,"N24Air 无线助手");
     root=O(window,"contentView");
-    label("N24Air    /    无线连接",32,540,350,24,14,1,1);
+    label("N24Air    /    无线连接",32,540,253,24,14,1,1);
+    portButton=button("检查网口",302,535,137,CHECK_PORT);
     button("网络设置…",443,535,140,9);
     statusLabel=label("",31,493,549,37,24,1,0);
-    detailLabel=label("",32,459,546,30,13,0,1);
+    detailLabel=label("",32,461,546,27,13,0,1);
+    surveyLabel=label("",32,433,546,24,13,0,1);
     line(450);
     label("可用网络",32,397,95,25,14,0,0);
     pick=popup(132,395,308);
@@ -337,6 +396,7 @@ static void makeWindow(void) {
 }
 int main(void) {
     FRAMEWORK(AppKit); FRAMEWORK(IOKit); FRAMEWORK(Security); FRAMEWORK(CoreFoundation);
+    FRAMEWORK(SystemConfiguration);
     cls=symbol("objc_getClass"); sel=symbol("sel_registerName");sendObj=symbol("objc_msgSend");
     API(R,objc_allocateClassPair,R,const char *,size_t);
     API(B,class_addMethod,R,R,R,const char *);

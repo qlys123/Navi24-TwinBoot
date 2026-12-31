@@ -160,6 +160,7 @@ namespace TwinBoot {
         if(mode=="N24J")expected+=DriverRules.BtIdle;
         if(mode=="N24Y")expected+=DriverRules.WifiCompat;
         if(mode=="N24Q")expected+=DriverRules.AirCompat;
+        if(modules.Contains(DriverRules.Air)&&modules.Contains(DriverRules.BtNew))expected+=DriverRules.Share;
         if(mode=="N24P")expected+=DriverRules.Sensors;
         if(modules.Contains("RestrictEvents"))expected+=" revpatch=cpuname,pci revblock=pci";
         Same(boot.At("boot-args"),Pl.Val(expected));

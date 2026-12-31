@@ -8,11 +8,13 @@ namespace StandardUSB {
 struct InterfaceDescriptor {
     unsigned bInterfaceClass=224,bInterfaceSubClass=1,bInterfaceProtocol=1,bAlternateSetting=0;
     bool interrupt=true;
+    unsigned bInterfaceNumber=0;
+    InterfaceDescriptor *next=nullptr;
 };
 struct ConfigurationDescriptor { unsigned bConfigurationValue=1; InterfaceDescriptor *it=nullptr; };
-struct DeviceDescriptor { unsigned idVendor=0xbda,idProduct=0xd922,bNumConfigurations=1; };
+struct DeviceDescriptor { unsigned idVendor=0xbda,idProduct=0xd922,bNumConfigurations=1,bDeviceClass=224,bDeviceSubClass=1,bDeviceProtocol=1; };
 static InterfaceDescriptor *getNextInterfaceDescriptor(const ConfigurationDescriptor *c,const InterfaceDescriptor *last){
-    return last ? nullptr : c->it;
+    return last ? last->next : c->it;
 }
 }
 using namespace StandardUSB;
@@ -28,6 +30,7 @@ struct IOUSBHostInterface {
     bool isInactive(){return gone;}
     const InterfaceDescriptor *getInterfaceDescriptor(){return cfg?cfg->it:nullptr;}
     const ConfigurationDescriptor *getConfigurationDescriptor(){return cfg;}
+    void close(void *client){assert(client&&refs&&opens>0);--opens;}
     void retain(){++refs;}
     void release(){assert(refs>0);--refs;}
     bool open(void *client){assert(client&&refs);++opens;return !busy;}
@@ -67,18 +70,37 @@ struct USBDeviceController {
     static bool hasBluetoothHCIInterface(IOUSBHostDevice *);
     bool initConfiguration();
     bool findInterface();
+    bool m_n24Recipient=false;
+    unsigned m_n24Index=0;
+    bool n24ChooseRequest();
 };
 #include "../BtInterface.inc"
+#include "../BtRequest.inc"
 struct HciRpReadLocalVersion {
-    uint16_t lmp_subver=0x8922,hci_rev=10,hci_ver=12,manufacturer=93;
+    uint16_t lmp_subver=0x8922,hci_rev=10,hci_ver=12,manufacturer=93,lmp_ver=12,status=0;
 };
 #define le16_to_cpu(x) (x)
-enum{HCI_USB=2};
+enum{HCI_USB=2,HCI_CMD_TIMEOUT=2000};
 struct BtRealtek {
     unsigned m_n24Vendor=0,calls=0,fail=0;
     void *m_icInfo=nullptr;
     HciRpReadLocalVersion v{};
-    bool readLocalVersion(HciRpReadLocalVersion *out){*out=v;return ++calls>fail;}
+    unsigned m_n24Stage=0,reads=0,scenario=0;
+    bool m_n24Stop=false;
+    bool readLocalVersion(HciRpReadLocalVersion *out){
+        *out=v;
+        if(scenario==1 && calls) ++out->hci_rev;
+        if(scenario==2 && calls)*out=HciRpReadLocalVersion{};
+        return ++calls>fail;
+    }
+    bool sendHCISyncCmdComplete(unsigned cmd,void *param,unsigned bytes,uint8_t *data,
+                unsigned cap,uint32_t *n,unsigned timeout){
+        ++reads;
+        assert(cmd==0x1005 && !param && !bytes && cap==8 && timeout==2000);
+        *n=scenario==3 ? 7 : 8;
+        data[0]=scenario==4;data[1]=scenario==5 ? 0 : 64; data[4]=scenario==6 ? 0 : 7;
+        return scenario!=7;
+    }
     void *matchIC(int sub,int rev,int ver,int bus,int type){
         assert(sub==0x8922 && rev==10 && ver==12 && bus==HCI_USB && !type);return this;
     }
@@ -102,14 +124,24 @@ static void fixture(){
     d.configured=-1;d.first=&hid;
     assert(usb.initConfiguration() && d.configured==-1);
     d.later=&hci;
-    for (int i=0;i<=9;i++) {
+    for (int i=0;i<=13;i++) {
         d.delay=i;d.scans=0;slept=0;waits=0;usb.m_pInterface=nullptr;
         bool ok=usb.findInterface();
-        assert(!d.it.used && !hid.opens && !hid.refs && (ok==(i<=8)));
-        assert(slept==(unsigned)(i>8?320:40*i));
+        assert(!d.it.used && !hid.opens && !hid.refs && (ok==(i<=12)));
+        assert(slept==(unsigned)(i<=8 ? 40*i : i>12 ? 720 : 320+(i-8)*100));
         if (ok) {assert(hci.refs==1 && usb.m_pInterface==&hci);hci.release();}
         else assert(!hci.refs && !usb.m_pInterface);
     }
+    usb.m_pInterface=&hci;
+    assert(usb.n24ChooseRequest() && !usb.m_n24Recipient && !usb.m_n24Index);
+    bt.bInterfaceNumber=3;assert(usb.n24ChooseRequest() && usb.m_n24Recipient && usb.m_n24Index==3);
+    bt.bInterfaceNumber=0;bt.next=&other;other.bInterfaceNumber=1;
+    assert(usb.n24ChooseRequest() && usb.m_n24Recipient && !usb.m_n24Index);
+    other.bInterfaceClass=224;other.interrupt=false;
+    assert(usb.n24ChooseRequest() && !usb.m_n24Recipient);
+    other.interrupt=true;assert(!usb.n24ChooseRequest());
+    other.bAlternateSetting=2;assert(usb.n24ChooseRequest() && !usb.m_n24Recipient);
+    bt.next=nullptr;other.bInterfaceClass=3;usb.m_pInterface=nullptr;
     d.delay=0;d.scans=0;hci.busy=true;
     assert(!usb.findInterface() && !hci.refs && d.scans==1);
     hci.busy=false;d.scans=0;d.stopAt=2;hci.gone=true;waits=0;
@@ -124,9 +156,9 @@ int main(){
         assert(d.calls==(unsigned)(i<3?i+1:3) && slept==(i==0?0U:i==1?60U:180U));
         if (i==3) { assert(!d.m_icInfo);continue; }
         assert(d.m_icInfo && d.m_n24Vendor==93);
-        d.calls=d.fail=0;assert(!d.n24Version(true) && d.calls==3);
+        d.calls=d.fail=0;assert(!d.n24Version(true) && d.calls==4 && d.m_n24Stage==Confirm);
         d.v.lmp_subver=0x3456;d.v.hci_rev=0x3411;
-        d.calls=0;d.fail=2;assert(d.n24Version(true) && d.calls==3);
+        d.calls=0;d.fail=2;assert(d.n24Version(true) && d.calls==4 && d.m_n24Stage==Verified && !d.reads);
         d.v.manufacturer=10;d.calls=d.fail=0;
         assert(!d.n24Version(true) && d.calls==1);
     }
@@ -137,6 +169,21 @@ int main(){
         if (i==2) d.v.hci_ver=8;
         assert(!d.n24Version(false) && !d.m_icInfo && d.calls==1);
     }
+    for(unsigned i=0;i<=7;i++){
+        BtRealtek warm;
+        warm.v.lmp_subver=0xc905;warm.v.hci_rev=0x41c0;warm.scenario=i;
+        assert(warm.n24Version(false)==(!i));
+        assert(!warm.m_icInfo && warm.calls==2);
+        assert(warm.reads==(i==1 || i==2 ? 0u : 1u));
+        assert((warm.m_n24Stage==Resident)==!i);
+    }
+    for(unsigned i=0;i<65536;i++){
+        BtRealtek d;d.v.manufacturer=i;
+        assert(d.n24Version(false)==(i==93));
+        assert(!d.reads && d.calls==1);
+    }
+    BtRealtek stale;stale.fail=3;stale.m_n24Stop=true;
+    assert(!stale.n24Version(false) && stale.calls==1);
     unsigned ids=0,good=0,frames=0;
     for (unsigned p=0;p<65536;p++){
         ids+=target(0xbda,p)+target(0x489,p)+target(0x13d3,p);
@@ -152,6 +199,6 @@ int main(){
         }
     }
     assert(ids==6 && good==384 && !started(0,12,12) && !started(65535,8,12));
-    printf("PASS strict interface selection, ownership, bounded enumeration, detach, ROM and post-load reads. %u USB IDs, %u event lengths, 65536 ACK pairs.\n",ids,frames);
+    printf("PASS strict interface selection, ownership, bounded enumeration, detach, single/composite requests, 65536 manufacturer values, ROM, resident and stable post-load reads. %u USB IDs, %u event lengths, 65536 ACK pairs.\n",ids,frames);
     return 0;
 }

@@ -25,8 +25,10 @@ see_open(){ printf '%s\n' "$1" >> "$HOME/opens"; }
 input_window > "$HOME/missing"
 grep -q 'POST 安装键鼠助手' "$HOME/missing"
 [ ! -e "$HOME/opens" ]
-air="$HOME/Desktop/N24Air 无线助手.app"
+air="$HOME/Desktop/N24Air 无线助手 1.8.app"
 key="$HOME/Desktop/N24Input 键鼠助手.app"
+old="$HOME/Desktop/N24Air 无线助手.app"
+mkdir "$old"; printf 'keep\n' > "$old/original"
 printf 'n\nn\n' | bash "$d/apps" > "$HOME/skip"
 [ ! -e "$air" ] && [ ! -e "$key" ] || exit 4
 printf 'Y\ny\n' | bash "$d/apps" > "$HOME/install"
@@ -38,6 +40,8 @@ air_window w >> "$HOME/open"
 [ "$(wc -l < "$HOME/opens")" -eq 2 ]
 grep -Fxq "$key" "$HOME/opens"
 grep -Fxq "$air" "$HOME/opens"
+grep -Fxq 'keep' "$old/original"
+[ ! -e "$old/Contents" ]
 printf 'changed' >> "$key/Contents/MacOS/InputDesk"
 printf 'changed' >> "$air/Contents/Info.plist"
 printf 'Y\nY\n' | bash "$d/apps" > "$HOME/again"

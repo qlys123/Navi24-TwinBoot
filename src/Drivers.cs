@@ -11,8 +11,8 @@ namespace TwinBoot {
     // The aggregate ships a source-built, empty firmware slot. Use only the
     // intact, hash-pinned firmware from the same upstream AirportRTW archive.
     internal static byte[] AssembleAir(byte[] template,byte[] vendor){
-        const int offset=1038384,source=21770272,size=789572;
-        Util.Require(template!=null&&template.Length==2195616&&Util.Sha(template)=="e0150c5bd9d94ccdc3910c64981f0ff59080f106901a3230ef9ea9aea853ca75",
+        const int offset=1042432,source=21770272,size=789572;
+        Util.Require(template!=null&&template.Length==2199752&&Util.Sha(template)=="2984e5c9b03c09f23fdbac6a94b342961cd236006ea931f95664210c5e611d9d",
             "无线模板校验未通过。");
         Util.Require(vendor!=null&&vendor.Length==24127368&&Util.Sha(vendor)=="a7a9a938ce6be98ec7a7e0c7eb1d54f3411464a81ad1e5f8f954ab482135a549",
             "无线固件来源与核验的上游版本不同。");
@@ -45,11 +45,11 @@ namespace TwinBoot {
         Buffer.BlockCopy(bytes,0,output,target,size);
     }
     internal static byte[] AssembleBt(byte[] template,byte[] vendor){
-        Util.Require(template!=null&&template.Length==124488&&Util.Sha(template)=="1e8a04d5e2f6f72f5144b28209cdfb5fe6071e6e6a873c6293f56b906c517096","蓝牙模板校验失败。");
+        Util.Require(template!=null&&template.Length==128800&&Util.Sha(template)=="77fd76c1184309cee793c9c328611fa89e7f89d07b7a75e6003dfd8709f4c96a","蓝牙模板校验失败。");
         Util.Require(vendor!=null&&vendor.Length==863648&&Util.Sha(vendor)=="d97ffc0b38fae3a44e4c2a906e229f5effb9a236206a920371696a31f8653d78","原版蓝牙组件校验失败。");
         var output=(byte[])template.Clone();
-        BtPart(output,31888,vendor,749248,51158,"07882f2c9e1bac8993362df0562660ef08087291235b31d65cec1ccbb0bfcfb9");
-        BtPart(output,83056,vendor,96028,14,"cf45bd763271b89e99b50750c11a019df220d456d551c11b87fbb9e2a3a9b9a7");
+        BtPart(output,35872,vendor,749248,51158,"07882f2c9e1bac8993362df0562660ef08087291235b31d65cec1ccbb0bfcfb9");
+        BtPart(output,87040,vendor,96028,14,"cf45bd763271b89e99b50750c11a019df220d456d551c11b87fbb9e2a3a9b9a7");
         Util.Require(Util.Sha(output)==DriverRules.BtDigest,"蓝牙固件组装结果错误。");
         return output;
     }
@@ -69,13 +69,13 @@ namespace TwinBoot {
         }
     }
     internal static byte[] AssembleCard(byte[] template,byte[] vendor){
-        Util.Require(template!=null&&template.Length==1751856&&Util.Sha(template)=="4d11fa70d59329e8570ec230e40be10d4c87a6425203e31820212db33d46d06e","显卡模板校验失败。");
+        Util.Require(template!=null&&template.Length==1764712&&Util.Sha(template)=="8aa286a8906f2906ce50f510992c1c83c297aad28b6438180d64182bff92e13c","显卡模板校验失败。");
         Util.Require(vendor!=null&&vendor.Length==3466360&&Util.Sha(vendor)=="f629656beae2e4cd555edbb6fa6a1010b0d35772651763f47488d65c05edc58d","显卡原始组件版本不同。");
         const int size=1688400;
         var bytes=new byte[size];Buffer.BlockCopy(vendor,1744896,bytes,0,size);
         Util.Require(Util.Sha(bytes)=="751c734a4fd7a86faf77de8120ec6c25a9fb8333fd42c6dd9b32d5df55b3f318","Navi 24 固件来源不符。");
         var output=(byte[])template.Clone();
-        Buffer.BlockCopy(bytes,0,output,28672,size);
+        Buffer.BlockCopy(bytes,0,output,40960,size);
         Util.Require(Util.Sha(output)==DriverRules.CardDigest,"Navi 24 成品校验失败。");
         return output;
     }

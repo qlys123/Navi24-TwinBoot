@@ -69,7 +69,7 @@ namespace TwinBoot {
         var card=kit.Get("N24Radeon.template");var driver=kit.Get("Kexts/HackbookRadeon.kext/Contents/MacOS/HackbookRadeon");
         var wrongGpu=(byte[])driver.Clone();wrongGpu[1744896]^=1;
         no(()=>Drivers.AssembleCard(card,wrongGpu));no(()=>Drivers.AssembleCard(card,new byte[0]));
-        var wrongT=(byte[])card.Clone();wrongT[28672]^=1;
+        var wrongT=(byte[])card.Clone();wrongT[40960]^=1;
         no(()=>Drivers.AssembleCard(wrongT,driver));no(()=>Drivers.AssembleCard(null,driver));
         Util.Require(Util.Sha(Drivers.AssembleCard(card,driver))==DriverRules.CardDigest,"N24Radeon firmware");
         var ether=kit.Get("N24Ether.template");var lucy=kit.Get("Kexts/RTL812xLucy.kext/Contents/MacOS/RTL812xLucy");

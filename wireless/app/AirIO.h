@@ -80,31 +80,49 @@ static void ioDrop(IO obj) {
 }
 static IO controller(void) {
     API(R,IOServiceMatching,const char *);
-    API(IO,IOServiceGetMatchingService,IO,R);
+    API(Err,IOServiceGetMatchingServices,IO,R,IO *);
+    API(IO,IOIteratorNext,IO);
+    API(unsigned,IOIteratorIsValid,IO);
     R query=IOServiceMatching(N24_CTL_CLASS);
-    return query?IOServiceGetMatchingService(0,query):0;
+    IO it=0;
+    if(!query || IOServiceGetMatchingServices(0,query,&it)!=0 || !it) return 0;
+    IO first=IOIteratorNext(it),other=IOIteratorNext(it);
+    if(other || !IOIteratorIsValid(it)) { ioDrop(first); first=0; }
+    ioDrop(other); ioDrop(it);
+    return first;
 }
-static void deviceName(IO service,char *out,L size) {
+static uint64_t registryID(IO entry) {
+    API(Err,IORegistryEntryGetRegistryEntryID,IO,uint64_t *);
+    uint64_t value=0;
+    return entry && IORegistryEntryGetRegistryEntryID(entry,&value)==0 ? value : 0;
+}
+static uint64_t deviceName(IO service,char *out,L size) {
     API(Err,IORegistryEntryGetChildIterator,IO,const char *,IO *);
     API(IO,IOIteratorNext,IO);
-    API(B,IOObjectConformsTo,IO,const char *);
+    API(unsigned,IOObjectConformsTo,IO,const char *);
+    API(unsigned,IOIteratorIsValid,IO);
     API(B,CFStringGetCString,R,char*,L,unsigned);
     API(UL,CFGetTypeID,R);
     API(UL,CFStringGetTypeID,void);
     IO it=0,child;
-    if(IORegistryEntryGetChildIterator(service,"IOService",&it)!=0 || !it) return;
+    out[0]=0;
+    if(IORegistryEntryGetChildIterator(service,"IOService",&it)!=0 || !it) return 0;
     unsigned matches=0;
+    uint64_t childID=0;
     while((child=IOIteratorNext(it))) {
         if(IOObjectConformsTo(child,"IOEthernetInterface")) {
+            ++matches;
             R bsd=prop(child,"BSD Name");
             if(bsd && CFGetTypeID(bsd)==CFStringGetTypeID() &&
-                CFStringGetCString(bsd,out,size,0x08000100) && air_device_name(out)) ++matches;
+                CFStringGetCString(bsd,out,size,0x08000100) && air_device_name(out)) childID=registryID(child);
             drop(bsd);
         }
         ioDrop(child);
     }
+    if(matches!=1 || !IOIteratorIsValid(it)) childID=0;
     ioDrop(it);
-    if(matches!=1) out[0]=0;
+    if(!childID) out[0]=0;
+    return childID;
 }
 static int addressBits(const char *name) {
     struct ifaddrs *list=NULL;
@@ -133,7 +151,10 @@ static N24Readout readAir(void) {
     a.session=number(dev,N24_EPOCH);
     a.state=number(dev,N24_STATUS);
     a.radio=number(dev,N24_BAND);
-    deviceName(dev,a.interfaceName,sizeof(a.interfaceName));
+    a.share=number(dev,"N24SharePolicy");
+    a.survey=number(dev,"N24Survey");
+    a.owner=registryID(dev);
+    a.child=deviceName(dev,a.interfaceName,sizeof(a.interfaceName));
     if(a.session!=number(dev,N24_EPOCH)) { a.state=N24_LOOKING; a.session=0; }
     ioDrop(dev);
     if(a.state==N24_UP) a.address=addressBits(a.interfaceName);
@@ -223,7 +244,7 @@ static Err nearby(N24Nearby *out) {
     Err result=IOServiceOpen(dev,task,N24_PICK_TYPE,&client);
     ioDrop(dev);
     if (result || !client) return result?result:-4;
-    for(unsigned i=0;i<33;i++) {
+    for(unsigned i=0;i<53;i++) {
         if(i) usleep(250000);
         n24_wipe(out,sizeof(*out));
         size_t size=sizeof(*out);

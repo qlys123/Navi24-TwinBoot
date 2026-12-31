@@ -190,7 +190,7 @@ namespace TwinBoot {
         Expect(snap.Ready&&snap.Valid==1&&snap.Confirmed==1&&snap.Radio==1&&snap.Mirrors==4&&snap.CPorts==2,"one direct xHCI controller, confirmed internal radio and two paired sockets");
         Expect(snap.Proposed.Select(t=>t.Kind).SequenceEqual(new[]{255,3,9,0,3,9}),"internal, paired USB-A, USB-C and USB 2 types");
         Expect(decoded.AudioId==3&&decoded.Map&&decoded.Bt&&decoded.Wifi&&!decoded.VirtualMap&&!decoded.Debug,"automatic three-jack audio and non-debug defaults");
-        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B17/")&&stamp.Length<128,"bounded settings without raw identifiers");
+        Expect(!stamp.Contains(Id)&&!stamp.Contains("0BDA:8922")&&stamp.StartsWith("B18/")&&stamp.Length<128,"bounded settings without raw identifiers");
         foreach(var id in BoardFit.Layouts(hw)){
             fit.AudioId=id;Expect(BoardFit.Decode(fit.Encode(hw,snap),hw,snap).AudioId==id,"audio selection "+id);
         }
@@ -201,7 +201,7 @@ namespace TwinBoot {
         other.Devices.Clear();
         Expect(!BoardFit.Auto(other,null).Wifi&&!BoardFit.Auto(other,null).Bt&&BoardFit.Auto(other,null).AudioId==0,"unknown peripherals not injected");
         Bad(()=>BoardFit.Decode(stamp,other,null),"settings from another hardware inventory refused");
-        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B17/","B13/"),stamp.Replace("B17/","B14/"),stamp.Replace("B17/","B15/"),stamp.Replace("B17/","B16/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
+        foreach(string bad in new[]{null,"",stamp+"\n",stamp+"/x",stamp.Replace("B18/","B13/"),stamp.Replace("B18/","B14/"),stamp.Replace("B18/","B15/"),stamp.Replace("B18/","B16/"),stamp.Replace("B18/","B17/"),stamp.Replace("/3/","/03/"),stamp.Replace("/3/","/99/"),stamp.Substring(0,8)+"7"+stamp.Substring(9),stamp.Substring(0,stamp.Length-1)+"z",stamp.Replace("/3/","/../")})
             Bad(()=>BoardFit.Decode(bad,hw,snap),"invalid settings");
         foreach(bool includeBt in new[]{false,true})foreach(bool includeWifi in new[]{false,true})foreach(bool sound in new[]{false,true}){
             string preview=DriverRules.Preview(hw,true,sound?3:0,sound?69:0,true,includeBt,includeWifi);
@@ -224,12 +224,25 @@ namespace TwinBoot {
             Expect(!BoardFit.CanBt(repeated)&&repeated.Wifi==!pci,"identical device names before normalization");
         }
         var cached=Util.Fresh(path,"Config");
+        string prior17=Util.Fresh(path,"Before18");
+        Util.Save(Path.Combine(prior17,"Board-17.txt"),Util.Utf8.GetBytes(stamp.Replace("B18/","B17/")));
+        Bad(()=>BoardFit.Load(prior17,hw,snap),"reject a prior release's radio binding");
         string prior16=Util.Fresh(path,"Before17");
-        Util.Save(Path.Combine(prior16,"Board-16.txt"),Util.Utf8.GetBytes(stamp.Replace("B17/","B16/")));
+        Util.Save(Path.Combine(prior16,"Board-16.txt"),Util.Utf8.GetBytes(stamp.Replace("B18/","B16/")));
         Bad(()=>BoardFit.Load(prior16,hw,snap),"1.6 settings never re-used for new drivers");
         string otherTask=Util.Fresh(path,"PriorTask");
-        Util.Save(Path.Combine(otherTask,"Board-15.txt"),Util.Utf8.GetBytes(stamp.Replace("B17/","B15/")));
+        Util.Save(Path.Combine(otherTask,"Board-15.txt"),Util.Utf8.GetBytes(stamp.Replace("B18/","B15/")));
         Bad(()=>BoardFit.Load(otherTask,hw,snap),"previous version task not overwritten");
+        for(int rev=13;rev<=17;rev++){
+            string occupied=Util.Fresh(path,"Legacy"+rev);
+            string priorPath=Path.Combine(occupied,"Board-"+rev+".txt");
+            Directory.CreateDirectory(priorPath);
+            Bad(()=>BoardFit.Load(occupied,hw,snap),"legacy directory refused "+rev);
+            string mixed=Util.Fresh(path,"Mixed"+rev);
+            Util.Save(Path.Combine(mixed,BoardFit.Settings),Util.Utf8.GetBytes(stamp));
+            Util.Save(Path.Combine(mixed,"Board-"+rev+".txt"),Util.Utf8.GetBytes(stamp.Replace("B18/","B"+rev+"/")));
+            Bad(()=>BoardFit.Load(mixed,hw,snap),"mixed versions refused "+rev);
+        }
         Expect(!BoardFit.Load(cached,hw,snap).Locked,"empty cache available for new choices");
         Util.Save(Path.Combine(cached,BoardFit.Settings),Util.Utf8.GetBytes(stamp));
         var locked=BoardFit.Load(cached,hw,snap);Expect(locked.Locked&&locked.Stamp==stamp,"verified choices retained during resume");

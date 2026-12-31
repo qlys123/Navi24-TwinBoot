@@ -48,7 +48,7 @@ namespace TwinBoot {
             Util.Require(list.Contains("N24Zen.kext")== (group=="N24Z")&&list.Contains("N24ALC.kext")== (o.UseSound&&ownAudio)&&
                 list.Contains("AppleALC.kext")== (o.UseSound&&!ownAudio)&&args.Split(' ').Contains("alcid="+o.Layout)==o.UseSound,"audio layout");
             Util.Require(list.Contains(DriverRules.BtFor(group)+".kext")==radio&&list.Contains("N24BT.kext")==(radio&&(group=="N24J"||group=="N24U"||group=="N24Z"))&&list.Contains("AirportRTW.kext")==(wire&&!DriverRules.IsAir(group))&&list.Contains("N24Air.kext")==DriverRules.IsAir(group),"radio dependency grouping");
-            Util.Require(list.Contains("N24Radeon.kext")== (group=="N24X"||group=="N24Z")&&list.Count(s=>new[]{"HackbookRadeon.kext","N24Radeon.kext","WhateverGreen.kext"}.Contains(s))==1,"GPU variants");
+            Util.Require(list.Contains("N24Radeon.kext")== (group=="N24X"||group=="N24U"||group=="N24Z")&&list.Count(s=>new[]{"HackbookRadeon.kext","N24Radeon.kext","WhateverGreen.kext"}.Contains(s))==1,"GPU variants");
             string plist=Path.Combine(root,PortMap.Item);Util.Require(list.Contains("B550Ports.kext")==map&&File.Exists(plist)==map,"map/fallback");
             if(map){var data=File.ReadAllBytes(plist);PortMap.Check(data);usb++;}
             string mode=group;
@@ -62,6 +62,7 @@ namespace TwinBoot {
                 list.Contains("AMDZenPM.kext")== (mode=="N24P")&&list.Contains("AMDZenSMC.kext")== (mode=="N24P"),"telemetry isolated");
             Util.Require(args.Contains(" rtbtidle=0")== (mode=="N24J")&&(mode!="N24J"||(radio&&!wire&&!o.HidTrial)),"radio idle test");
             Util.Require(args.Contains(" -novht -noht40")== (mode=="N24Y")&&(mode!="N24Y"||(!radio&&wire)),"WLAN constraints");
+            Util.Require(args.Split(' ').Count(s=>s=="-n24btshare")== ((mode=="N24U" || (mode=="N24Z"&&o.Radio))?1:0),"shared antenna requires both drivers");
             Util.Require(args.Split(' ').Contains("-nohe")== (mode=="N24Q")&&(!DriverRules.IsAir(mode)||(wire&&radio==(mode=="N24U"||(mode=="N24Z"&&o.Radio))&&trial==(mode!="N24I"))),"air isolation");
             Util.Require(mode!="N24N"||(wire&&!radio&&!list.Contains("BlueToolFixup.kext")),"wireless without BT");
             if(mode=="OC"){normal=o;gate=new ProfileGate(o.LanPath);}

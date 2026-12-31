@@ -20,9 +20,11 @@ def run(cmd,cwd=out,timeout=180):
     subprocess.run(cmd,cwd=cwd,timeout=timeout,check=True)
 jobs = [
     'input/tests/KeyboardSim.c','input/tests/MouseSim.c',
-    'tests/SelectorCases.c','tests/BootMouseCases.c',
-    'wireless/tests/AirSim.cpp','wireless/tests/TxSim.cpp',
+    'tests/SelectorCases.c','tests/BootMouseCases.c','tests/TransferCases.c','tests/PresentCases.c',
+    'wireless/tests/AirSim.cpp','wireless/tests/TxSim.cpp','wireless/tests/CoexSim.cpp',
+    'wireless/tests/SurveySim.cpp','wireless/tests/PortCases.c',
     'wireless/tests/PowerSim.cpp','bluetooth/tests/BtSim.cpp',
+    'bluetooth/tests/BtEvents.cpp','bluetooth/tests/BtVersion.cpp',
     'ethernet/tests/LinkSim.cpp','audio/tests/AudioSim.cpp',
     'processor/tests/PowerMeter.cpp']
 for test in jobs:
@@ -53,7 +55,7 @@ if args.radeon:
     run([zig,'c++','-target','x86_64-windows-gnu','-std=c++17','-O1',
          '-UNDEBUG','-Itest','-I.','GpuMatrix.cpp','-o',binary],folder,300)
     run([binary,'lifetime'],fixtures)
-    for kind in ('revisions','mixed','absent','unknown','different-vendor','orders'):
+    for kind in ('revisions','mixed','absent','unknown','different-vendor','topology','missing','positive','orders'):
         for platform in ('system','recovery'):
             print('Case',platform,kind,flush=True)
             run([binary,platform,kind],fixtures)

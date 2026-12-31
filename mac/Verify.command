@@ -35,7 +35,7 @@ case "$mode" in
  quick) printf '快速体检只读取设备状态，跳过原生解码和 GPU 计算。\n';;
  video) printf '本次将测试视频解码，跳过 Metal 计算。请先保存工作。\n';;
  loop) printf '每项最多重建 60 次解码会话，出现失败即结束该路径。固定色条样本，不测试帧率或实际影片。请先保存工作。\n';;
- full) printf '本次先检查硬件，再测解码、Metal 计算和离屏绘制。请先保存工作，实验显卡驱动可能黑屏或重启。\n';;
+ full) printf '本次先检查硬件，再测解码、Metal 计算、离屏绘制、显存传输和屏幕呈现。请勿遮挡测试窗口。请先保存工作，实验显卡驱动可能黑屏或重启。\n';;
 esac
 printf '报告仅写到本机桌面，不收集设备序列号、Wi-Fi 名称、配对设备名或 MAC 地址。\n'
 runprobe() {
@@ -69,6 +69,9 @@ runprobe() {
             return (s=="ready"?"ready":(s=="not loaded"?"waiting":(s=="nothing to do"?"unchanged":(s=="not needed"?"skipped":"other"))))
         }
         /<class (HackbookRadeon|N24Radeon)[, >]/{found++}
+        /"N24Verified" = ([0-9]|1[0-5])[[:space:]]*$/ {nx++;verified=$NF}
+        /"N24Regions" = [0-9]+[[:space:]]*$/ {ny++;if(length($NF)<=4)regions=$NF}
+        /"N24DisplayBuild" = [0-4][[:space:]]*$/ {nz++;displayBuild=$NF}
         /"N24Selection" = [1-5][[:space:]]*$/ {ns++;selection=$NF}
         /"N24Ready" = ([0-9]|1[0-5])[[:space:]]*$/ {nr++;ready=$NF}
         /"N24Callbacks" = ([0-9]|1[0-5])[[:space:]]*$/ {nc++;calls=$NF}
@@ -82,6 +85,9 @@ runprobe() {
         END{
             print "HBRService=" (found==1?"present":(found?"multiple":"unconfirmed"))
             if(found!=1)exit
+            if(nx==1)print "N24Verified=" verified
+            if(ny==1 && length(regions))print "N24Regions=" regions
+            if(nz==1)print "N24DisplayBuild=" displayBuild
             if(ns==1)print "N24Selection=" selection
             if(nr==1)print "N24Ready=" ready
             if(nc==1)print "N24Callbacks=" calls
@@ -98,25 +104,39 @@ runprobe() {
     printf 'AudioEngines='; /usr/sbin/ioreg -r -c IOAudioEngine -d 1 | /usr/bin/grep -c 'class '
     printf 'USB 设备节点数    '; /usr/sbin/ioreg -p IOUSB -w0 | /usr/bin/grep -c '<class IOUSBHostDevice'
     printf '内置蓝牙或无线控制器    \n'
-    /usr/sbin/ioreg -r -c IOUSBHostDevice -l -d 1 2>/dev/null | /usr/bin/awk '
-        function emit(){if((v==3034&&(p==35106||p==55586||p==55587))||(v==5075&&(p==13846||p==13847))||(v==1161&&p==57648))printf "USB %04X:%04X\n",v,p}
-        /<class IOUSBHostDevice/{emit();v=0;p=0}
-        /"N24BTResult" = "(verified|unconfirmed)"[[:space:]]*$/ {print "N24BTResult=" ($NF=="\"verified\""?"verified":"unconfirmed")}
-        /"idVendor" =/{v=$NF+0}
-        /"idProduct" =/{p=$NF+0}
-        END{emit()}'
+    /usr/sbin/ioreg -r -c IOUSBHostDevice -l -d 1 2>/dev/null |
+        /usr/bin/awk -v mode=btcheck -f "$home/N24/Desk/Observe.awk"
+    btstate(){
+    local data total state count
+    data=$(/usr/sbin/system_profiler -timeout 8 -json SPBluetoothDataType 2>/dev/null) || return 0
+    # Do not pass raw JSON via the process argument list or a disk file.
+    total=$(printf '%s' "$data" | /usr/bin/plutil -extract SPBluetoothDataType raw -expect array -o - -) || return 0
+    [ "$total" = 1 ] || return 0
+    state=$(printf '%s' "$data" | /usr/bin/plutil -extract SPBluetoothDataType.0.controller_properties.controller_state raw -expect string -o - -) || return 0
+    case "$state" in
+        attrib_on)
+            echo 'BTState=on'
+            count=$(printf '%s' "$data" | /usr/bin/plutil -extract SPBluetoothDataType.0.device_connected raw -expect array -o - -) || return 0
+            [[ "$count" =~ ^(0|[1-9][0-9]?)$ ]] && printf 'BTConnected=%s\n' "$count";;
+        attrib_off) echo 'BTState=off';;
+    esac
+}
+    state=$(btstate 2>/dev/null) || state=""
+    if [ -n "$state" ];then printf '%s\n' "$state"
+    else
     /usr/sbin/system_profiler -timeout 12 SPBluetoothDataType 2>/dev/null | /usr/bin/awk '
       /^[[:space:]]*Bluetooth Controller:/ {ctrl=1;next}
       /^[[:space:]]*(Connected|Not Connected|Devices|Services):/ {ctrl=0}
       ctrl && /^[[:space:]]*State:[[:space:]]*On[[:space:]]*$/ {print "BTState=on";ctrl=0}
       ctrl && /^[[:space:]]*State:[[:space:]]*Off[[:space:]]*$/ {print "BTState=off";ctrl=0}'
+    fi
     printf '\n网络接口与链路（不主动联网）\n'
     air=""
     if [ -f "$home/N24/Desk/Observe.awk" ] && [ ! -L "$home/N24/Desk/Observe.awk" ];then
         air=$(set -o pipefail; /usr/sbin/ioreg -r -c N24AirController -l -d 2 -w 0 2>/dev/null |
             /usr/bin/awk -v mode=air -f "$home/N24/Desk/Observe.awk") || air=""
     fi
-    printf '%s\n' "$air" | /usr/bin/awk '/^AirState=([0-9]|10|11)$/{print}'
+    printf '%s\n' "$air" | /usr/bin/awk '/^AirState=([0-9]|10|11)$/ || /^AirShare=[0-5]$/ || /^AirSurvey=[0-9]+$/{print}'
     airname=$(printf '%s\n' "$air" | /usr/bin/awk -F= '/^AirIf=en[0-9]+$/&&length($0)<=12{print $2}')
     /usr/sbin/networksetup -listallhardwareports 2>/dev/null | /usr/bin/awk -v air="$airname" '
       /^Hardware Port:/ {kind=($0~/Wi-Fi/?"Wi-Fi":($0~/Ethernet/?"Ethernet":"other"))
@@ -140,6 +160,7 @@ runprobe() {
 } 2>/dev/null | /usr/bin/tee "$report" || exit 1
 /bin/cp "$home/N24/Checklist.txt" "$folder/Checklist.txt" 2>/dev/null || :
 summary() { /usr/bin/awk -f "$home/N24/Summary.awk" "$report"; }
+unique() { [ "$(/usr/bin/grep -Fxc "$1" "$report")" = 1 ]; }
 # Separate pipelines preserve the preceding observations even if a later
 # experimental graphics driver operation stalls. Do not log shell or device IDs.
 if [ "$mode" != quick ] && [ -x "$probe" ]; then
@@ -150,9 +171,20 @@ if [ "$mode" != quick ] && [ -x "$probe" ]; then
     if [ "$mode" = full ]; then
         summary > "$folder/Before-Metal.txt"
         runprobe metal 2>/dev/null | /usr/bin/tee -a "$report" || exit 1
-        if /usr/bin/grep -qx 'ProbeExit_metal=0' "$report" && /usr/bin/grep -qx 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY' "$report";then
+        if unique 'ProbeExit_metal=0' && unique 'MetalCompute=PASS_1002_743F_WITH_ACTIVE_DISPLAY' &&
+            unique 'MetalChecked=8388608 mismatches=0 checksum=0040009472239a00';then
             summary > "$folder/Before-Draw.txt"
             runprobe draw 2>/dev/null | /usr/bin/awk '{print "Draw." $0}' | /usr/bin/tee -a "$report" || exit 1
+            if unique 'Draw.ProbeExit_draw=0' && unique 'Draw.RenderResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY' &&
+                unique 'Draw.RenderChecked=921600 frames=4 pixels=640x360 rgba8=1 mismatches=0 checksum=af177b2b8e726400';then
+                summary > "$folder/Before-Transfer.txt"
+                runprobe transfer 2>/dev/null | /usr/bin/awk '{print "Transfer." $0}' | /usr/bin/tee -a "$report" || exit 1
+                if unique 'Transfer.ProbeExit_transfer=0' && unique 'Transfer.TransferResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY' &&
+                    unique 'Transfer.TransferChecked=50331648 queues=2 rounds=6 private=1 guards=ok mismatches=0 checksum=005ffff854e00000';then
+                    summary > "$folder/Before-Present.txt"
+                    runprobe present 2>/dev/null | /usr/bin/awk '{print "Present." $0}' | /usr/bin/tee -a "$report" || exit 1
+                fi
+            fi
         fi
     fi
 fi

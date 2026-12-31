@@ -23,7 +23,7 @@ namespace TwinBoot {
             var shell=new Wizard();
             if(!String.IsNullOrEmpty(start)&&args.Length==2&&args[0]=="--prepare" &&
                 String.Equals(Path.GetFullPath(args[1]).TrimEnd('\\'),Directory.GetParent(Wizard.Base.TrimEnd('\\')).FullName,StringComparison.OrdinalIgnoreCase) &&
-                start=="1.7.0") shell.Window.ContentRendered+=shell.Begin;
+                start=="1.8.0") shell.Window.ContentRendered+=shell.Begin;
             return app.Run(shell.Window);
         } catch(Exception ex) {
             MessageBox.Show(Util.SafeError(ex),"双盘引导助手",MessageBoxButton.OK,MessageBoxImage.Error);
@@ -217,7 +217,7 @@ namespace TwinBoot {
                 sys?"断点检查使用固定摘要及 Apple 签名。官方旧版资源若下架，可改用相同版本的合法原件。":"";
             L("MapHint").Text=o.Map?"按实际插座类型逐个保存。每个控制器最多选 15 个逻辑端口，内部蓝牙选 255。":
                 "用采集器逐个测试 USB 2 和 USB 3 插头。未选择实测映射时不注入虚构端口。";
-            L("RadioHint").Text=(o.Radio?"T / R 蓝牙，J 试 N24BT。":"未启用蓝牙。")+(o.Wireless?o.Radio?"O 无线助手，U 加蓝牙，Z 组合。":"I / O 无线助手，Q 关 AX，Z 组合。":"未启用 Wi-Fi。")+(o.UseSound?"C / L 试备用布局 "+BoardFit.Alternate(hw,o.Layout)+"。":"");
+            L("RadioHint").Text=(o.Radio?"T / R 蓝牙，J 试 N24BT。":"未启用蓝牙。")+(o.Wireless?o.Radio?"I 单测无线，U 联用单卡和蓝牙，Z 全组合。":"I / O 无线助手，Q 关 AX，Z 组合。":"未启用 Wi-Fi。")+(o.UseSound?"C / L 试备用布局 "+BoardFit.Alternate(hw,o.Layout)+"。":"");
             string where=o.Destination;
             L("Plan").Text=Maker.Names[o.Mode]+"   ·   "+Maker.Builds[o.Mode]+"   ·   默认 "+o.Profile+"\n"+
                 (hw==null?"固定目标":hw.Pair?"已读取双盘信息":"实机双盘待复核")+"    /    A B S M"+(o.UseSound?" C L":"")+(o.Radio?" T R J":"")+(o.Wireless?" I O Q Z":"")+" 等"+

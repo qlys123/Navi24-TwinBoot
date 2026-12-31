@@ -1,4 +1,4 @@
-"""GPL-2.0-or-later. N24Air 2026-12-30 changes for AirportRTW V2.3.3.
+"""GPL-2.0-or-later. N24Air 2026-12-31 changes for AirportRTW V2.3.3.
 The verified archive is the source of truth for line-based transformations.
 No examples, user client, profile, prebuilt library or bundled password is used.
 """
@@ -17,7 +17,7 @@ def adapt(archive,target):
     def save(name,rows):
         text="\n".join(rows)+"\n"
         text=text.replace("RTWEthernetController","N24AirController").replace('"N24AirController.hpp"','"RTWEthernetController.hpp"')
-        raw=("// N24Air adaptation 2026-12-30. See wireless/patch.py for changes.\n"+text).encode()
+        raw=("// N24Air adaptation 2026-12-31. See wireless/patch.py for changes.\n"+text).encode()
         file=target/name
         if not file.exists() or file.read_bytes()!=raw:file.write_bytes(raw)
     def change(name,edits):
@@ -26,7 +26,8 @@ def adapt(archive,target):
             if not 1<=lo<=hi<=len(rows):raise ValueError(name)
             rows[lo-1:hi]=body.splitlines()
         save(name,rows)
-    for filename in ("AirControl.inc","AirPower.inc","AirLifetime.inc","AirLink.h","AirMenu.h","AirBrowse.inc","AirClient.inc","AirTx.inc","AirResume.inc","AirTimers.inc"):
+    for filename in ("AirControl.inc","AirPower.inc","AirLifetime.inc","AirLink.h","AirMenu.h","AirBrowse.inc","AirClient.inc","AirTx.inc","AirResume.inc","AirTimers.inc","AirCoex.h",
+                     "AirSurvey.h","AirChannel.inc","AirScan.inc","AirRecover.inc","AirSurveyReport.inc","AirDispatch.inc"):
         p=target/"rtw"/filename
         data=(here/"driver"/filename).read_bytes().replace(b"\r\n",b"\n")
         if not p.exists() or p.read_bytes()!=data:p.write_bytes(data)
@@ -126,7 +127,101 @@ def adapt(archive,target):
     inner_attr=nullptr;''')])
     save("rtw/pm.cpp",get("rtw/pm.cpp")[:22]+['#include "AirPower.inc"'])
     core="rtw/hal_rtw89/RTWCore89.cpp"
+    changes="rtw/hal_rtw89/driver/"
+    change(changes+"core.h",[
+        (3309,3309,'#include "../../AirCoex.h"\nstruct rtw89_btc {'),
+        (3336,3336,'    struct n24_coex n24;\n};')])
+    coex=changes+"coex.c"
+    change(coex,[
+        (7408,7408,'    flags |= ((u32)btc->n24.mode << 8);\n'+get(coex)[7407]),
+        (7416,7416,'''/* The attach thread sets this before the first interface power-up. */
+void n24_air_configure(void *device, unsigned requested)
+{
+    struct rtw89_dev *d=device;
+    if (d) d->btc.n24.requested=!!requested;
+}
+'''+get(coex)[7415]),
+        (7431,7431,'    status_change=n24_coex_sample(&btc->n24,val);\n'+get(coex)[7430]),
+        (7643,7643,'    if (n24_coex_exclusive(&btc->n24,cx->bt.enable.now,cx->other.type)) {'),
+        (7805,7805,'''    n24_coex_start(&btc->n24,chip->chip_id==RTL8922A,
+        mode==BTC_MODE_NORMAL && chip->scbd,!!rtwdev->efuse.rfe_type,
+        btc->ant_type==BTC_ANT_SHARED);
+'''+get(coex)[7804])])
+    bridge="rtw/hal_rtw89/Rtw89LinuxBridge.cpp"
+    change(bridge[:-3]+"hpp",[
+        (174,174,'unsigned n24Visit(Rtw89LinuxContext *,unsigned);')])
+    change(bridge,[
+        (1199,1216,'#include "../AirSurvey.h"\n#include "../AirChannel.inc"'),
+        (1226,1226,'    if (!hw || !vif || n24BandRule(target,channel)==N24_SKIP)'),
+        (1323,1323,'        context->scanning=rtw88_is_scanning();'),
+        (1325,1325,'    if (!context->scanning) applyReceiveFilter(context,false);\n}'),
+        (1339,1339,'        context->scanning=rtw88_is_scanning();')])
+    change(core[:-3]+"hpp",[
+        (15,15,'#include "../AirSurvey.h"'),
+        (106,106,get(core[:-3]+"hpp")[105]+'''
+    UInt64 n24AtStart {0};
+    unsigned n24Flags {0},n24Published {~0u};''')])
     change(core,[
+        (542,542,get(core)[541]+' 144,'),
+        (619,619,'#include "../AirSurveyReport.inc"\n'+get(core)[618]),
+        (886,886,'''        owner->sc.sc_ic.ic_state != IEEE80211_S_SCAN ||
+        !(owner->sc.sc_flags&RTW89_FLAG_SCANNING) || !owner->sc.sc_ic.ic_bss ||
+        !owner->sc.sc_ic.ic_bss->ni_chan ||
+        owner->sc.sc_ic.ic_bss->ni_chan==IEEE80211_CHAN_ANYC)'''),
+        (907,907,'''    if (!owner->sc.sc_ic.ic_bss || !owner->sc.sc_ic.ic_des_esslen) return;
+    if (owner->sc.sc_ic.ic_state==IEEE80211_S_SCAN &&
+        (owner->sc.sc_flags&RTW89_FLAG_SCANNING) &&
+        rtw89LinuxIsScanning(&owner->linuxContext)) {
+        ieee80211_begin_scan(&owner->sc.sc_ic.ic_if);
+    } else ieee80211_new_state(&owner->sc.sc_ic,IEEE80211_S_SCAN,-1);'''),
+        (1224,1224,'''    if (!ic || !ic->ic_bss) return ENXIO;
+'''+get(core)[1223]),
+        (1247,1247,'''        if (previous==IEEE80211_S_INIT) {
+            owner->n24AtStart=__atomic_load_n(&owner->beaconProbeCount,__ATOMIC_RELAXED);
+            owner->n24Flags=0;
+        }
+        if (!owner->linuxContext.scanning)
+            rtw89LinuxScanBegin(&owner->linuxContext);
+        if (!owner->linuxContext.scanning ||
+            !rtw89LinuxIsScanning(&owner->linuxContext)) {
+            owner->n24Flags|=N24_SCAN_HAL;
+            return EIO;
+        }
+        owner->n24Flags|=N24_SCAN_OPEN;'''),
+        (1252,1267,'#include "../AirScan.inc"'),
+        (1279,1286,'''            // Software scan completion is synchronous. Never access
+            // association hardware when the HAL still owns the scan.
+            if (rtw89LinuxIsScanning(&owner->linuxContext)) {
+                owner->n24Flags|=N24_SCAN_HAL;
+                sc->sc_flags|=RTW89_FLAG_SCANNING;
+                if (owner->scanDwellTimer) owner->scanDwellTimer->setTimeoutMS(180);
+                return EBUSY;
+            }
+            IOSleep(500);'''),
+        (1293,1293,'        if (!node || !node->ni_chan || node->ni_chan==IEEE80211_CHAN_ANYC) {'),
+        (1295,1296,'#include "../AirRecover.inc"'),
+        (1305,1306,'#include "../AirRecover.inc"'),
+        (1322,1322,'        if (!node || !node->ni_chan || node->ni_chan==IEEE80211_CHAN_ANYC)'),
+        (1366,1367,'#include "../AirRecover.inc"'),
+        (1376,1376,'#include "../AirDispatch.inc"'),
+        (1401,1402,'#include "../AirRecover.inc"'),
+        (1404,1404,'''        if (visit && ic->ic_state==IEEE80211_S_SCAN) {
+            owner->n24Flags|=N24_SCAN_HAL;
+            owner->scanDwellTimer->setTimeoutMS(160);
+        }
+        return result;'''),
+        (1424,1425,'''    if (visit && ic->ic_state==IEEE80211_S_SCAN)
+        owner->scanDwellTimer->setTimeoutMS(n24_dwell(step,ic->ic_flags&IEEE80211_F_ASCAN));'''),
+        (10,10,'extern "C" void n24_air_configure(void *, unsigned);'),
+        (112,112,'''    {
+        int share=0;
+        n24_air_configure(linuxContext.device,
+            PE_parse_boot_argn("-n24btshare",&share,sizeof(share)));
+    }
+'''+get(core)[111]),
+        (615,615,'''            coexController->setProperty("N24SharePolicy",uint64_t(
+                (__atomic_load_n(&owner->linuxContext.coexState[1],__ATOMIC_RELAXED)>>8)&7),32);
+'''+get(core)[614]),
         (580,580,'    if (!ic->ic_bss || !ic->ic_media.ifm_cur || !ifp->if_snd.queue) {'),
         (606,606,'#include "../AirTimers.inc"\n'+get(core)[605]),
         (990,1000,'#include "../AirResume.inc"'),

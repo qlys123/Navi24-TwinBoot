@@ -31,6 +31,31 @@ function route_stat(k, family,   x) {
     if(status[x]!="active")return "unknown"
     return ((family==4?ip4[x]:ip6[x])?"address":"noaddress")
 }
+# One row per known USB function in diagnostics. In the panel, emit
+# counts plus a stage only when the result belongs to one target device.
+function radioFinish(    matched) {
+    if(!nodesSeen || nvendor!=1 || nproduct!=1)return
+    matched=(vid==3034&&(pid==35106||pid==55586||pid==55587))||
+            (vid==5075&&(pid==13846||pid==13847))||(vid==1161&&pid==57648)
+    if(!matched)return
+    radios++
+    if(mode=="btcheck")printf "USB %04X:%04X\n",vid,pid
+    if(nstage!=1 || nresult!=1 || !length(stage) || !length(result))return
+    if((stage==12)!=(result=="verified") || (stage==13)!=(result=="resident"))return
+    validBT++
+    safeStage=stage
+    safeResult=result
+}
+mode=="btcheck" || mode=="btpanel" {
+    if(/<class IOUSBHostDevice([,> ]|$)/){
+        radioFinish()
+        nodesSeen++;nvendor=nproduct=nstage=nresult=vid=pid=0;stage=result=""
+    } else if(/"idVendor"[[:space:]]*=/) {nvendor++;if($NF~/^[0-9]+$/&&length($NF)<=5)vid=$NF+0}
+    else if(/"idProduct"[[:space:]]*=/) {nproduct++;if($NF~/^[0-9]+$/&&length($NF)<=5)pid=$NF+0}
+    else if(/"N24BTStage"[[:space:]]*=/) {nstage++;if($NF~/^([1-9]|1[0-3])$/)stage=$NF+0}
+    else if(/"N24BTResult"[[:space:]]*=/) {nresult++;if($NF~/^"(verified|unconfirmed|resident)"$/)result=substr($NF,2,length($NF)-2)}
+    next
+}
 /^#N24:(air|ports|links|route4|route6|dns|power|radio|audio|assert|usb|display|ethernet)$/ {
     part=substr($0,6);k=dev=""
     next
@@ -49,6 +74,12 @@ mode=="air" {
     } else if(controller && /"N24State"[[:space:]]*=/){
         statusFields++
         if($NF~/^([0-9]|10|11)$/)airCode=$NF+0
+    } else if(controller && /"N24Survey"[[:space:]]*=/){
+        surveyFields++
+        if($NF~/^[0-9]+$/ && length($NF)<=3 && $NF+0<=127)survey=$NF+0
+    } else if(controller && /"N24SharePolicy"[[:space:]]*=/){
+        shareFields++
+        if($NF~/^[0-5]$/)share=$NF+0
     } else if(child && /"BSD Name"[[:space:]]*=/){
         bsdFields++
         if($NF~/^"en[0-9]+"$/ && length($NF)<=8)airDevice=substr($NF,2,length($NF)-2)
@@ -56,6 +87,8 @@ mode=="air" {
     next
 }
 part=="air" {
+    if(/^AirShare=[0-5]$/){shareMode=substr($0,10);nshare++}
+    if(/^AirSurvey=[0-9]+$/&&length($0)<=13 && substr($0,11)+0<=127){scanValue=substr($0,11);nscan++}
     if(/^AirIf=en[0-9]+$/ && length($0)<=12){airName=substr($0,7);airIfCount++}
     if(/^AirState=([0-9]|10|11)$/){airStatus=substr($0,10);airStateCount++}
     next
@@ -115,6 +148,7 @@ part=="audio" && /^(out|in)=(builtin|hdmi|displayport|bluetooth|ble|usb|pci|aggr
     split($0,values,"=");a[values[1]]=values[2];count[values[1]]++;next
 }
 part=="ethernet" && /^Builtin=(yes|no)$/ {builtin=substr($0,9);builtN++;next}
+part=="usb" && /^BTStep=([1-9]|1[0-3])$/ {stepValue=substr($0,8);nstep++;next}
 part=="usb" && /^USB=[0-9][0-9]?[0-9]?$/ {nodes=substr($0,5);usbN++;next}
 part=="usb" && /^Radio=[0-9][0-9]?$/ {radioUSB=substr($0,7);usbR++;next}
 part=="display" && /^Screens=[0-9][0-9]?$/ {screens=substr($0,9);displayN++;next}
@@ -126,9 +160,20 @@ part=="assert" {
 }
 function emitFlag(key,title){print title "=" (flagN[key]==1?flag[key]:"?")}
 END {
+    if(mode=="btcheck" || mode=="btpanel"){
+        radioFinish()
+        if(mode=="btpanel" && nodesSeen)print "USB=" nodesSeen "\nRadio=" (radios+0)
+        if(radios==1 && validBT==1){
+            if(mode=="btcheck")print "N24BTStage=" safeStage "\nN24BTResult=" safeResult
+            else print "BTStep=" safeStage
+        }
+        exit
+    }
     if(mode=="air"){
         if(airCount==1 && apiFields==1 && api && statusFields==1 && length(airCode)){
             print "AirState=" airCode
+            if(shareFields==1 && length(share))print "AirShare=" share
+            if(surveyFields==1 && length(survey))print "AirSurvey=" survey
             if(children==1 && bsdFields==1 && length(airDevice))print "AirIf=" airDevice
         }
         exit
@@ -174,7 +219,12 @@ END {
     print "dns=" (dns?"listed":"?")
     print "internal=" (builtN==1 && !("en0" in dup) && ("en0" in port)?builtin:"?")
     print "primaryKind=" (!("en0" in dup) && ("en0" in port)?port["en0"]:"?")
-    if(airStateCount==1)print "airState=" airStatus
+    if(airStateCount==1){
+        print "airState=" airStatus
+        if(nshare==1)print "airShare=" shareMode
+        if(nscan==1)print "airSurvey=" scanValue
+    }
+    if(usbR==1 && radioUSB+0==1 && nstep==1)print "btStep=" stepValue
     print "radio=" (radioN==1?radio:"?")
     print "bt=" (btN==1?bt:"?")
     print "paired=" (btN==1&&bt=="on"&&pairN==1?paired+0:"?")

@@ -1,8 +1,17 @@
 # RX 6500 XT 的加载顺序与实机判断
 
-下文保留 [v1.6.0 对上游驱动的验证记录](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.6.0)。1.7 的 B 仍使用该显卡驱动，X 和 Z 使用新的 N24Radeon，另见[源码、设备选择与验证方法](Drivers.md)。两者都需要目标 RX 6500 XT 实测。
+**1.8.0 实卡验收**　X、U、Z 使用 N24Radeon 1.1.0。B 使用 [HackbookRadeon 0.2.2](https://github.com/aalmamunsikder/hackbook-radeon/releases/tag/v0.2.2)。两条路径独立，对照时用相同接口、显示器和 BIOS 设置。硬件是否正常工作仍须实机验证。
 
-**结论**　2026 年 12 月 30 日在 Windows 上运行 208 组顺序模拟。固定系统样本与模拟修订号后，改变加载顺序或服务出现时机，最后的内存结果及六项设备属性都一致。另有 15 项报告解析测试通过。**目标机的画面、加速和稳定性仍待实机验证。**
+| 环节 | 本版处理 | 判断方法 |
+| --- | --- | --- |
+| AMD 图形库 | 检查 GC 10.3.5、SDMA 5.2.5 和一套着色器资源，独立保存 Navi 24 初始值。 | 完整系统检查图形库、图形加速器与帧缓冲。恢复环境可能仅提供帧缓冲。 |
+| 显示 | 对照 [Linux DCN 3.0.3](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/display/dc/resource/dcn303/dcn303_resource.c) 保留两路 PLL 和独立 DP 源，停用另外三路构造。调整 DPP、OTG、DSC 数量。 | 先单屏直连 HDMI，再分别冷启动试 DP。记录进入桌面、分辨率切换及唤醒情况。 |
+| 时序 | 参照 [DCN 3.0.3 的带宽模型](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/display/dc/dml/dcn303/dcn303_fpu.c) 调整自刷新退出和进入退出的默认值为 35.5 与 40 微秒。保留板卡数据覆盖路径。 | 各做一次长时间空闲、显示器休眠和系统睡眠测试。 |
+| 桌面检查 | 按 G 或在完整体检中检查计算、离屏绘制、显存往返和可见窗口。 | 每一步都在独立进程中重新确认唯一的 743F GPU、有效输出和虚拟化提示。前一项不通过就不进入下一项。 |
+
+`N24Verified` 是本版已核对的组件位标记，完整系统期望 7，只有显示组件的恢复样本为 4。`N24Regions` 是本批次记录的范围计数。它们和驱动是否加载都不能代替 Metal 实测。VCN 视频硬解、持续帧率及多屏稳定性须另行判断。
+
+本版在两份本机样本副本上完成 192 + 16 组加载顺序模拟，核对最终字节与 14 项状态。另有 58 组修改过的输入或错误状态被拒绝。仅验证了离线路径。后文保留 [v1.6.0 上游驱动的测试](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.6.0)，两套计数独立。
 
 ## 实机怎样判断
 
@@ -14,7 +23,9 @@
 | 在恢复环境看到 Apple 安装器 | 安装环境可以显示 | 是否安装完成并进入 MacLab 桌面 |
 | 设备助手按 Z 显示扩展已加载 | 系统报告扩展和版本 | 设备服务是否匹配 743F、三个图形组件状态、显示器是否直接连到独显 |
 | 桌面体检的快速报告显示三个组件就绪 | 设备服务报告库、图形和显示组件都已准备 | 本次是否有真实的 Metal 计算与绘制回读 |
-| 完整体检同时通过 8 轮计算和 4 帧离屏绘制 | 这一次有单卡活动显示关联及计算和像素回读证据 | 冷启动、日常应用、长时间输出、重启、待机与唤醒。需要另测音频和视频 |
+| 完整体检通过 8 轮计算、4 帧离屏绘制、双队列显存回读和 8 帧呈现 | 本次计算结果、921,600 个离屏像素、48 MiB 数据、1,179,648 个窗口像素和呈现时间均经核对 | 冷启动、日常应用、长时间输出、重启、待机与唤醒。需要另测音频和视频 |
+
+双队列显存测试使用 [私有显存](https://developer.apple.com/documentation/metal/copying-data-to-a-private-resource) 和[受管资源同步](https://developer.apple.com/documentation/metal/synchronizing-a-managed-resource-in-macos)，苹果的接口没有保证具体使用哪一个物理引擎。窗口测试仅回读自身的绘制目标。每一帧同时检查可见性、非镜像活动显示、GPU 归属、递增的 drawableID 和非零[呈现时间](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime)。没有截图。请目视确认八根色条逐根亮起。窗口被遮挡也可能导致检测失败。
 
 **操作顺序**　先备份系统和恢复密钥，单屏、网线、有线键鼠。用 B 进入试验驱动。黑屏时关机后以 F12 回到固件，A 可作为基础显示对照，G 或 V 请求 1080p 引导。A 能进桌面时也要单独核对 B。E 同时切换回上游显卡匹配表和旧版有线扩展，因此单凭 E 无法判断哪项改变起作用。异常时仍可用 F12 直接回到原 Windows。详见[中文指南](Guide.txt)。
 

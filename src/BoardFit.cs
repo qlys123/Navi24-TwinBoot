@@ -9,7 +9,7 @@ namespace TwinBoot {
  // These choices never specify a disk, device path, firmware variable, command
  // line or driver location. The worker resolves all IDs again on the target.
  internal sealed class BoardFit {
-    public const string Settings="Board-17.txt";
+    public const string Settings="Board-18.txt";
     public int AudioId;
     public bool Bt,Wifi,Map,VirtualMap,Debug,Rebar,InternalLan;
     public bool Locked;
@@ -82,10 +82,10 @@ namespace TwinBoot {
             (x.StartsWith("USB ")&&Hardware.IsRadio(x.Substring(4)))).OrderBy(x=>x,StringComparer.Ordinal);
         string fingerprint=Util.Sha(Util.Utf8.GetBytes(h.Board+"\n"+h.Revision+"\n"+h.Cpu+"\n"+h.Cards[0].Id+"\n"+
             String.Join("\n",ids)+"\n"+Bit(h.WifiAmbiguous)+Bit(h.BluetoothAmbiguous)+"\n"+(Map?survey.Fingerprint():"no-map")+"\n"+(InternalLan?h.BuiltInPath:"no-lan-tag")));
-        return "B17/"+AudioId.ToString(CultureInfo.InvariantCulture)+"/"+Bit(Bt)+Bit(Wifi)+Bit(Map)+Bit(VirtualMap)+Bit(Debug)+Bit(Rebar)+Bit(InternalLan)+"/"+fingerprint;
+        return "B18/"+AudioId.ToString(CultureInfo.InvariantCulture)+"/"+Bit(Bt)+Bit(Wifi)+Bit(Map)+Bit(VirtualMap)+Bit(Debug)+Bit(Rebar)+Bit(InternalLan)+"/"+fingerprint;
     }
     public static BoardFit Decode(string input,Hardware h,PortSurvey survey){
-        var m=Regex.Match(input??"",@"\AB17/([0-9]{1,2})/([01]{7})/([a-f0-9]{64})\z");
+        var m=Regex.Match(input??"",@"\AB18/([0-9]{1,2})/([01]{7})/([a-f0-9]{64})\z");
         Util.Require(m.Success,"硬件选项格式不符合本版要求。");
         var q=m.Groups[2].Value;
         var v=new BoardFit{AudioId=Int32.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture),Bt=q[0]=='1',Wifi=q[1]=='1',
@@ -95,14 +95,13 @@ namespace TwinBoot {
     }
     public static BoardFit Load(string kit,Hardware h,PortSurvey survey){
         Util.CheckDir(kit);string path=Path.Combine(kit,Settings);Util.NoLink(path);
-        string v16=Path.Combine(kit,"Board-16.txt");Util.NoLink(v16);
-        Util.Require(!File.Exists(v16)&&!Directory.Exists(v16),"检测到 1.6.0 未完成的任务。请用原版启动器继续。");
-        string v15=Path.Combine(kit,"Board-15.txt");Util.NoLink(v15);
-        Util.Require(!File.Exists(v15)&&!Directory.Exists(v15),"检测到 1.5.0 未完成的任务。请继续用原版启动器。");
-        string v14=Path.Combine(kit,"Board-14.txt");Util.NoLink(v14);
-        Util.Require(!File.Exists(v14)&&!Directory.Exists(v14),"检测到 1.4.0 未完成的任务。请继续用原版启动器。");
-        string earlier=Path.Combine(kit,"Board-13.txt");Util.NoLink(earlier);
-        Util.Require(!File.Exists(earlier)&&!Directory.Exists(earlier),"检测到 1.3.0 未完成的任务。请用原版启动器继续，不要混用介质。");
+        // A previous task may contain a different USB topology or radio selection.
+        for(int version=13;version<18;version++){
+            string prior=Path.Combine(kit,"Board-"+version.ToString(CultureInfo.InvariantCulture)+".txt");
+            Util.NoLink(prior);
+            Util.Require(!File.Exists(prior)&&!Directory.Exists(prior),
+                "检测到 1."+(version-10)+".0 未完成的任务。请用原版启动器继续，不要混用介质。");
+        }
         Util.Require(!Directory.Exists(path),"硬件设置的位置被占用，未修改。");
         if(!File.Exists(path))return Auto(h,survey);
         using(var f=Util.Read(path)){

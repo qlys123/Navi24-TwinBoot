@@ -267,7 +267,7 @@ namespace TwinBoot {
             "D   实验显卡，声卡延迟 500 ms","P   实验显卡，CPU 仅监测","N   实验显卡，仅无线不加蓝牙",
             "J   实验显卡，蓝牙不请求空闲挂起","Y   实验显卡，保守无线协商",
             "I   基础显示 + N24Air 无线助手","O   实验显卡 + N24Air 无线助手",
-            "Q   实验显卡 + N24Air 关闭 802.11ax","U   实验显卡 + N24Air 与 N24BT",
+            "Q   实验显卡 + N24Air 关闭 802.11ax","U   N24Radeon + 无线与蓝牙共存",
             "X   N24Radeon 单独测试","Z   组合测试，显卡、无线和匹配的蓝牙及有线"};
         foreach(string label in all)if(item.Modes.Contains(label.Substring(0,1)))Modes.Items.Add(label);
         Modes.SelectedIndex=item.Modes.IndexOf(now[0]);Show("ModesPanel",true);

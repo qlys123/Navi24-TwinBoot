@@ -31,7 +31,7 @@ def source(folder, name, acquire):
         url = row['url']
         if not url.startswith('https://codeload.github.com/'):
             raise ValueError('Source host')
-        req = Request(url, headers={'User-Agent':'Navi24-Source-Check/1.7'})
+        req = Request(url, headers={'User-Agent':'Navi24-Source-Check/1.8'})
         with urlopen(req, timeout=100) as response:
             assert response.status == 200 and response.geturl() == url
             data = response.read(limit+1)

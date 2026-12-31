@@ -79,9 +79,9 @@ printf 'A 基础显示    B 实验显卡'
 [ ! -f "$media/EFI/N24I/OpenCore.efi" ] || printf '\nI 基础显示与 N24Air'
 [ ! -f "$media/EFI/N24O/OpenCore.efi" ] || printf '    O 实验显卡与 N24Air'
 [ ! -f "$media/EFI/N24Q/OpenCore.efi" ] || printf '    Q 关闭 AX'
-[ ! -f "$media/EFI/N24U/OpenCore.efi" ] || printf '    U N24Air 与蓝牙'
+[ ! -f "$media/EFI/N24U/OpenCore.efi" ] || printf '    U 单卡版、无线与蓝牙共存'
 [ ! -f "$media/EFI/N24X/OpenCore.efi" ] || printf '\nX 单卡版显卡驱动'
-[ ! -f "$media/EFI/N24Z/OpenCore.efi" ] || printf '    Z 单卡版、N24Air 和匹配的蓝牙'
+[ ! -f "$media/EFI/N24Z/OpenCore.efi" ] || printf '    Z 联用已匹配的驱动与处理器传感器'
 printf '\nA、T、F、S、M、C、K、V、I 为基础显示。输入大写字母，或直接回车沿用 U 盘默认项    '
 IFS= read -r choice
 case "$choice" in

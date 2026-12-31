@@ -10,7 +10,7 @@ static void n24Found(void *output, struct ieee80211_node *node) {
     unsigned security=0;
     if (node->ni_rsnakms&(IEEE80211_AKM_PSK|IEEE80211_AKM_SHA256_PSK)) security|=N24_PERSONAL;
     if (node->ni_rsnakms&IEEE80211_AKM_SAE) security|=N24_PERSONAL3;
-    n24_offer(static_cast<N24Nearby *>(output),node->ni_essid,node->ni_esslen,security);
+    n24_rank(static_cast<N24Ranking *>(output),node->ni_essid,node->ni_esslen,security,node->ni_rssi);
 }
 void N24AirController::airEndBrowse() {
     if (!airListing) return;
@@ -60,7 +60,14 @@ static IOReturn n24Browse(OSObject *owner,void *ticketArg,void *viewArg,void *st
     }
     if (!ic->ic_scan_count && device->airBrowseTicks<6) return kIOReturnSuccess;
     view->status=ic->ic_scan_count ? N24_CHOOSE_DONE : N24_CHOOSE_PARTIAL;
-    ieee80211_iterate_nodes(ic,n24Found,view);
+    N24Ranking rank={view,{}};
+    ieee80211_iterate_nodes(ic,n24Found,&rank);
+    // A first empty sweep may be followed by a passive sweep. Allow this
+    // only for a foreground chooser with a live ticket, never while joined.
+    if (!view->count && ic->ic_scan_count<2 && device->airBrowseTicks<11) {
+        view->status=N24_CHOOSE_BUSY;
+        return kIOReturnSuccess;
+    }
     device->airEndBrowse();*ticket=0;
     return kIOReturnSuccess;
 }

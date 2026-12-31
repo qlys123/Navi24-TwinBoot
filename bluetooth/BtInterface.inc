@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// N24BT adaptations to the 1.0.3 USB transport, 2026-12-30.
+// N24BT adaptations to the 1.0.3 USB transport, 2026-12-31.
 // Select the configuration advertising the HCI interface. Never reconfigure
 // a composite device if another driver has already published interfaces.
 const StandardUSB::ConfigurationDescriptor *USBDeviceController::selectHCI(IOUSBHostDevice *dev)
@@ -58,6 +58,11 @@ bool USBDeviceController::findInterface()
         children->release();
         if (!chosen) return 0;
         if (chosen->isInactive() || !chosen->open(m_pClient)) {
+            chosen->release();
+            return -1;
+        }
+        if (m_pDevice->isInactive() || chosen->isInactive()) {
+            chosen->close(m_pClient);
             chosen->release();
             return -1;
         }

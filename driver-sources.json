@@ -48,7 +48,7 @@
         "srtw233-source.zip"
       ],
       "objects": 98,
-      "sha256": "e0150c5bd9d94ccdc3910c64981f0ff59080f106901a3230ef9ea9aea853ca75"
+      "sha256": "2984e5c9b03c09f23fdbac6a94b342961cd236006ea931f95664210c5e611d9d"
     },
     "bluetooth": {
       "binary": "N24BT.template",
@@ -57,7 +57,7 @@
         "srtw233-source.zip"
       ],
       "objects": 6,
-      "sha256": "1e8a04d5e2f6f72f5144b28209cdfb5fe6071e6e6a873c6293f56b906c517096"
+      "sha256": "77fd76c1184309cee793c9c328611fa89e7f89d07b7a75e6003dfd8709f4c96a"
     },
     "ethernet": {
       "binary": "N24Ether.template",
@@ -75,7 +75,7 @@
         "MacKernelSDK-gpu.zip"
       ],
       "objects": 4,
-      "sha256": "4d11fa70d59329e8570ec230e40be10d4c87a6425203e31820212db33d46d06e"
+      "sha256": "8aa286a8906f2906ce50f510992c1c83c297aad28b6438180d64182bff92e13c"
     },
     "audio": {
       "binary": "N24ALC",

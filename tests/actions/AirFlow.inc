@@ -12,7 +12,17 @@ typedef void *R;typedef long L;
 @@STUBS@@
 #define FRAMEWORK(x) do{}while(0)
 #define M1(t,a,b,c,d) ((t)(a))
-static R delegate,statusLabel,detailLabel,messageLabel,ssid,pass,auth,remember;
+static R delegate,statusLabel,detailLabel,surveyLabel,messageLabel,ssid,pass,auth,remember;
+static R portButton;
+static unsigned offerTicks;
+static void caption(R p,const char *s){title(p,s);}
+@@PORT@@
+static PortTicket offered;
+static int checkRC,createRC,inspected,added;
+static int portSetup(PortTicket *t,int confirm) {
+ if(!confirm){CHECK(!t->count);t->count=32;inspected++;return checkRC;}
+ CHECK(t->count==32 && t->device.owner && t->device.child);added++;return createRC;
+}
 static R connectButton,loadButton,leaveButton,deleteButton,routeButton;
 static N24Join pending;
 static unsigned waiting,deleteWindow;
@@ -70,7 +80,7 @@ static void clean(void){
  CHECK(!nextJob&&!nextArg&&!atomic_load(&progress)&&empty(&job,sizeof(job)));
  CHECK(!waiting&&empty(&pending,sizeof(pending)));
 }
-static void defaultRadio(void){stateNow=(N24Readout){.api=N24_API,.service=1,.state=N24_IDLE,.session=epoch,.interfaceName="en3"};}
+static void defaultRadio(void){stateNow=(N24Readout){.api=N24_API,.service=1,.state=N24_IDLE,.session=epoch,.interfaceName="en3",.owner=0x100000010ULL,.child=0x100000011ULL};}
 static void prepareJoin(int save){
  defaultRadio();ui(remember)->state=save;title(ssid,"offline-fixture");title(pass,"placeholder");
  act(connectButton);CHECK(!ui(pass)->content[0]&&atomic_load(&progress)==1);
@@ -79,7 +89,8 @@ static void prepareJoin(int save){
 }
 
 int main(void){
- statusLabel=fresh(0);detailLabel=fresh(0);messageLabel=fresh(0);
+ statusLabel=fresh(0);detailLabel=fresh(0);surveyLabel=fresh(0);messageLabel=fresh(0);
+ portButton=fresh(CHECK_PORT);
  ssid=fresh(0);pass=fresh(0);auth=fresh(0);remember=fresh(0);
  connectButton=fresh(JOIN_NEW);loadButton=fresh(RECALL);leaveButton=fresh(LEAVE);deleteButton=fresh(DELETE_SAVED);routeButton=fresh(ROUTE);
  pick=fresh(11);refresh=fresh(10);location=fresh(0);delegate=fresh(0);
@@ -95,14 +106,16 @@ int main(void){
   CHECK(ui(connectButton)->ready==(current&&phase!=N24_OFF&&phase!=N24_SLEEP));
   CHECK(ui(refresh)->ready==(current&&(phase==N24_IDLE||phase==N24_TIMEOUT||phase==N24_FAULT)));
   CHECK(ui(routeButton)->ready==(current&&phase==N24_UP&&id&&valid&&flags));
+  CHECK(ui(portButton)->ready==(current&&valid&&(phase==N24_IDLE||phase==N24_UP||phase==N24_TIMEOUT||phase==N24_OFF)));
   CHECK(ui(deleteButton)->ready&&ui(statusLabel)->content[0]&&ui(detailLabel)->content[0]);runs++;
  }
  defaultRadio();tick(); CHECK(runs==1152);clean();
  // Consent handling, list bounds, choosing, data removal, denied scan, stale expiry and cancellation.
  example.api=N24_API;example.status=N24_CHOOSE_DONE;
- n24_offer(&example,(const unsigned char*)"Alpha",5,1);
- n24_offer(&example,(const unsigned char*)"Beta",4,2);
- n24_offer(&example,(const unsigned char*)"Alpha",5,2);
+ N24Ranking ranking={.view=&example};
+ n24_rank(&ranking,(const unsigned char*)"Alpha",5,1,20);
+ n24_rank(&ranking,(const unsigned char*)"Beta",4,2,50);
+ n24_rank(&ranking,(const unsigned char*)"Alpha",5,2,80);
  CHECK(n24_list_valid(&example)&&example.count==2);
  act(refresh);CHECK(dialogs==1&&awaitAccess==45&&!offers&&!nextJob);act(refresh);CHECK(dialogs==1);tick();CHECK(!ui(refresh)->ready);
  ui(location)->state=2;tick();CHECK(!awaitAccess&&!choices&&!offers);status(messageLabel,"没有位置许可");
@@ -163,7 +176,25 @@ int main(void){
   else if(k==6)status(messageLabel,"无法绑定");
   else status(messageLabel,"解析");
  }
- CHECK(routes==8);defaultRadio();act(refresh);complete();CHECK(choices==2);
+ CHECK(routes==8);defaultRadio();tick();
+ // A port scan must never create a service on the initial click.
+ for(checkRC=PORT_ERROR;checkRC<=PORT_DONE;checkRC++){
+  act(portButton);CHECK(job.task==CHECK_PORT);complete();CHECK(!added);
+  if(checkRC==PORT_MISSING){
+   CHECK(offerTicks);status(portButton,"创建服务");
+   for(unsigned i=0;i<20;i++)tick();CHECK(!offerTicks);
+  }
+  CHECK(!offerTicks&&empty(&offered,sizeof(offered)));clean();
+ }
+ checkRC=PORT_MISSING;act(portButton);complete();stateNow.child++;tick();CHECK(!offerTicks);
+ act(portButton);complete();act(fresh(9));CHECK(!offerTicks && !added);
+ for(createRC=PORT_ERROR;createRC<=PORT_DONE;createRC++){
+  act(portButton);complete();CHECK(offerTicks);act(portButton);
+  CHECK(job.task==CREATE_PORT&&!offerTicks);act(portButton);complete();
+  CHECK(added==1+createRC && !offerTicks);status(portButton,"检查网口");clean();
+ }
+ printf("PASS port scan and consent, 20-tick expiry, controller replacement, cancellation, duplicate press and %d completion paths. Mock preferences only.\n",added);
+ defaultRadio();act(refresh);complete();CHECK(choices==2);
  title(pass,"discard");pending.session=123;waiting=20;awaitAccess=32;
  CHECK(onClose(NULL,NULL,NULL)==1&&!choices&&!expiry&&!awaitAccess&&!ui(pass)->content[0]);clean();
  printf("PASS %d UI states; permission denial, revoke and expiry, two kinds of personal network and mixed mode, duplicate, cancellation, invalid reply, pending-save lifecycle, eight route outcomes, shared command completion, closing. Synthetic I/O only.\n",runs);

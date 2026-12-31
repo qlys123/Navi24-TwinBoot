@@ -129,6 +129,82 @@ $v" "未取得完整绘制证明"
 done
 expect "$(change 's/MetalCompute=PASS/MetalCompute=FAIL/')
 $evidence" '跳过绘制验收'
+transfer='Transfer.HypervisorIndicator=none_detected CPUID=0 sysctl=0
+Transfer.MetalDeviceCount=1
+Transfer.MetalGPU 0 Synthetic PCI=1002:743f SUBSYS=00000000 REV=00
+Transfer.Display=1920x1080 active_target_gpu=yes
+Transfer.TransferChecked=50331648 queues=2 rounds=6 private=1 guards=ok mismatches=0 checksum=005ffff854e00000
+Transfer.TransferResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY
+Transfer.ProbeExit_transfer=0'
+base="$buf
+$evidence"
+expect "$base
+$transfer" '48 MiB 回读和边界检查通过'
+for v in 's/50331648/50331647/' 's/54e0/55e0/' 's/queues=2/queues=1/' 's/rounds=6/rounds=1/' 's/private=1/private=0/' 's/guards=ok/guards=bad/' 's/yes/no/' 's/743f/73df/' 's/none_detected/present/' 's/CPUID=0/CPUID=1/' 's/mismatches=0/mismatches=1/' 's/transfer=0/transfer=142/' 's/MetalDeviceCount=1/MetalDeviceCount=2/' 's/Result=PASS/Result=UNKNOWN/' '/MetalGPU/d' '/^Transfer.Hypervisor/d' '/ProbeExit_transfer/d' '/TransferChecked/d' '/TransferResult/d'; do
+    expect "$base
+$(printf '%s\n' "$transfer" | sed "$v")" "未取得完整显存传输证明"
+done
+for v in "$transfer" 'Transfer.TransferMismatch=phase1' 'Transfer.TransferError=allocation' 'Transfer.ProbeExit_transfer=1' 'Transfer.TransferChecked=0' 'Transfer.MetalGPU 0 PCI=1111:2222';do
+    expect "$base
+$transfer
+$v" "未取得完整显存传输证明"
+done
+present='Present.
+Present.--- present ---
+Present.HypervisorIndicator=none_detected CPUID=0 sysctl=0
+Present.MetalDeviceCount=1
+Present.MetalGPU 0 Synthetic PCI=1002:743f SUBSYS=00000000 REV=00
+Present.Display=1920x1080 active_target_gpu=yes
+Present.PresentChecked=1179648 frames=8 pixels=512x288 bgra8=1 timestamps=8 skipped=0 checksum=6f4c1fde8a4d3968
+Present.PresentResult=PASS_1002_743F_ONSCREEN
+Present.ProbeExit_present=0'
+staged="$base
+$transfer"
+expect "$staged
+$present" '8 帧屏幕呈现时间及像素回读通过'
+for v in 's/1179648/1179647/' 's/6f4c/6f4d/' 's/frames=8/frames=7/' 's/timestamps=8/timestamps=0/' 's/skipped=0/skipped=1/' 's/bgra8=1/bgra8=0/' 's/yes/no/' 's/743f/73df/' 's/none_detected/present/' 's/CPUID=0/CPUID=1/' 's/present=0/present=142/' 's/MetalDeviceCount=1/MetalDeviceCount=2/' 's/Result=PASS/Result=UNKNOWN/' '/MetalGPU/d' '/^Present.Hypervisor/d' '/ProbeExit_present/d' '/PresentChecked/d' '/PresentResult/d';do
+    expect "$staged
+$(printf '%s\n' "$present" | sed "$v")" '未取得完整呈现证明'
+done
+for v in "$present" 'Present.--- transfer ---' 'Present.extra' 'Present.PresentError=lost' 'Present.ProbeExit_present=1' 'Present.PresentChecked=0' 'Present.MetalGPU 0 PCI=1234:5678';do
+    expect "$staged
+$present
+$v" '未取得完整呈现证明'
+done
+expect "$base
+$present" '未取得完整显存传输证明'
+radio='USB 0BDA:D922
+BTState=on
+org.navi24lab.N24BT (1.1.0)'
+expect "$radio
+N24BTStage=13
+N24BTResult=resident" '未重传固件'
+expect "$radio
+N24BTStage=12
+N24BTResult=verified" '固件加载器已回读确认'
+for stage in 1 2 3 4 5 6 7 8 9 10 11;do
+    expect "$radio
+N24BTStage=$stage
+N24BTResult=unconfirmed" '可完全关机断电后复测'
+done
+for wrong in 'N24BTStage=12' 'N24BTStage=1' 'N24BTStage=99' 'N24BTStage=PRIVATE';do
+    expect "$radio
+$wrong
+N24BTResult=resident" '未确认固件结果'
+done
+expect "$radio
+N24BTStage=12
+N24BTResult=verified
+USB 13D3:3616" '固件驱动或设备记录不唯一'
+expect 'AirState=8
+AirSurvey=3
+AirShare=3' '尚未看到热点响应'
+expect 'AirState=8
+AirSurvey=19
+AirShare=2' '已在连接准备失败后恢复扫描'
+expect 'AirState=8
+AirSurvey=33
+AirShare=4' '射频扫描启动或切换异常'
 long=$(printf '%s\n' "$buf" | sed -e 's/CheckMode=full/CheckMode=loop/' -e '/^VideoSummary=HW_CONFIRMED/i VideoRounds=H264 HW=60 SW=60 target=60' -e '/^VideoSummary=HW_UNCONFIRMED/i VideoRounds=HEVC HW=0 SW=60 target=60')
 expect "$long" 'H.264    硬解 60/60 通过    /    软解 60/60 通过'
 expect "$long" 'HEVC     硬解 0/60 未通过    /    软解 60/60 通过'

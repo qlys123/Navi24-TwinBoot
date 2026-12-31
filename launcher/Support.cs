@@ -192,25 +192,25 @@ namespace TwinBoot {
         }
         return true;
     }
-    internal static void CheckSwitcher(string root,bool old){CheckSwitcher(root,old?11:17);}
+    internal static void CheckSwitcher(string root,bool old){CheckSwitcher(root,old?11:18);}
     internal static void CheckSwitcher(string root,int version){
         string path=Path.Combine(root,"进入macos.exe");Util.CheckDir(root);Util.NoLink(path);
-        Util.Require(version==11||version==12||version==13||version==14||version==15||version==16||version==17,"未知安装版本。");
-        string hash=version==16?"d92e0b1d04bf1dd289eed1601b8ed6e784d76506f090352d5faaf7ab310e7e95":version==15?"d005b043f8733141cc905fa4d3bd216a7742d36e171947092de6c57df41ab74d":version==14?"001b62231b39f4f60e3bd6fe69c6a77c83d653d7810ff0d3462273cec099e5a6":version==13?"aeae5d8565c9336f612707132cd436165aba8cf66cc1f2c96055c097d7871ac9":version==12?"23b76e8210d8d752c4c605c2af6cb3ab6106029dc6adcb0cdeb3623b7899a696":version==11?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
+        Util.Require(version==11||version==12||version==13||version==14||version==15||version==16||version==17||version==18,"未知安装版本。");
+        string hash=version==17?"8421aa3b93e18976bf3afacf0cb881877935260d0cdd224588faa9fe699ecc32":version==16?"d92e0b1d04bf1dd289eed1601b8ed6e784d76506f090352d5faaf7ab310e7e95":version==15?"d005b043f8733141cc905fa4d3bd216a7742d36e171947092de6c57df41ab74d":version==14?"001b62231b39f4f60e3bd6fe69c6a77c83d653d7810ff0d3462273cec099e5a6":version==13?"aeae5d8565c9336f612707132cd436165aba8cf66cc1f2c96055c097d7871ac9":version==12?"23b76e8210d8d752c4c605c2af6cb3ab6106029dc6adcb0cdeb3623b7899a696":version==11?"71653cf210470cc034b13fa4948df9566c164667d59bcbf82433ddebef496c7e":Pin.SwitchDigest;
         Util.Require(File.Exists(path)&&new FileInfo(path).Length<=1048576&&Util.ShaFile(path)==hash,
            "进入macos.exe 缺失或与该版安装脚本不匹配。请勿运行可疑副本，使用 F12。");
     }
     internal static void ConfirmCurrent(string root,string expectedMenu){
-        Util.Require(Scripts(root,"Stage17")&&expectedMenu.Contains("VGE")&&expectedMenu.Contains("X")&&expectedMenu.Contains("Z")==expectedMenu.Contains("W")&&expectedMenu.Contains("IOQ")==expectedMenu.Contains("W"),"安装脚本或桌面工具发生变化。不会标记 EFI。请用本版复核。");
+        Util.Require(Scripts(root,"Stage18")&&expectedMenu.Contains("VGE")&&expectedMenu.Contains("X")&&expectedMenu.Contains("Z")==expectedMenu.Contains("W")&&expectedMenu.Contains("IOQ")==expectedMenu.Contains("W"),"安装脚本或桌面工具发生变化。不会标记 EFI。请用本版复核。");
         Util.Require(ReadAllowed(root)==expectedMenu,"启动菜单与引导目录不一致。");
         ReadMode(root,expectedMenu);CheckSwitcher(root,false);
     }
     internal static int VerifyTools(string root,string installed){
-        int version=Scripts(root,"Stage17")?17:Scripts(root,"Stage16")?16:Scripts(root,"Stage15")?15:Scripts(root,"Stage14")?14:Scripts(root,"Stage13")?13:Scripts(root,"Stage12")?12:Scripts(root,"Stage11")?11:0;
-        Util.Require(version!=0,"本盘安装脚本或诊断工具与 1.7 / 1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
+        int version=Scripts(root,"Stage18")?18:Scripts(root,"Stage17")?17:Scripts(root,"Stage16")?16:Scripts(root,"Stage15")?15:Scripts(root,"Stage14")?14:Scripts(root,"Stage13")?13:Scripts(root,"Stage12")?12:Scripts(root,"Stage11")?11:0;
+        Util.Require(version!=0,"本盘安装脚本或诊断工具与 1.8 / 1.7 / 1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 固定版本不符。请勿运行，保留现场。");
         Util.Require(installed.Contains("SM")== (version>=13)&&installed.Contains("VGE")== (version>=16)&&
-            installed.Contains("X")== (version==17)&&installed.Contains("IOQ")== (version==17&&installed.Contains("W"))&&
-            installed.Contains("Z")== (version==17&&installed.Contains("W")),"该盘菜单和安装脚本版本不一致。");
+            installed.Contains("X")== (version>=17)&&installed.Contains("IOQ")== (version>=17&&installed.Contains("W"))&&
+            installed.Contains("Z")== (version>=17&&installed.Contains("W")),"该盘菜单和安装脚本版本不一致。");
         CheckSwitcher(root,version);
         return version;
     }

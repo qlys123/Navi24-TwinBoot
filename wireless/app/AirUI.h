@@ -2,11 +2,36 @@
 #ifndef N24_AIR_UI_H
 #define N24_AIR_UI_H
 #include "../driver/AirMenu.h"
+#include "../driver/AirCoex.h"
+#include "../driver/AirSurvey.h"
 typedef struct {
     unsigned int api,state,radio,session;
     int service,address;
     char interfaceName[16];
+    unsigned survey,share;
+    unsigned long long owner,child;
 } N24Readout;
+static inline const char *air_share(unsigned n) {
+    switch(n) {
+    case N24_SPLIT_PENDING:return "等待蓝牙状态";
+    case N24_SPLIT_GRANT:return "蓝牙未报告，保留共享天线";
+    case N24_SPLIT_NATIVE:return "由硬件报告蓝牙状态";
+    case N24_SPLIT_INVALID:return "蓝牙状态读取异常";
+    case N24_SPLIT_SEPARATE:return "独立天线";
+    default:return "默认天线策略";
+    }
+}
+static inline const char *air_survey(const N24Readout *a) {
+    if(a->state==N24_SLEEP || a->state==N24_OFF) return "扫描暂停";
+    if(a->state==N24_UP) return "安全连接已建立";
+    if(a->survey>127 || !a->survey) return "等待扫描记录";
+    if(a->survey&N24_SCAN_HAL) return "射频启动或切换异常";
+    if(a->survey&N24_SCAN_RESTART) return "已恢复信道扫描";
+    if(a->survey&N24_SCAN_PEER) return "连接准备未完成";
+    if(a->survey&N24_SCAN_RX) return "已收到热点广播或响应";
+    if(a->survey&N24_SCAN_VISIT) return "已切换信道，未见热点响应";
+    return (a->survey&N24_SCAN_SKIP) ? "当前信道不可用" : "射频已进入扫描";
+}
 static inline int air_device_name(const char *p) {
     if (!p || p[0]!='e' || p[1]!='n' || p[2]<'0' || p[2]>'9') return 0;
     unsigned i=2;
@@ -18,7 +43,8 @@ static inline int air_online(const N24Readout *a) {
         a->session && air_device_name(a->interfaceName) && a->address;
 }
 static inline int air_current(const N24Readout *a,const N24Readout *b) {
-    if(!air_online(a) || !air_online(b) || a->session!=b->session) return 0;
+    if(!air_online(a) || !air_online(b) || a->session!=b->session ||
+       !a->owner || !a->child || a->owner!=b->owner || a->child!=b->child) return 0;
     for(unsigned i=0;i<sizeof(a->interfaceName);++i) {
         if(a->interfaceName[i]!=b->interfaceName[i]) return 0;
         if(!a->interfaceName[i]) return 1;

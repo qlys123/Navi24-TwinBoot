@@ -1,21 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Distinguish a delayed read from a valid answer for a different chip.
-// A wait can only repeat Read Local Version. Never replay firmware chunks.
+// Only a matching ROM enters the uploader. Already responsive controllers
+// get read-only liveness checks, never a reset, vendor command or download.
+static bool n24Same(const HciRpReadLocalVersion &a,const HciRpReadLocalVersion &b) {
+    return !a.status && !b.status && a.lmp_subver==b.lmp_subver &&
+        a.hci_rev==b.hci_rev && a.hci_ver==b.hci_ver && a.lmp_ver==b.lmp_ver &&
+        a.manufacturer==b.manufacturer;
+}
 bool BtRealtek::n24Version(bool after)
 {
-    return N24BT::waitVersion([this,after]() -> int {
+    using namespace N24BT;
+    m_n24Stage=after ? Confirm : Version;
+    HciRpReadLocalVersion previous={};
+    bool candidate=false;
+    return waitVersion([this,after,&previous,&candidate]() -> int {
         HciRpReadLocalVersion v {};
-        if (!readLocalVersion(&v)) return 0;
+        if (!readLocalVersion(&v)) return m_n24Stop ? -1 : 0;
         const auto sub=le16_to_cpu(v.lmp_subver);
         const auto rev=le16_to_cpu(v.hci_rev);
-        if (after) {
-            if (N24BT::rom(sub,rev,v.hci_ver)) return 0;
-            if (le16_to_cpu(v.manufacturer)!=m_n24Vendor) return -1;
-            return N24BT::started(sub,rev,v.hci_ver) ? 1 : -1;
+        const auto manufacturer=le16_to_cpu(v.manufacturer);
+        if (manufacturer!=0x005d || v.lmp_ver<0x0c || v.lmp_ver>0x10) {
+            m_n24Stage=Other; return -1;
         }
-        if (!N24BT::rom(sub,rev,v.hci_ver)) return -1;
-        m_icInfo=matchIC(sub,rev,v.hci_ver,HCI_USB,0);
-        m_n24Vendor=le16_to_cpu(v.manufacturer);
-        return m_icInfo ? 1 : -1;
-    },[](unsigned ms){ IOSleep(ms); });
+        if (after) {
+            if (manufacturer!=m_n24Vendor) return -1;
+            if (rom(sub,rev,v.hci_ver)) return candidate ? -1 : 0;
+            if (!started(sub,rev,v.hci_ver)) return -1;
+        } else if (rom(sub,rev,v.hci_ver)) {
+            if (candidate || v.lmp_ver!=0x0c) { m_n24Stage=Other;return -1; }
+            m_icInfo=matchIC(sub,rev,v.hci_ver,HCI_USB,0);
+            m_n24Vendor=manufacturer;
+            return m_icInfo ? 1 : -1;
+        } else if (!residentCandidate(sub,rev,v.hci_ver)) {
+            m_n24Stage=Other;return -1;
+        } else m_n24Stage=CheckRunning;
+        if (!candidate) { previous=v; candidate=true; return 0; }
+        if (!n24Same(previous,v)) return -1;
+        if (after) { m_n24Stage=Verified;return 1; }
+        // Read Buffer Size, BR/EDR. No local address or pairing data.
+        uint8_t payload[8]={};
+        uint32_t len=0;
+        if (!sendHCISyncCmdComplete(0x1005,nullptr,0,payload,sizeof(payload),&len,HCI_CMD_TIMEOUT) ||
+            !buffers(payload,len)) return -1;
+        m_n24Stage=Resident;
+        return 1;
+    },[](unsigned ms){ IOSleep(ms); },after);
 }

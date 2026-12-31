@@ -16,6 +16,31 @@ BEGIN { print "双盘引导助手    本次验收摘要"; print "" }
     else if($0~/^(Render|Metal|ProbeExit_|APIUnavailable|FrameworkUnavailable)/)dfail=1
     next
 }
+/^Transfer[.]/ {
+    sub(/^Transfer[.]/,"")
+    if($0~/^HypervisorIndicator=/){txhv++;if($0!~/^HypervisorIndicator=none_detected CPUID=0 sysctl=(0|-1)$/)txfail=1}
+    else if($0~/^MetalDeviceCount=/){txcount++;if($0!="MetalDeviceCount=1")txfail=1}
+    else if($0~/^MetalGPU /){txgpu++;if($0!~/^MetalGPU 0 .*PCI=1002:743[fF] SUBSYS=[0-9A-Fa-f]+ REV=[0-9A-Fa-f]+$/)txfail=1}
+    else if($0~/^Display=[1-9][0-9]*x[1-9][0-9]* active_target_gpu=yes$/)txscreen=1
+    else if($0=="TransferChecked=50331648 queues=2 rounds=6 private=1 guards=ok mismatches=0 checksum=005ffff854e00000")txchecked++
+    else if($0=="TransferResult=PASS_1002_743F_WITH_ACTIVE_DISPLAY")txpass++
+    else if($0=="ProbeExit_transfer=0")txexit++
+    else if($0~/^(Transfer|Render|Metal|ProbeExit_|APIUnavailable|FrameworkUnavailable)/)txfail=1
+    next
+}
+/^Present[.]/ {
+    sub(/^Present[.]/,"")
+    if($0=="" || $0=="--- present ---")next
+    if($0~/^HypervisorIndicator=/){prhv++;if($0!~/^HypervisorIndicator=none_detected CPUID=0 sysctl=(0|-1)$/)prfail=1}
+    else if($0~/^MetalDeviceCount=/){prcount++;if($0!="MetalDeviceCount=1")prfail=1}
+    else if($0~/^MetalGPU /){prgpu++;if($0!~/^MetalGPU 0 .*PCI=1002:743[fF] SUBSYS=[0-9A-Fa-f]+ REV=[0-9A-Fa-f]+$/)prfail=1}
+    else if($0~/^Display=[1-9][0-9]*x[1-9][0-9]* active_target_gpu=yes$/)prscreen=1
+    else if($0=="PresentChecked=1179648 frames=8 pixels=512x288 bgra8=1 timestamps=8 skipped=0 checksum=6f4c1fde8a4d3968")prchecked++
+    else if($0=="PresentResult=PASS_1002_743F_ONSCREEN")prpass++
+    else if($0=="ProbeExit_present=0")prexit++
+    else if($0!~/^Display=[1-9][0-9]*x[1-9][0-9]* active_target_gpu=no$/)prfail=1
+    next
+}
 /^HypervisorIndicator=/ { nh++ }
 /^HypervisorIndicator=none_detected CPUID=0 sysctl=(0|-1)$/ { hv=1 }
 /^HypervisorIndicator=present / { vm=1 }
@@ -67,12 +92,20 @@ BEGIN { print "双盘引导助手    本次验收摘要"; print "" }
 /[.]HackbookRadeon / || $1=="io.github.gethackbook.radeon" { hbr=1 }
 /[.]WhateverGreen / { weg=1 }
 /[.]AirportRTW / { rtw=1 }
-/^org[.]navi24lab[.]N24Air [(]1[.]0[.]0[)]$/ { air++ }
-/^org[.]navi24lab[.]N24BT [(]1[.]0[.]0[)]$/ { newbt++ }
-/^org[.]navi24lab[.]N24Radeon [(]1[.]0[.]0[)]$/ { card++ }
+/^org[.]navi24lab[.]N24Air [(]1[.]1[.]0[)]$/ { air++ }
+/^org[.]navi24lab[.]N24BT [(]1[.]1[.]0[)]$/ { newbt++ }
+/^org[.]navi24lab[.]N24Radeon [(]1[.]1[.]0[)]$/ { card++ }
 /^AirState=([0-9]|10|11)$/ { nair++; airphase=substr($0,10)+0 }
+/^N24Verified=/ { nv++; if($0=="N24Verified=7") nvalid=1 }
+/^N24Ready=/ { nrd++; if($0=="N24Ready=7" || $0=="N24Ready=15") nready=1 }
+/^N24Regions=/ { ng++; if($0~/^N24Regions=[1-9][0-9]?[0-9]?[0-9]?$/) regions=substr($0,12)+0 }
+/^N24DisplayBuild=/ { nb++; if($0=="N24DisplayBuild=3") nsystem=1 }
 /^N24Selection=[1-5]$/ { selectN++; cardChoice=substr($0,14)+0 }
-/^N24BTResult=(verified|unconfirmed)$/ { countbt++; btVerified=($0=="N24BTResult=verified") }
+/^N24BTResult=/ { countbt++; btVerified=($0=="N24BTResult=verified"); btResident=($0=="N24BTResult=resident"); btUnconfirmed=($0=="N24BTResult=unconfirmed") }
+/^N24BTStage=/ { steps++; if($0~/^N24BTStage=([1-9]|1[0-3])$/) stepBT=substr($0,12)+0 }
+/^BTConnected=[0-9][0-9]?$/ { connectedN++;connected=substr($0,13)+0 }
+/^AirShare=[0-5]$/ { sharedN++;shareValue=substr($0,10)+0 }
+/^AirSurvey=[0-9]+$/ && length($0)<=13 {surveyN++;scan=substr($0,11)+0}
 /[.]LucyRTL8125Ethernet / { lucy=1; legacyLan=1 }
 /[.]RTL812xLucy / { lucy=1; newLan=1 }
 /^org[.]navi24lab[.]N24Ether [(]1[.]0[.]0[)]$/ { lucy=1; ether++ }
@@ -144,7 +177,12 @@ END {
  if(service>1 || target>1 || card>1 || (card&&hbr) || selectN>1 || (selectN==1 && cardChoice!=1))hbrConflict=1
  if(card) {
     hbr=1
-    print "N24Radeon    " (selectN==1 && cardChoice==1 && target==1 && !hbrConflict?"驱动确认单张目标卡，仍需运行 Metal。":"未确认单张目标卡，核对 X 或 Z 入口。")
+    if(nv || ng || nb) {
+        if(nv==1 && ng==1 && nb==1 && nrd==1 && nvalid && nsystem && nready && regions>=3 && selectN==1 && cardChoice==1 && target==1 && !hbrConflict && !weg && service==1 && hbrstatus["HBRLibrary"]=="ready" && hbrstatus["HBRDisplay"]=="ready" && hbrstatus["HBRGraphics"]=="ready")
+            print "驱动回读    24H350 三个组件共 " regions " 处写入回读一致。请继续核对实际输出。"
+        else print "驱动回读    未取得 24H350 三组件的完整回读记录。"
+    }
+    print "N24Radeon    " (selectN==1 && cardChoice==1 && target==1 && !hbrConflict?"驱动确认单张目标卡，仍需运行 Metal。":"未确认单张目标卡，核对 X、U 或 Z 入口。")
  }
  if(hbrConflict) print "显卡警告    驱动报告的设备并非唯一 743F，或记录有冲突。请检查单卡和实物。"
  else if(hbr && weg) print "显卡警告    检测到两套显卡扩展同时加载。请恢复本项目的单一配置。"
@@ -169,9 +207,15 @@ END {
   { computeok=1;print "Metal    本次单卡显示关联和 8 轮计算通过。仍须核实 6500 XT 实卡、冷启动和桌面稳定性。" }
  else print "Metal    缺少计算与显示关联证明，或记录不完整。基础画面不算通过。"
  if(full && computeok && dhv==1 && dcount==1 && dgpu==1 && dscreen && dchecked==1 && dpass==1 && dexit==1 && !dfail)
-   print "绘制     4 帧离屏绘制和 921600 个像素回读通过。仍须目视检查屏幕、实际应用及唤醒。"
+   { drawok=1;print "绘制     4 帧离屏绘制和 921600 个像素回读通过。仍须目视检查屏幕、实际应用及唤醒。" }
  else if(full && computeok) print "绘制     未取得完整绘制证明。请检查 Before-Draw 和本次记录。"
  else if(full) print "绘制     未确认计算与显示关联，跳过绘制验收。"
+ if(full && drawok && txhv==1 && txcount==1 && txgpu==1 && txscreen && txchecked==1 && txpass==1 && txexit==1 && !txfail)
+   { txok=1;print "显存传输    双队列 6 轮、48 MiB 回读和边界检查通过。该项不区分底层复制引擎。" }
+ else if(full && drawok) print "显存传输    未取得完整显存传输证明。请检查 Before-Transfer 和本次记录。"
+ if(full && txok && prhv==1 && prcount==1 && prgpu==1 && prscreen && prchecked==1 && prpass==1 && prexit==1 && !prfail)
+   print "屏幕呈现    8 帧屏幕呈现时间及像素回读通过。需目视确认 8 根色条，另测冷启动及睡眠唤醒。"
+ else if(full && txok) print "屏幕呈现    未取得完整呈现证明。请查 Before-Present 和本次记录，用单屏保持窗口可见重试。"
  print "H.264    " dec("H264")
  print "HEVC     " dec("HEVC")
  if(repeatmode)print "轮数为连续通过的独立解码会话数。使用同一 720p 合成样本，不能代表连播、吞吐量或编解码器全部规格。"
@@ -188,12 +232,28 @@ END {
  else if(air||nair){
     split("等待连接|服务关闭|查找网络|认证中|关联中|建立安全连接|认证通过|睡眠|连接超时|设备异常|恢复连接|选网中",phases,"[|]")
     print "无线     N24Air " (nair==1?phases[airphase+1]:"未确认服务状态") "。" link("N24Air")
+    if(nair==1 && sharedN==1){
+        split("按默认策略分配天线|等待蓝牙状态|蓝牙状态持续为零，保留共享天线|跟随硬件上报的蓝牙状态|蓝牙状态读取异常|检测到独立天线",sharing,"[|]")
+        print "天线策略    " sharing[shareValue+1] "。"
+    }
+    if(nair==1 && surveyN==1 && scan>0 && scan<128){
+        if(int(scan/32)%2) print "搜索状态    射频扫描启动或切换异常。可关机断电重试，并用 Q 对照。"
+        else if(int(scan/16)%2) print "搜索状态    已在连接准备失败后恢复扫描。"
+        else if(int(scan/4)%2) print "搜索状态    收到热点广播或响应，仍需核对目标网络、认证和地址。"
+        else if(int(scan/2)%2) print "搜索状态    已切换信道，尚未看到热点响应。请检查天线并靠近热点。"
+        else if(int(scan/8)%2) print "搜索状态    跳过了不可用信道。"
+    }
     if(nair==1 && airphase==8)print "无线提示    先核对无线名称和安全模式。可试个人级 WPA2 AES、手机热点或 Q 入口。"
  } else print "无线     " link("Wi-Fi")
  if(newbt||countbt){
-    if(newbt>1 || rbt || countbt>1)print "蓝牙警告    固件驱动或设备记录不唯一。"
-    else print "N24BT    " (countbt==1&&btVerified?"固件加载器已回读确认。请另测配对、音频和唤醒。":"未确认固件结果。检查内部 USB，必要时关机再上电。")
+    split("USB 设备无法打开|USB 配置未就绪|未找到可用的 HCI 接口|USB 中断端点未就绪|未收到稳定的版本响应|控制器型号或版本不匹配|已运行的控制器未通过复核|ROM 信息读取失败|固件资源校验或准备失败|固件分片传输未完成|固件启动后未取得一致的版本|固件上传后连续两次回读一致|控制器原已运行，两次版本和缓冲区检查通过，未重传固件",btSteps,"[|]")
+    if(newbt>1 || rbt || countbt>1 || steps>1 || bt>1)print "蓝牙警告    固件驱动或设备记录不唯一。"
+    else if(bt==1 && countbt==1 && steps==1 && btVerified && stepBT==12)print "N24BT    固件加载器已回读确认。请另测配对、音频和唤醒。"
+    else if(bt==1 && countbt==1 && steps==1 && btResident && stepBT==13)print "N24BT    " btSteps[13] "。"
+    else if(bt==1 && countbt==1 && steps==1 && btUnconfirmed && stepBT>0 && stepBT<12)print "N24BT    " btSteps[stepBT] "。可完全关机断电后复测。"
+    else print "N24BT    未确认固件结果。检查内部 USB，必要时关机再上电。"
  }
+ if(bt==1 && on==1 && !off && connectedN==1) print "蓝牙连接    系统报告当前连接 " connected " 个设备。"
  if(phone)print "手机USB  " link("PhoneUSB") " 使用个人热点可能消耗移动流量。"
  if(bt!=1) print "蓝牙     " (bt?"多个候选设备，无法确认板载控制器。":"未观察到匹配 USB ID。检查内部 USB 端口和映射。")
  else if(on==1 && !off) print "蓝牙     匹配 USB ID，系统报告蓝牙已开启。请实测配对和唤醒，低功耗键鼠异常可试 K 或 H，闲置后断开可试 J。"

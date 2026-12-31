@@ -49,14 +49,17 @@ def air_test():
     # queue stands in for worker scheduling, and no host network is linked.
     application = read('wireless/app/AirDesk.c')
     dispatcher = read('wireless/app/AirWork.h')
+    platform = read('wireless/app/AirPortSetup.h')
+    guard = between(platform, 'enum PortResult', 'static int portMatches')
     body = dispatcher[dispatcher.index('enum Request'):].strip()
     ui = between(application, 'static void clearPending', 'static R popup')
     ui += between(application, 'static void resetMenu', 'static R menu(')
     ui += between(application, 'static B onClose', 'static void makeWindow')
     generated = (fragment('AirFlow.inc').replace('@@STUBS@@', fragment('Controls.inc'))
+                 .replace('@@PORT@@', guard)
                  .replace('@@WORK@@', body).replace('@@APP@@', ui))
     forbidden = ['getaddrinfo(', 'KeyDerivation', 'IOServiceOpen(', 'SecItem',
-                 'dlopen(', 'socket(', 'connect(']
+                 'dlopen(', 'socket(', 'connect(', 'SCPreferences', 'AuthorizationCreate', 'SCNetwork']
     if any(s in generated for s in forbidden):
         raise ValueError('Update the simulated boundary before testing this version')
     return generated, 'wireless/app'

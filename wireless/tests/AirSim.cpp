@@ -92,6 +92,7 @@ struct IOWorkLoop {
 enum { IEEE80211_CAPINFO_ESS=1,IEEE80211_CAPINFO_PRIVACY=2,IEEE80211_PROTO_RSN=2,
        IEEE80211_CIPHER_CCMP=2,IEEE80211_AKM_PSK=2,IEEE80211_AKM_SHA256_PSK=4,IEEE80211_AKM_SAE=8 };
 struct ieee80211_node {
+    int ni_rssi=50;
     int ni_inact=0,ni_capinfo=3,ni_rsnprotos=2,ni_rsnciphers=2,ni_rsnakms=2;
     unsigned char ni_esslen=4,ni_essid[32]={'T','e','s','t'};
 };
@@ -233,13 +234,26 @@ static void pickerTests(){
     assert(!dev.airWanted&&!ic.starts&&dev.airStatus==N24_IDLE&&ic.ic_state==IEEE80211_S_INIT);
     request(owner,N24_READ,page,kIOReturnNotReady);
     ic.nodeCount=48;
-    for(unsigned i=0;i<48;i++){ic.nodes[i]=ieee80211_node{};ic.nodes[i].ni_essid[3]=(unsigned char)(40+i);}
+    for(unsigned i=0;i<48;i++){ic.nodes[i]=ieee80211_node{};ic.nodes[i].ni_essid[3]=(unsigned char)(40+i);ic.nodes[i].ni_rssi=i;}
     request(owner,N24_FIND,page,0);for(int i=0;i<6;i++)dev.airTick();
     request(owner,N24_READ,page,0);assert(page.count==24&&page.more&&page.status==N24_CHOOSE_PARTIAL);
+    for(unsigned i=0;i<24;i++)assert(page.networks[i].name[3]==87-i);
     page.networks[2].personal=4;assert(!n24_list_valid(&page));page.networks[2].personal=1;
     page.networks[1].name[4]='A';assert(!n24_list_valid(&page));
     const unsigned char mark[]={0xe2,0x80,0xae,'a'};assert(!n24_visible(mark,4));
-    request(owner,N24_FIND,page,0);for(int i=0;i<10;i++)dev.airTick();
+    ic.nodeCount=0;
+    request(owner,N24_FIND,page,0);ic.ic_scan_count=1;
+    request(owner,N24_READ,page,0);assert(page.status==N24_CHOOSE_BUSY && !page.count);
+    ic.ic_scan_count=2;ic.nodeCount=3;
+    ic.nodes[2].ni_essid[3]=40;ic.nodes[2].ni_rsnakms=IEEE80211_AKM_SAE;
+    request(owner,N24_READ,page,0);
+    assert(page.status==N24_CHOOSE_DONE && page.count==2 && page.networks[0].personal==3);
+    assert(page.networks[0].name[3]==40 && page.networks[1].name[3]==41);
+    ic.nodeCount=0;
+    request(owner,N24_FIND,page,0);ic.ic_scan_count=0;
+    for(int i=0;i<11;i++)dev.airTick();
+    request(owner,N24_READ,page,0);assert(page.status==N24_CHOOSE_PARTIAL && !page.count);
+    request(owner,N24_FIND,page,0);for(int i=0;i<15;i++)dev.airTick();
     assert(!dev.airListing);request(other,N24_FIND,page,0);
     assert(!owner->clientClose()&&dev.airListing);owner->release();
     assert(!other->clientClose()&&!dev.airListing);other->release();assert(dev.refs==1);
@@ -254,7 +268,7 @@ static void pickerTests(){
     dev.airAsleep=true;request(owner,N24_READ,page,kIOReturnNotReady);
     dev.airAsleep=false;dev.airReady=false;dev.fHalService=nullptr;request(owner,N24_FIND,page,kIOReturnNotReady);
     owner->clientClose();owner->release();assert(dev.refs==1);
-    puts("PASS chooser client: 1023 invalid sizes, active console, ticket ownership, close, timeout, mode merge, filtering, capacity, partial, join and stop");
+    puts("PASS chooser client: 1023 invalid sizes, active console, ticket ownership, close, timeout, mode merge, filtering, strongest 24, late duplicates, second sweep, partial, join and stop");
 }
 int main() {
     pickerTests();
@@ -315,9 +329,14 @@ int main() {
     ic.failScan=true;ic.ic_if.if_link_state=0;
     for(int i=0;i<45;i++)dev.airTick();
     assert(!dev.airWanted && dev.airStatus==N24_FAULT && zero(ic.ic_psk,32));
-    N24Readout a={N24_API,N24_UP,0,7,1,0,"en4"};assert(!air_online(&a));
+    N24Readout a={N24_API,N24_UP,0,7,1,0,"en4",0,0,0x100000001ULL,0x100000002ULL};assert(!air_online(&a));
     assert(!air_ipv4(0xa9fe0101)&&!air_ipv4(0x7f000001)&&air_ipv4(0xc0a80201));
+    a.state=N24_LOOKING;
+    for(unsigned flag=0;flag<128;flag++){a.survey=flag;assert(*air_survey(&a));}
+    assert(air_share(2)!=air_share(3));a.state=N24_UP;
     a.address=1;N24Readout b=a;assert(air_current(&a,&b));
+    b.owner+=0x100000000ULL;assert(!air_current(&a,&b));b=a;
+    b.child+=0x100000000ULL;assert(!air_current(&a,&b));b=a;
     b.session++;assert(!air_current(&a,&b));b=a;b.interfaceName[2]='7';assert(!air_current(&a,&b));
     assert(!air_device_name("en1X")&&!air_device_name("en")&&!air_device_name("en123456")&&!air_device_name("lo0"));
     assert(air_allow(32,63)&&!air_allow(33,8)&&!air_allow(1,64)&&!air_allow(0,11));

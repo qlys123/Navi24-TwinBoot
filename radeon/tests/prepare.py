@@ -12,7 +12,7 @@ def repl(s,old,new,n=1):
  if s.count(old)!=n:raise ValueError(old)
  return s.replace(old,new)
 # Only the Windows logging shim uses LLP64.
-save('driver.cpp',repl((t/'driver.cpp').read_text(encoding='utf8'),'%lu changes made','%zu changes made'))
+assert (t/'N24Plan.hpp').is_file()
 shutil.copyfile(here/'Queue.hpp',t/'Queue.hpp')
 p='test/Headers/kern_api.hpp'
 s=(t/p).read_text()
@@ -40,9 +40,29 @@ s=repl(s,'        service=nullptr;++done;', '''        require(repeats==order.si
             out.properties.at("N24Ready")==std::to_string(id=="system"?7:4) &&
             out.properties.at("N24Revision")==std::to_string(revision) && out.properties.at("N24Selection")=="1","progress bits");
         unbindN24(&out);drain();require(!holds && !out.refs,"retains");++done;''')
-s=repl(s,'out.properties.size()==6','out.properties.size()==11')
-s=repl(s,'six properties agree','eleven properties and duplicate callbacks agree')
+s=repl(s,'out.properties.size()==6','out.properties.size()==14')
+s=repl(s,'six properties agree','fourteen properties and duplicate callbacks agree')
 s=repl(s,'  require(argc>=2,','  if(argc==2 && std::string(argv[1])=="lifetime")return lifetime();\n  require(initN24(),"init");\n  require(argc>=2,')
+s=repl(s,'require(mode=="orders"||','require(mode=="topology"||mode=="orders"||')
+# Use the initial kmod address and length as Lilu sees them, instead of
+# using the first and last public symbols. The first symbols exclude the
+# Mach-O header. The last symbols may lie well outside the text segment.
+s=repl(s,'  printf("pointer relocations', '''  for (auto &kv:ranges) {
+      auto data=tables.at(kv.first).at("_kmod_info")-base;
+      auto address=getval<u64>(a,data+156);
+      auto length=getval<u64>(a,data+164);
+      require(address<a.size() && length<=a.size()-address && length>=0x1000,"kmod range");
+      require(getval<uint32_t>(a,address)==0xfeedfacf,"header");
+      kv.second=Interval{address,address+length};
+  }
+  printf("pointer relocations''')
+s=repl(s,'        require(repeats==order.size()', '''        require(out.properties.at("N24Verified")==std::to_string(id=="system"?7:4) &&
+            out.properties.at("N24DisplayBuild")==std::to_string(id=="system"?3:4),"readback mask");
+        require(repeats==order.size()''')
+s=repl(s,'// Mock registration timing', '#include "EngineChecks.inc"\n// Mock registration timing')
+s=repl(s,'  if(mode=="orders"){','''  if(mode=="topology") return checkTopology(id,a,ranges,tables);
+  if(mode=="orders"){''')
+shutil.copyfile(here/'EngineChecks.inc',t/'EngineChecks.inc')
 save('GpuMatrix.cpp',s)
 shutil.copyfile(here/'Lifetime.inc',t/'Lifetime.inc')
 print('Ready',t.name)
