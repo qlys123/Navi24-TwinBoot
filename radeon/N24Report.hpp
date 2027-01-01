@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// N24Radeon 1.1.0. One persistent reporter per successful, resident Lilu plug-in.
+// N24Radeon 1.2.0. One persistent reporter per successful, resident Lilu plug-in.
 // Loader callbacks may run with interrupts off. They only publish immutable
 // pointers and enqueue work. No registry calls or sleeping locks on this path.
 #ifndef N24_TEST
@@ -23,6 +23,17 @@ struct N24Load {
 };
 static N24Load calls[Kexts];
 static unsigned repeats;
+// Active, generation and a four-bit copy mask share one atomic word. A
+// late callback may finish, but cannot report a handoff for the next load.
+static unsigned handoff;
+static constexpr unsigned serving=16u;
+static void newLibrary() {
+    const unsigned old=__atomic_load_n(&handoff,__ATOMIC_RELAXED);
+    __atomic_store_n(&handoff,(old+32u)&~31u,__ATOMIC_RELEASE);
+}
+static void openLibrary() {
+    __atomic_fetch_or(&handoff,serving,__ATOMIC_RELEASE);
+}
 
 static void publishN24(thread_call_param_t,thread_call_param_t) {
     IOLockLock(report.guard);
@@ -55,6 +66,9 @@ static void publishN24(thread_call_param_t,thread_call_param_t) {
         to->setProperty("N24Selection",status,32);
         to->setProperty("N24Verified",verified,32);
         to->setProperty("N24Regions",total,32);
+        const auto proof=__atomic_load_n(&handoff,__ATOMIC_ACQUIRE);
+        to->setProperty("N24FirmwareCopies",
+                        (verified&1u) && (proof&serving) ? proof&15u : 0u,32);
         to->setProperty("N24DisplayBuild",__atomic_load_n(&calls[Display].layout,__ATOMIC_ACQUIRE),32);
     }
     to->release();
@@ -68,6 +82,18 @@ static bool initN24() {
 }
 static void tell() {
     if (report.work) thread_call_enter(report.work);
+}
+static void copiedN24(unsigned ticket,unsigned part) {
+    if (!(ticket&serving) || part>=4) return;
+    const auto bit=1u<<part;
+    const auto generation=ticket&~15u;
+    // At most three other distinct bits can arrive in this generation.
+    while ((ticket&~15u)==generation && !(ticket&bit)) {
+        if (__atomic_compare_exchange_n(&handoff,&ticket,ticket|bit,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
+            tell();
+            return;
+        }
+    }
 }
 static bool bindN24(IOService *candidate) {
     if (!report.guard || !candidate) return false;

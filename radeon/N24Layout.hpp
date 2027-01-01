@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// N24Radeon 1.1.0. Apple reports only __TEXT in kmod_info on these KCs.
+// N24Radeon 1.2.0. Apple reports only __TEXT in kmod_info on these KCs.
 // Resolve DATA using the relative positions in the loaded Mach-O. Never scan
 // a neighbouring kext, the shared LINKEDIT or the gap to the next symbol.
 #pragma once

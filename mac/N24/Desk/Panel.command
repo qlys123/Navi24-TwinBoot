@@ -143,15 +143,15 @@ air_window(){
         if [ "$1" = w ];then pane w;else enable_radio;fi
         return
     fi
-    app="$HOME/Desktop/N24Air 无线助手 1.8.app"
+    app="$HOME/Desktop/N24Air 无线助手 1.9.app"
     if [ -d "$app" ] && [ ! -L "$HOME/Desktop" ] && [ ! -L "$app" ] &&
        [ ! -L "$app/Contents" ] && [ ! -L "$app/Contents/MacOS" ] &&
        [ -f "$app/Contents/Info.plist" ] && [ ! -L "$app/Contents/Info.plist" ] &&
        [ -x "$app/Contents/MacOS/AirDesk" ] && [ ! -L "$app/Contents/MacOS/AirDesk" ] && (
             cd "$app/Contents" || exit 1
             /usr/bin/shasum -a 256 -c - >/dev/null <<'N24_AIR_CHECK'
-5cbeb0e34b887da40b05dbfc5e043215b2e7441595e03c190e37b51179eb82a1  Info.plist
-4d011cae064f8571f8669db5c6c4bb54a00859b8777d67fafa367d5c5bc10de7  MacOS/AirDesk
+106079a922457d4ace90777ae43a024eb5ce4b4af372b345f9e782d17c7065f7  Info.plist
+b463eae0dadbc53b857945b860730c994729b2600fb8ea15796bc27f898ef770  MacOS/AirDesk
 N24_AIR_CHECK
         );then
         /usr/bin/open "$app" || echo '  请从桌面打开 N24Air 无线助手。'
@@ -351,8 +351,8 @@ driver_state()(
     set -o pipefail
     /usr/bin/kmutil showloaded 2>/dev/null | /usr/bin/awk '
         BEGIN {
-            ids["org.navi24lab.N24Radeon"]="card"; want["card"]="(1.1.0)"
-            ids["org.navi24lab.N24BT"]="n24bt"; want["n24bt"]="(1.1.0)"
+            ids["org.navi24lab.N24Radeon"]="card"; want["card"]="(1.2.0)"
+            ids["org.navi24lab.N24BT"]="n24bt"; want["n24bt"]="(1.2.0)"
             ids["io.github.gethackbook.radeon"]="hbr"; want["hbr"]="(0.2.2)"
             ids["as.vit9696.WhateverGreen"]="weg"; want["weg"]="(1.7.1)"
             ids["org.navi24lab.N24Ether"]="ether"; want["ether"]="(1.0.0)"
@@ -361,7 +361,7 @@ driver_state()(
             ids["org.navi24lab.N24ALC"]="codec"; want["codec"]="(1.0.0)"
             ids["org.navi24lab.N24Zen"]="meter"; want["meter"]="(1.0.0)"
             ids["as.vit9696.AppleALC"]="alc"; want["alc"]="(1.9.8)"
-            ids["org.navi24lab.N24Air"]="air"; want["air"]="(1.1.0)"
+            ids["org.navi24lab.N24Air"]="air"; want["air"]="(1.2.0)"
             ids["com.senmiko.AirportRTW"]="wlan"; want["wlan"]="(2.3.3)"
             ids["com.realtek.RealtekBluetoothFirmware"]="bt"; want["bt"]="(1.0.3)"
             ids["com.realtek.RealtekBTPatcher"]="patch"; want["patch"]="(1.0.3)"
@@ -494,7 +494,7 @@ hold(){
         /usr/bin/caffeinate -i -t "$((60*t))" && echo '  本次保持唤醒已结束。' || echo '  未完成定时任务。';;
     esac
 }
-printf '\n  NAVI 24    /    设备助手    1.8.0\n'
+printf '\n  NAVI 24    /    设备助手    1.9.0\n'
 echo '  本地检查不联网，不写入报告。联网测试及下载播放器另行确认。'
 while :; do
     printf '\n  1    设备与网络状态             2    唤醒和重连对照\n'

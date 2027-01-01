@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// N24BT 1.1.0, adapted 2026-12-31 for the RTL8922A combo module.
+// N24BT 1.2.0, adapted 2027-01-01 for the RTL8922A combo module.
 // Independent of IOKit so the same decisions run in the host fixtures.
 #pragma once
 namespace N24BT {
@@ -17,6 +17,11 @@ static inline bool buffers(const unsigned char *p,unsigned n) {
     if (!p || n!=8 || p[0]) return false;
     unsigned acl=p[1]|((unsigned)p[2]<<8), packets=p[4]|((unsigned)p[5]<<8);
     return acl>=27 && acl!=65535 && packets && packets!=65535;
+}
+// HCI Read Local Supported Features (0x1003), page zero. A running
+// RTL8922A must support both BR/EDR and LE. This report contains no IDs.
+static inline bool dualMode(const unsigned char *p,unsigned length) {
+    return p && length==9 && !p[0] && (p[5]&0x60u)==0x40u;
 }
 static inline bool target(unsigned v,unsigned p) {
     return (v == 0x0489 && p == 0xe130) ||

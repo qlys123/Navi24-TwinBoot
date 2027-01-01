@@ -43,12 +43,56 @@ static int checkTopology(const std::string &id,Bytes &a,
         require(v.read(static_cast<unsigned>(keys.find(k)),base+t.lo,t.hi-t.lo),"same view");
         return !memcmp(a.data()+t.lo,before.data()+t.lo,v.text+v.data);
     };
+    // A full duplicate anywhere, even at the final legal position, must
+    // invalidate the single-pass search. Prefixes and wildcards alone never
+    // suffice. Exercise both DCN layouts without executing any machine code.
+    {
+        using Key=N24DcnScan::Key;
+        const int16_t v[]={0x83,0xc0,1},k[]={0x83,0xc1,2},c[]={0x83,0xc0,3},
+                      m[]={0x83,0xc0,4},b[]={0x48,0x8d,-1,5},g[]={0x48,0x8d,-1,6};
+        uint8_t probe[72]={};
+        N24Image memory;
+        memory.start=reinterpret_cast<uintptr_t>(probe);memory.text=sizeof(probe);memory.identity=3;
+        Changes local(p,0,memory);
+        auto check=[&](size_t n){
+            N24DcnScan scan{Key(v),Key(k),Key(c),Key(m),Key(b),Key(g)};
+            return scan.search(local,probe,n);
+        };
+        const unsigned width[]={3,3,3,3,4,4};
+        const int16_t *patterns[]={v,k,c,m,b,g};
+        for(unsigned i=0;i<6;++i)
+            for(unsigned j=0;j<width[i];++j)probe[i*9+j]=static_cast<uint8_t>(patterns[i][j]);
+        require(check(49) && check(72) && !check(73),"single-pass bounds");
+        for (unsigned n=0;n<49;++n)require(!check(n),"truncated scan");
+        for(unsigned i=0;i<6;++i){
+            auto last=probe+72-width[i];
+            memcpy(last,probe+9*i,width[i]);
+            require(!check(72) && check(71),"duplicate at final byte");
+            memset(last,0,width[i]);
+            for(unsigned j=0;j<width[i];++j){
+                probe[i*9+j]^=0x80;
+                require(check(72)==(patterns[i][j]<0),"full DCN match");
+                probe[i*9+j]^=0x80;
+            }
+        }
+    }
     // No conflict may leak the first entry into the image.
     {
         Changes plan(p,0,view);
         plan.put<uint32_t>(pool,1u);plan.put<uint8_t>(pool+2,1);
         require(!plan.apply() && same('D'),"overlap");
+        Changes nested(p,0,view);
+        require(!nested.good() && !strcmp(nested.fault,"active plan"),"same component plan");
+        auto separate=view;separate.identity=1;
+        Changes other(p,1,separate);
+        require(other.good(),"independent slot");
+        auto third=view;third.identity=2;Changes small(p,2,third);
+        require(small.good(),"third slot");
+        for (unsigned i=0;i<5;++i)small.put<uint8_t>(pool+i,1);
+        require(!small.apply() && small.planned()==4 && same('D'),"capacity check");
+        plan.release();
         Changes stale(p,0,view);
+        require(stale.good(),"released slot");
         stale.put<uint32_t>(pool,1u);
         pool[0]^=1;
         require(!stale.apply(),"stale source");
@@ -126,6 +170,38 @@ static int checkTopology(const std::string &id,Bytes &a,
         require(make[0x4c]==0xb0 && make[0x4d]==1 && make[0x4e]==0xeb && make[0x4f]+0x50==0x93 &&
             n32(go+0x19)==1 && get[0x5b]==0x31 && get[0x5c]==0xf6 && get[0x5d]==0xff && get[0x5e]==0xc6,
             "copy queue select");
+        IOService diagnostic;
+        require(bindN24(&diagnostic),"bind for firmware reports");drain();
+        auto delivered=[&](unsigned n){
+            drain();
+            require(diagnostic.properties.at("N24FirmwareCopies")==std::to_string(n),"firmware mask");
+        };
+        delivered(0);
+        orgGetExternalFirmware=[](void *,void *,const char *)->uint32_t { return 19; };
+        require(19==getExternalFirmware(nullptr,nullptr,nullptr),"fallback");
+        const auto ticket=handoff;
+        auto hand=[&](unsigned i){
+            const auto &part=state.chip->security[i];
+            Bytes mem(part.size+32,0x59);
+            uint8_t *to=mem.data()+16;
+            require(getExternalFirmware(nullptr,to,"other")==19,"non-target request");
+            require(getExternalFirmware(nullptr,to,part.name)==0,"target request");
+            require(!memcmp(to,part.data,part.size),"firmware copy");
+            for(unsigned j=0;j<16;++j)require(mem[j]==0x59 && to[part.size+j]==0x59,"firmware canary");
+        };
+        hand(1);delivered(2);hand(1);delivered(2);
+        hand(3);hand(2);delivered(14);hand(0);delivered(15);
+        newLibrary();tell();delivered(0);
+        uint8_t tmp=9;
+        require(getExternalFirmware(nullptr,&tmp,state.chip->security[0].name)==19 && tmp==9,"inactive handoff");
+        openLibrary();
+        copiedN24(ticket,1);copiedN24(ticket,2);copiedN24(handoff,4);tell();delivered(0);
+        const auto sameGeneration=handoff;
+        for(unsigned i=0;i<4;++i)copiedN24(sameGeneration,i);
+        delivered(15);
+        unbindN24(&diagnostic);
+        printf("PASS four guarded firmware copies and stale generations; library %u, graphics %u, display %u regions.\n",
+               calls[0].written,calls[1].written,calls[2].written);
     }
     printf("PASS DCN303 real component bounds, two PLLs + DP, timing, GC and SDMA plan, restoration, %u refusals. Data only.\n",malformed);
     return 0;

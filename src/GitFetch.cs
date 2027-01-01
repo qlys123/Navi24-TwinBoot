@@ -20,7 +20,7 @@ namespace TwinBoot {
             j.Poll();Util.Require(Accept(u),"下载地址必须是 GitHub 官方 HTTPS。");
             var req=(HttpWebRequest)WebRequest.Create(u);
             req.Method="GET";req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.KeepAlive=true;
-            req.UserAgent="Navi24-TwinBoot/1.8";
+            req.UserAgent="Navi24-TwinBoot/1.9";
             req.Timeout=23000;req.ReadWriteTimeout=42000;
             req.CachePolicy=new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
             req.Accept=raw&&u.Host=="api.github.com"?"application/vnd.github.raw+json":"application/octet-stream";

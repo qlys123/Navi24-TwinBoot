@@ -96,7 +96,15 @@ struct BtRealtek {
     bool sendHCISyncCmdComplete(unsigned cmd,void *param,unsigned bytes,uint8_t *data,
                 unsigned cap,uint32_t *n,unsigned timeout){
         ++reads;
-        assert(cmd==0x1005 && !param && !bytes && cap==8 && timeout==2000);
+        assert(!param && !bytes && timeout==2000);
+        if(cmd==0x1003) {
+            assert(reads==2 && cap==9);
+            *n=scenario==8 ? 8 : 9;
+            data[0]=scenario==9;
+            data[5]=(scenario==10?0x20:0x40);
+            return scenario!=11;
+        }
+        assert(cmd==0x1005 && cap==8 && reads==1);
         *n=scenario==3 ? 7 : 8;
         data[0]=scenario==4;data[1]=scenario==5 ? 0 : 64; data[4]=scenario==6 ? 0 : 7;
         return scenario!=7;
@@ -169,12 +177,12 @@ int main(){
         if (i==2) d.v.hci_ver=8;
         assert(!d.n24Version(false) && !d.m_icInfo && d.calls==1);
     }
-    for(unsigned i=0;i<=7;i++){
+    for(unsigned i=0;i<=11;i++){
         BtRealtek warm;
         warm.v.lmp_subver=0xc905;warm.v.hci_rev=0x41c0;warm.scenario=i;
         assert(warm.n24Version(false)==(!i));
         assert(!warm.m_icInfo && warm.calls==2);
-        assert(warm.reads==(i==1 || i==2 ? 0u : 1u));
+        assert(warm.reads==(i==1 || i==2 ? 0u : (!i || i>=8 ? 2u : 1u)));
         assert((warm.m_n24Stage==Resident)==!i);
     }
     for(unsigned i=0;i<65536;i++){

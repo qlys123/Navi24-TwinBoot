@@ -11,7 +11,7 @@ namespace TwinBoot {
     internal const string Gpu="HackbookRadeon", Wlan="AirportRTW", Bt="RealtekBluetoothFirmware";
     internal const string Lan="RTL812xLucy", Old="LucyRTL8125Ethernet";
     internal const string Air="N24Air",AirPath="Kexts/N24Air.kext/Contents/",AirCompat=" -nohe",Share=" -n24btshare";
-    internal const string AirDigest="f2b49a5ba65135280b75070fddc4ea863803cf828d82288f8aed882cf876e6b8";
+    internal const string AirDigest="eda3d341de182e14f6dbefcd62efa6ce7020793b67b4336715a6498433895ff7";
     internal static bool IsAir(string mode){return mode=="N24I"||mode=="N24O"||mode=="N24Q"||mode=="N24U"||mode=="N24Z";}
     internal static void AddAirPins(IDictionary<string,string> pins){
         pins.Add(AirPath+"Info.plist",Original[Air]);
@@ -21,7 +21,7 @@ namespace TwinBoot {
         pins.Add(AirPath+"Resources/GPL-2.0.txt","8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643");
     }
     internal const string BtNew="N24BT",BtPath="Kexts/N24BT.kext/Contents/";
-    internal const string BtDigest="d1f64a83d1d1aae1a7f5df1310770d5449154cbc5bb2e46498d4140822a6aa1c";
+    internal const string BtDigest="afb8c760f0aa0e00923c4dcc6a130afff6d75b2c1cc816e1a58c4424f88caf6d";
     internal static string BtFor(string mode){return mode=="N24J"||mode=="N24U"||mode=="N24Z"?BtNew:Bt;}
     internal static void AddBtPins(IDictionary<string,string> pins){
         pins.Add(BtPath+"Info.plist",Original[BtNew]);
@@ -30,10 +30,10 @@ namespace TwinBoot {
         pins.Add(BtPath+"Resources/GPL-3.0.txt","3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986");
     }
     internal const string Card="N24Radeon",CardPath="Kexts/N24Radeon.kext/Contents/";
-    internal const string CardDigest="8de263439fecdc2e2b6526f2ed32108f3b6265ca8bdd390fd3a747624cff8113";
+    internal const string CardDigest="a3ee15005eeafd5f842a566c89a7c409e02bcea5d2c8b9052d4762715558abd7";
     internal static string GpuFor(string mode){return mode=="N24X"||mode=="N24U"||mode=="N24Z"?Card:Gpu;}
     internal static void AddCardPins(IDictionary<string,string> pins){
-        pins.Add(CardPath+"Info.plist","a6f30e7f91f44645101310f683e741c2e2e2eeda28816aca66f951bef9995888");
+        pins.Add(CardPath+"Info.plist","660dd28733f0778c7ac76735b1a9661fa8f2e4f5b95f687a9146faba93903fd8");
         pins.Add(CardPath+"MacOS/N24Radeon",CardDigest);
         pins.Add(CardPath+"Resources/LICENSE","cce8587d54b22332c3d1150c43813e88171d8aae905436e58d38707cd94404cd");
         pins.Add(CardPath+"Resources/LICENSE-AMD.txt","95944ca788030e856a8f425e7f2de78354897a01c52964e045d07af944ec7b63");
@@ -75,24 +75,24 @@ namespace TwinBoot {
     internal static readonly string[] Radios={"0489:E130","0BDA:8922","0BDA:D922","0BDA:D923","13D3:3616","13D3:3617"};
     internal static readonly string[] Wlans={"8922","892B"};
     internal static readonly Dictionary<string,string> Original=new Dictionary<string,string>(StringComparer.Ordinal){
-        {BtNew,"885413c8dceeb137c440d92ac7fa7453b9cc5469a6e92472b41ebfde97addcaa"},
+        {BtNew,"cbf7ed526c15948e13fae17169e04e20075aa800d7aeb38b407da60485444c0c"},
         {Gpu,"10e4948fd1522a43a2cd00f23cd9ee576f34d50b078dcc96a0328c86a58ad162"},
-        {Air,"5d8e2b80ceaf0fca896c17eb8d6d42a4138465704b241dca439619bf1f68c397"},
+        {Air,"7c4bad7b2a39d2cb056a58512084b92c7d8d839d45d9e05df7f97026367e70a0"},
         {Wlan,"d305aff56332dfbf6c317acad6d508f6a4ea9a6ed7b91f4996ae749b8ba9517f"},
         {Bt,"18b88e4ff270aee82262ac11a489f8d3b6c65abc8fedb5878e997c163d97c57b"}
     };
     static readonly Dictionary<string,string> Targets=new Dictionary<string,string>(StringComparer.Ordinal){
-        {"N24BT/board","b49a0104e38988921ae34cb2290b9eb45d5b491e93c22bdfc882ce2512d43164"},
-        {"N24BT/0489:E130","7cecbea7a7e5db738fca438800d8087c1b4bd9635af4eb758d8b040a548a1d6f"},
-        {"N24BT/0BDA:8922","445a99c5f0da6a9f0fd0cd5105c73dc786b23eab76460758470e79fbbc07d66c"},
-        {"N24BT/0BDA:D922","edde638904632cccaa3e42ce9aba78d599eff9d9332d964e4ec4d82845c8ae1c"},
-        {"N24BT/0BDA:D923","97f0cffcdd83f4463b2fdcaed4332e5420d0eae3645e89ae9cbd56a3456df2a1"},
-        {"N24BT/13D3:3616","b971a59a04daa3a5a4bad938495e813e36194f426ccbb7baa44f76f46f9307b6"},
-        {"N24BT/13D3:3617","407cbbc90c592431841e86e2930838e7179cd1c78c8b1fdc60ad98036b7a20a0"},
+        {"N24BT/board","94337a2343938f0fcab0555d197e00bc688f4d4fd385d6ae21b5e8666b9a53d1"},
+        {"N24BT/0489:E130","f09275f037189f720b1ad6b5294a39b7f5c2ce42bd522fbe922fd6f12925b6e1"},
+        {"N24BT/0BDA:8922","cdb82d9620f7db97fe780c11447095b2b45d6e6fea849c31b952e742fc7ec7d2"},
+        {"N24BT/0BDA:D922","3bb96e8a5d1a151faf1d6eaa9103a97a989c9237a438f275a0a3020c630bfce6"},
+        {"N24BT/0BDA:D923","73deef9c53467705d76ab4b224da9cc6a7750db5434b7c0dee857b41078da930"},
+        {"N24BT/13D3:3616","6f10b228c6903b5676368cb5b88480e593fcc2ccf1e73bd39308bcf0deb15d35"},
+        {"N24BT/13D3:3617","c427b775619a28b6685eab8f6b491fd2fa7247e049b72b9276d902374c3bf0fb"},
         {"HackbookRadeon/743F","5461835f752d3fc45d8f075260dfaee4158fd88f906443ce36009ce0f53f1d75"},
-        {"N24Air/board","5d8e2b80ceaf0fca896c17eb8d6d42a4138465704b241dca439619bf1f68c397"},
-        {"N24Air/8922","1065581e641f1e6ed19f1ac7c93225c141b8a6518f46f820358af07395832241"},
-        {"N24Air/892B","5f38085488c79c66a08acc1b2a1fcb8679f295cec82051cb236387818743e69f"},
+        {"N24Air/board","7c4bad7b2a39d2cb056a58512084b92c7d8d839d45d9e05df7f97026367e70a0"},
+        {"N24Air/8922","97176d0deca180653240bc970bda9274fdcda0eef8188ea11764cc62b43707bc"},
+        {"N24Air/892B","0399f62d4058b204e0b1448d2c80371fd825d5ffc4ac16828f63d68db07424e8"},
         {"AirportRTW/board","3a755009c941cdbdf6da8e636ecbcde60ab9753ffcaea3ea1a62c01bbc5e5493"},
         {"AirportRTW/8922","55329b77e5e7168583fe01f58c0770cb6244142208a41bde5ff08f2651b3fbb1"},
         {"AirportRTW/892B","03f58ebfae1de8fe35519e71e58e5a6ab152724bfd3272ee0a1044bded8ce436"},
@@ -178,7 +178,7 @@ namespace TwinBoot {
             }
             Keep(table,"Accelerator24","Controller24","Library","Service","Wrangler");
         }else if(name==Bt||name==BtNew){
-            Util.Require((choice=="board"||Radios.Contains(choice))&&root.At("CFBundleVersion").Value==(name==Bt?"1.0.3":"1.1.0"),"蓝牙目标错误。");
+            Util.Require((choice=="board"||Radios.Contains(choice))&&root.At("CFBundleVersion").Value==(name==Bt?"1.0.3":"1.2.0"),"蓝牙目标错误。");
             var ids=choice=="board"?Radios:new[]{choice};
             var keys=ids.Select(id=>"RealtekBluetoothFirmware_"+id.Replace(':','_').ToLowerInvariant()).ToArray();
             for(int i=0;i<keys.Length;i++){

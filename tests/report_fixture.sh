@@ -175,10 +175,27 @@ expect "$base
 $present" '未取得完整显存传输证明'
 radio='USB 0BDA:D922
 BTState=on
-org.navi24lab.N24BT (1.1.0)'
-expect "$radio
+org.navi24lab.N24BT (1.2.0)'
+warm="$radio
 N24BTStage=13
-N24BTResult=resident" '未重传固件'
+N24BTResult=resident"
+expect "$warm" '未重传固件'
+expect "$warm
+N24BTHandoff=1" '已回读控制器就绪标记'
+expect "$warm
+N24BTHandoff=0" '控制器就绪标记未确认'
+expect "$warm
+N24BTHandoff=1
+N24BTHandoff=1" '记录缺失或冲突'
+expect "$warm
+N24BTHandoff=PRIVATE" '记录缺失或冲突'
+air='org.navi24lab.N24Air (1.2.0)
+AirState=6
+AirDirect=4294967350
+AirGather=0'
+expect "$air" '直发 4294967350 帧，拼接 0 帧'
+summary=$(printf '%s\n' "$air" AirGather=PRIVATE | awk -f ../mac/N24/Summary.awk)
+case "$summary" in *无线提交*|*PRIVATE*)exit 31;;esac
 expect "$radio
 N24BTStage=12
 N24BTResult=verified" '固件加载器已回读确认'

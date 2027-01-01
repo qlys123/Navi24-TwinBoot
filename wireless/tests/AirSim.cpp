@@ -329,7 +329,7 @@ int main() {
     ic.failScan=true;ic.ic_if.if_link_state=0;
     for(int i=0;i<45;i++)dev.airTick();
     assert(!dev.airWanted && dev.airStatus==N24_FAULT && zero(ic.ic_psk,32));
-    N24Readout a={N24_API,N24_UP,0,7,1,0,"en4",0,0,0x100000001ULL,0x100000002ULL};assert(!air_online(&a));
+    N24Readout a={N24_API,N24_UP,0,7,1,0,"en4",0,0,0x100000001ULL,0x100000002ULL,0,0,0};assert(!air_online(&a));
     assert(!air_ipv4(0xa9fe0101)&&!air_ipv4(0x7f000001)&&air_ipv4(0xc0a80201));
     a.state=N24_LOOKING;
     for(unsigned flag=0;flag<128;flag++){a.survey=flag;assert(*air_survey(&a));}

@@ -274,7 +274,7 @@ namespace TwinBoot {
                 string wlan=DriverRules.Selection(DriverRules.Air,hw);
                 string match=item.At("IOKitPersonalities/N24Air/IOPCIMatch").Value;
                 Util.Require(match==(wlan=="board"?"0x892210ec 0x892b10ec":"0x"+wlan.ToLowerInvariant()+"10ec")&&
-                    item.At("CFBundleVersion").Value=="1.1.0"&&item.At("CFBundleIdentifier").Value=="org.navi24lab.N24Air"&&
+                    item.At("CFBundleVersion").Value=="1.2.0"&&item.At("CFBundleIdentifier").Value=="org.navi24lab.N24Air"&&
                     item.At("IOKitPersonalities/N24Air/IOClass").Value=="N24AirController"&&
                     cfg.At("Misc/Security/SecureBootModel").Value=="Default","N24Air 设备或安全策略不符。");
             }
@@ -288,7 +288,7 @@ namespace TwinBoot {
             }
             if(bn=="RealtekBluetoothFirmware.kext"||bn=="RealtekBTPatcher.kext")
                 Util.Require(item.At("CFBundleVersion").Value=="1.0.3","未知版本的蓝牙配套扩展。");
-            if(bn=="N24BT.kext")Util.Require(item.At("CFBundleIdentifier").Value=="org.navi24lab.N24BT"&&item.At("CFBundleVersion").Value=="1.1.0","蓝牙加载驱动不匹配。");
+            if(bn=="N24BT.kext")Util.Require(item.At("CFBundleIdentifier").Value=="org.navi24lab.N24BT"&&item.At("CFBundleVersion").Value=="1.2.0","蓝牙加载驱动不匹配。");
             if(bn==firmware+".kext"){
                 string bt=DriverRules.Selection(DriverRules.Bt,hw);
                 var ids=bt=="board"?DriverRules.Radios:new[]{bt};
@@ -324,7 +324,7 @@ namespace TwinBoot {
                 Util.Require(item.At("CFBundleVersion").Value=="0.0.4"&&args.Contains(DriverRules.Sensors),"传感器扩展版本或只读参数错误。");
             if(bn=="N24Radeon.kext"){
                 Util.Require(DriverRules.Selection(DriverRules.Gpu,hw)=="743F"&&item.At("CFBundleIdentifier").Value=="org.navi24lab.N24Radeon"&&
-                    item.At("CFBundleVersion").Value=="1.1.0"&&item.At("IOKitPersonalities/Service/IOClass").Value=="N24Radeon"&&
+                    item.At("CFBundleVersion").Value=="1.2.0"&&item.At("IOKitPersonalities/Service/IOClass").Value=="N24Radeon"&&
                     item.At("IOKitPersonalities").Elements("key").Count()==5&&f.At("MinKernel").Value=="24.0.0"&&f.At("MaxKernel").Value=="24.99.99","单卡显卡组件不符。");
                 foreach(string id in new[]{"Controller24","Accelerator24","Library","Wrangler"}){
                     var target=item.At("IOKitPersonalities/"+id);

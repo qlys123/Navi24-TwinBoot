@@ -3,16 +3,16 @@ import re,struct,plistlib,hashlib
 from pathlib import Path
 matches={
     'HackbookRadeon/743F':'5461835f752d3fc45d8f075260dfaee4158fd88f906443ce36009ce0f53f1d75',
-    'N24BT/board':'b49a0104e38988921ae34cb2290b9eb45d5b491e93c22bdfc882ce2512d43164',
-    'N24BT/0489:E130':'7cecbea7a7e5db738fca438800d8087c1b4bd9635af4eb758d8b040a548a1d6f',
-    'N24BT/0BDA:8922':'445a99c5f0da6a9f0fd0cd5105c73dc786b23eab76460758470e79fbbc07d66c',
-    'N24BT/0BDA:D922':'edde638904632cccaa3e42ce9aba78d599eff9d9332d964e4ec4d82845c8ae1c',
-    'N24BT/0BDA:D923':'97f0cffcdd83f4463b2fdcaed4332e5420d0eae3645e89ae9cbd56a3456df2a1',
-    'N24BT/13D3:3616':'b971a59a04daa3a5a4bad938495e813e36194f426ccbb7baa44f76f46f9307b6',
-    'N24BT/13D3:3617':'407cbbc90c592431841e86e2930838e7179cd1c78c8b1fdc60ad98036b7a20a0',
-    'N24Air/board':'5d8e2b80ceaf0fca896c17eb8d6d42a4138465704b241dca439619bf1f68c397',
-    'N24Air/8922':'1065581e641f1e6ed19f1ac7c93225c141b8a6518f46f820358af07395832241',
-    'N24Air/892B':'5f38085488c79c66a08acc1b2a1fcb8679f295cec82051cb236387818743e69f',
+    'N24BT/board':'94337a2343938f0fcab0555d197e00bc688f4d4fd385d6ae21b5e8666b9a53d1',
+    'N24BT/0489:E130':'f09275f037189f720b1ad6b5294a39b7f5c2ce42bd522fbe922fd6f12925b6e1',
+    'N24BT/0BDA:8922':'cdb82d9620f7db97fe780c11447095b2b45d6e6fea849c31b952e742fc7ec7d2',
+    'N24BT/0BDA:D922':'3bb96e8a5d1a151faf1d6eaa9103a97a989c9237a438f275a0a3020c630bfce6',
+    'N24BT/0BDA:D923':'73deef9c53467705d76ab4b224da9cc6a7750db5434b7c0dee857b41078da930',
+    'N24BT/13D3:3616':'6f10b228c6903b5676368cb5b88480e593fcc2ccf1e73bd39308bcf0deb15d35',
+    'N24BT/13D3:3617':'c427b775619a28b6685eab8f6b491fd2fa7247e049b72b9276d902374c3bf0fb',
+    'N24Air/board':'7c4bad7b2a39d2cb056a58512084b92c7d8d839d45d9e05df7f97026367e70a0',
+    'N24Air/8922':'97176d0deca180653240bc970bda9274fdcda0eef8188ea11764cc62b43707bc',
+    'N24Air/892B':'0399f62d4058b204e0b1448d2c80371fd825d5ffc4ac16828f63d68db07424e8',
     'AirportRTW/board':'3a755009c941cdbdf6da8e636ecbcde60ab9753ffcaea3ea1a62c01bbc5e5493',
     'AirportRTW/8922':'55329b77e5e7168583fe01f58c0770cb6244142208a41bde5ff08f2651b3fbb1',
     'AirportRTW/892B':'03f58ebfae1de8fe35519e71e58e5a6ab152724bfd3272ee0a1044bded8ce436',
@@ -78,7 +78,7 @@ def check_drivers(get,hashes,k,code,c,names,pins,sata):
                         and not person['IOPCITunnelCompatible'] and not person['Driver Parameters']['fallbackMAC'],'Ether hardware')
             if name=='N24Radeon' and rel.endswith('/Info.plist'):
                 doc=plistlib.loads(get(path));rows=doc['IOKitPersonalities']
-                require(doc['CFBundleIdentifier']=='org.navi24lab.N24Radeon' and doc['CFBundleVersion']=='1.1.0' and
+                require(doc['CFBundleIdentifier']=='org.navi24lab.N24Radeon' and doc['CFBundleVersion']=='1.2.0' and
                     set(rows)=={'Accelerator24','Controller24','Library','Service','Wrangler'} and
                     rows['Service']['IOClass']=='N24Radeon' and all(r['IOPCIMatch']=='0x743F1002' and
                         r['IOPropertyMatch']['HackbookRadeon'] for k,r in rows.items() if k!='Service'),'single GPU driver')
@@ -158,23 +158,23 @@ def audit(get,hashes,full=False,sata=False):
     pins.update({prefix+'Info.plist':'47afedef8f843888d31f6d7dd8fbf3451dae461aa62ecabf45e9ead231da2ee2',prefix+'MacOS/N24Ether':'575ea952a35c2e2b9ef4e2ac6c68ab6310a2dac8b0cbec9ffad20dd1933baed9',
         prefix+'Resources/GPL-2.0.txt':'e6d6a009505e345fe949e1310334fcb0747f28dae2856759de102ab66b722cb4'})
     prefix='Kexts/N24Radeon.kext/Contents/'
-    pins.update({prefix+'Info.plist':'a6f30e7f91f44645101310f683e741c2e2e2eeda28816aca66f951bef9995888',prefix+'MacOS/N24Radeon':'8de263439fecdc2e2b6526f2ed32108f3b6265ca8bdd390fd3a747624cff8113',
+    pins.update({prefix+'Info.plist':'660dd28733f0778c7ac76735b1a9661fa8f2e4f5b95f687a9146faba93903fd8',prefix+'MacOS/N24Radeon':'a3ee15005eeafd5f842a566c89a7c409e02bcea5d2c8b9052d4762715558abd7',
         prefix+'Resources/LICENSE':'cce8587d54b22332c3d1150c43813e88171d8aae905436e58d38707cd94404cd',prefix+'Resources/LICENSE-AMD.txt':'95944ca788030e856a8f425e7f2de78354897a01c52964e045d07af944ec7b63',
         prefix+'Resources/Lilu-LICENSE.txt':'74c3ca48189b796b0d262866e67de8efba77a71516667ce68dc3a8f13c2a3c57'})
     prefix='Kexts/N24BT.kext/Contents/'
-    pins.update({prefix+'Info.plist':'885413c8dceeb137c440d92ac7fa7453b9cc5469a6e92472b41ebfde97addcaa',prefix+'MacOS/N24BT':'d1f64a83d1d1aae1a7f5df1310770d5449154cbc5bb2e46498d4140822a6aa1c',
+    pins.update({prefix+'Info.plist':'cbf7ed526c15948e13fae17169e04e20075aa800d7aeb38b407da60485444c0c',prefix+'MacOS/N24BT':'afb8c760f0aa0e00923c4dcc6a130afff6d75b2c1cc816e1a58c4424f88caf6d',
         prefix+'Resources/LICENCE.rtlwifi_firmware.txt':'a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e',
         prefix+'Resources/GPL-3.0.txt':'3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986'})
     prefix='Kexts/N24Air.kext/Contents/'
     pins.update({prefix+'Info.plist':matches['N24Air/board'],
-        prefix+'MacOS/N24Air':'f2b49a5ba65135280b75070fddc4ea863803cf828d82288f8aed882cf876e6b8',
+        prefix+'MacOS/N24Air':'eda3d341de182e14f6dbefcd62efa6ce7020793b67b4336715a6498433895ff7',
         prefix+'Resources/GPL-2.0.txt':'8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643',
         prefix+'Resources/LICENCE.rtlwifi_firmware.txt':'f0f60e6d425b98fc1cb25eaf0668e3a3aa972c1b6b13d8cd1d365cd52d0c71d3',
         prefix+'Resources/NOTICE.txt':'1a11e369362156a5c4206645d6ce5fe4ed7f7d98b0cb755a9433c249bf08c15e'})
     require(hashes.get('N24/N24Input.app/Contents/MacOS/InputDesk')=='af63e3d6afd5ea4d9b03d01b39c1ab9d481d7e8577bfded3a3453e1f0d202c36','N24Input app pin')
     require(hashes.get('N24/N24Input.app/Contents/Info.plist')=='3c39628ab73c107d29ab355c5fe8723c6630a8820198f9710317d3da3badfc86','N24Input app identity')
-    require(hashes.get('N24/N24Air.app/Contents/MacOS/AirDesk')=='4d011cae064f8571f8669db5c6c4bb54a00859b8777d67fafa367d5c5bc10de7','N24Air app pin')
-    require(hashes.get('N24/N24Air.app/Contents/Info.plist')=='5cbeb0e34b887da40b05dbfc5e043215b2e7441595e03c190e37b51179eb82a1','N24Air app identity')
+    require(hashes.get('N24/N24Air.app/Contents/MacOS/AirDesk')=='b463eae0dadbc53b857945b860730c994729b2600fb8ea15796bc27f898ef770','N24Air app pin')
+    require(hashes.get('N24/N24Air.app/Contents/Info.plist')=='106079a922457d4ace90777ae43a024eb5ce4b4af372b345f9e782d17c7065f7','N24Air app identity')
     note=get('N24-Readme.txt').decode('utf8')
     require('PciRoot(' not in note and 'PCIROOT(' not in note and 'SystemSerialNumber' not in note,'driver summary privacy')
     tagged=set()

@@ -1,6 +1,6 @@
 # 双盘共存测试
 
-在 Windows 上用 QEMU 同时接入两块虚拟盘，检查第一层菜单、OpenCore 的设备筛选，以及两块盘的读写。测试用的是 [1.8.0 的引导助手](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.8.0) 和文件样本。用户无需运行这些开发测试。
+在 Windows 上用 QEMU 同时接入两块虚拟盘，检查第一层菜单、OpenCore 的设备筛选，以及两块盘的读写。测试用的是 [1.9.0 的引导助手](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.9.0) 和文件样本。用户无需运行这些开发测试。
 
 ## 如果你在真机上看到了 Windows
 

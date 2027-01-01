@@ -64,15 +64,20 @@ static R prop(IO obj,const char *key) {
     drop(s);
     return value;
 }
-static unsigned number(IO obj,const char *key) {
+static int integer(IO obj,const char *key,unsigned long long *out) {
     API(B,CFNumberGetValue,R,int,void *);
     API(UL,CFNumberGetTypeID,void);
     API(UL,CFGetTypeID,R);
     R v=prop(obj,key);
     long long n=0;
-    if(v && CFGetTypeID(v)==CFNumberGetTypeID() && !CFNumberGetValue(v,4,&n)) n=0;
+    int ok=v && CFGetTypeID(v)==CFNumberGetTypeID() && CFNumberGetValue(v,4,&n) && n>=0;
     drop(v);
-    return n>=0 && (unsigned long long)n<=UINT32_MAX ? (unsigned)n : 0;
+    if(ok)*out=(unsigned long long)n;
+    return ok;
+}
+static unsigned number(IO obj,const char *key) {
+    unsigned long long n=0;
+    return integer(obj,key,&n) && n<=UINT32_MAX ? (unsigned)n : 0;
 }
 static void ioDrop(IO obj) {
     API(Err,IOObjectRelease,IO);
@@ -153,6 +158,8 @@ static N24Readout readAir(void) {
     a.radio=number(dev,N24_BAND);
     a.share=number(dev,"N24SharePolicy");
     a.survey=number(dev,"N24Survey");
+    if(a.api==N24_API && a.state==N24_UP)
+        a.counted=integer(dev,"N24TxDirect",&a.direct) && integer(dev,"N24TxGather",&a.gather);
     a.owner=registryID(dev);
     a.child=deviceName(dev,a.interfaceName,sizeof(a.interfaceName));
     if(a.session!=number(dev,N24_EPOCH)) { a.state=N24_LOOKING; a.session=0; }

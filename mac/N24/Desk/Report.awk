@@ -2,7 +2,7 @@
 BEGIN {
     FS="=";phase=1
     split("按默认策略分配天线|等待蓝牙状态|蓝牙状态持续为零，保留共享天线|跟随硬件上报的蓝牙状态|蓝牙状态读取异常|检测到独立天线",sharing,"[|]")
-    split("USB 设备无法打开|USB 配置未就绪|未找到可用的 HCI 接口|USB 中断端点未就绪|未收到稳定的版本响应|控制器型号或版本不匹配|已运行的控制器未通过复核|ROM 信息读取失败|固件资源校验或准备失败|固件分片传输未完成|固件启动后未取得一致的版本|固件上传后连续两次回读一致|控制器原已运行，两次版本和缓冲区检查通过，未重传固件",btSteps,"[|]")
+    split("USB 设备无法打开|USB 配置未就绪|未找到可用的 HCI 接口|USB 中断端点未就绪|未收到稳定的版本响应|控制器型号或版本不匹配|已运行的控制器未通过版本或双模能力复核|ROM 信息读取失败|固件资源校验或准备失败|固件分片传输未完成|固件启动后未取得一致的版本|固件上传后连续两次回读一致|控制器原已运行，版本、缓冲区和双模能力检查通过，未重传固件",btSteps,"[|]")
     split("lan wifi phone",wire," ")
     title["lan"]="有线网";title["wifi"]="Wi-Fi";title["phone"]="手机 USB"
     n=split("usb usbBt bt paired out in display",hardware," ")
@@ -17,6 +17,11 @@ BEGIN {
 }
 /^#second$/ {phase=2;next}
 /^#settled$/ {phase=3;next}
+$1=="airDirect" || $1=="airGather" {
+    if(++seen[phase,$1]==1 && NF==2 && $2~/^(0|[1-9][0-9]*)$/ && length($2)<=19)v[phase,$1]=$2
+    else v[phase,$1]="?"
+    next
+}
 NF==2 && $1~/^[A-Za-z0-9]+$/ && (($2 in words)||$2~/^[0-9][0-9]?[0-9]?[0-9]?[0-9]?$|^[?]$/) {
     if(++seen[phase,$1]==1)v[phase,$1]=$2;else v[phase,$1]="?"
 }
@@ -35,6 +40,8 @@ function wireless(p,    a,labels,code) {
         code=raw(p,"airState")
         print "  N24Air    " (code+0<=11?labels[code+1]:"状态未知") "。按 W 打开助手，按 N 检查以太网服务的 DHCP。"
         if(raw(p,"airShare")~/^[0-5]$/)print "  无线与蓝牙    " sharing[1+raw(p,"airShare")] "。"
+        if(raw(p,"airDirect")!="?" && raw(p,"airGather")!="?")
+            print "  累计提交    直发 " raw(p,"airDirect") " 帧，拼接 " raw(p,"airGather") " 帧。实际通路请用无线助手测试。"
         if(code==6 && a!="address")print "  未确认无线地址，请检查 DHCP。"
         if(a=="address" && raw(p,"default4")!="wifi" && raw(p,"default6")!="wifi")print "  当前默认出口未确认是无线。可在 N24Air 中单独测试无线通路。"
         return
@@ -67,6 +74,8 @@ function network(p,    i,k,rate){
 function devices(p){
     printf "\n  活动屏幕 %s    USB 节点 %s    蓝牙 USB 候选 %s\n",fmt(p,"display"),fmt(p,"usb"),fmt(p,"usbBt")
     printf "  蓝牙 %s    已连接 %s    默认输出 %s    默认输入 %s\n",fmt(p,"bt"),fmt(p,"paired"),fmt(p,"out"),fmt(p,"in")
+    if(raw(p,"btStep")~/^1[23]$/ && raw(p,"usbBt")=="1")
+        print "  蓝牙交接    " (raw(p,"btHandoff")=="1"?"已回读控制器就绪标记。请实测配对。":raw(p,"btHandoff")=="0"?"控制器就绪标记未确认，请完全断电重试。":"尚无有效交接记录。")
     if(raw(p,"btStep")~/^([1-9]|1[0-3])$/)print "  N24BT    " btSteps[raw(p,"btStep")+0] "。"
     if(raw(p,"bt")=="off")print "  蓝牙开关关闭。按 B 打开蓝牙设置。"
     else if(raw(p,"bt")=="?" && raw(p,"usbBt")+0>0)print "  USB 看到了蓝牙候选，系统控制器状态未确认。可先用 R / T 引导单测。"

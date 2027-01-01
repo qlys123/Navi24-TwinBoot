@@ -21,10 +21,11 @@ def run(cmd,cwd=out,timeout=180):
 jobs = [
     'input/tests/KeyboardSim.c','input/tests/MouseSim.c',
     'tests/SelectorCases.c','tests/BootMouseCases.c','tests/TransferCases.c','tests/PresentCases.c',
-    'wireless/tests/AirSim.cpp','wireless/tests/TxSim.cpp','wireless/tests/CoexSim.cpp',
-    'wireless/tests/SurveySim.cpp','wireless/tests/PortCases.c',
+    'wireless/tests/AirSim.cpp','wireless/tests/TxSim.cpp','wireless/tests/FrameSim.cpp','wireless/tests/CoexSim.cpp',
+    'wireless/tests/SurveySim.cpp','wireless/tests/PortCases.c','wireless/tests/RouteCases.c',
     'wireless/tests/PowerSim.cpp','bluetooth/tests/BtSim.cpp',
     'bluetooth/tests/BtEvents.cpp','bluetooth/tests/BtVersion.cpp',
+    'bluetooth/tests/BtHandoff.cpp',
     'ethernet/tests/LinkSim.cpp','audio/tests/AudioSim.cpp',
     'processor/tests/PowerMeter.cpp']
 for test in jobs:

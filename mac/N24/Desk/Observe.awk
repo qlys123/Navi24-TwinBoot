@@ -45,13 +45,15 @@ function radioFinish(    matched) {
     validBT++
     safeStage=stage
     safeResult=result
+    safeHand=(nhand==1 && length(hand) && (stage>=12 || hand==0))?hand:""
 }
 mode=="btcheck" || mode=="btpanel" {
     if(/<class IOUSBHostDevice([,> ]|$)/){
         radioFinish()
-        nodesSeen++;nvendor=nproduct=nstage=nresult=vid=pid=0;stage=result=""
+        nodesSeen++;nvendor=nproduct=nstage=nresult=nhand=vid=pid=0;stage=result=hand=""
     } else if(/"idVendor"[[:space:]]*=/) {nvendor++;if($NF~/^[0-9]+$/&&length($NF)<=5)vid=$NF+0}
     else if(/"idProduct"[[:space:]]*=/) {nproduct++;if($NF~/^[0-9]+$/&&length($NF)<=5)pid=$NF+0}
+    else if(/"N24BTHandoff"[[:space:]]*=/) {nhand++;if($0~/"N24BTHandoff"[[:space:]]*=[[:space:]]*[01][[:space:]]*$/)hand=$NF}
     else if(/"N24BTStage"[[:space:]]*=/) {nstage++;if($NF~/^([1-9]|1[0-3])$/)stage=$NF+0}
     else if(/"N24BTResult"[[:space:]]*=/) {nresult++;if($NF~/^"(verified|unconfirmed|resident)"$/)result=substr($NF,2,length($NF)-2)}
     next
@@ -74,6 +76,12 @@ mode=="air" {
     } else if(controller && /"N24State"[[:space:]]*=/){
         statusFields++
         if($NF~/^([0-9]|10|11)$/)airCode=$NF+0
+    } else if(controller && /"N24TxDirect"[[:space:]]*=/){
+        ndirect++
+        if($0~/"N24TxDirect"[[:space:]]*=[[:space:]]*(0|[1-9][0-9]*)[[:space:]]*$/ && length($NF)<=19)direct=$NF
+    } else if(controller && /"N24TxGather"[[:space:]]*=/){
+        ngather++
+        if($0~/"N24TxGather"[[:space:]]*=[[:space:]]*(0|[1-9][0-9]*)[[:space:]]*$/ && length($NF)<=19)gather=$NF
     } else if(controller && /"N24Survey"[[:space:]]*=/){
         surveyFields++
         if($NF~/^[0-9]+$/ && length($NF)<=3 && $NF+0<=127)survey=$NF+0
@@ -87,6 +95,8 @@ mode=="air" {
     next
 }
 part=="air" {
+    if(/^AirDirect=/){directN++;if($0~/^AirDirect=(0|[1-9][0-9]*)$/ && length($0)<=29)directValue=substr($0,11)}
+    if(/^AirGather=/){gatherN++;if($0~/^AirGather=(0|[1-9][0-9]*)$/ && length($0)<=29)gatherValue=substr($0,11)}
     if(/^AirShare=[0-5]$/){shareMode=substr($0,10);nshare++}
     if(/^AirSurvey=[0-9]+$/&&length($0)<=13 && substr($0,11)+0<=127){scanValue=substr($0,11);nscan++}
     if(/^AirIf=en[0-9]+$/ && length($0)<=12){airName=substr($0,7);airIfCount++}
@@ -148,6 +158,7 @@ part=="audio" && /^(out|in)=(builtin|hdmi|displayport|bluetooth|ble|usb|pci|aggr
     split($0,values,"=");a[values[1]]=values[2];count[values[1]]++;next
 }
 part=="ethernet" && /^Builtin=(yes|no)$/ {builtin=substr($0,9);builtN++;next}
+part=="usb" && /^BTHandoff=/ {handN++;if($0~/^BTHandoff=[01]$/)handValue=substr($0,11);next}
 part=="usb" && /^BTStep=([1-9]|1[0-3])$/ {stepValue=substr($0,8);nstep++;next}
 part=="usb" && /^USB=[0-9][0-9]?[0-9]?$/ {nodes=substr($0,5);usbN++;next}
 part=="usb" && /^Radio=[0-9][0-9]?$/ {radioUSB=substr($0,7);usbR++;next}
@@ -166,6 +177,7 @@ END {
         if(radios==1 && validBT==1){
             if(mode=="btcheck")print "N24BTStage=" safeStage "\nN24BTResult=" safeResult
             else print "BTStep=" safeStage
+            if(length(safeHand))print (mode=="btcheck"?"N24BTHandoff=":"BTHandoff=") safeHand
         }
         exit
     }
@@ -174,6 +186,8 @@ END {
             print "AirState=" airCode
             if(shareFields==1 && length(share))print "AirShare=" share
             if(surveyFields==1 && length(survey))print "AirSurvey=" survey
+            if(ndirect==1 && ngather==1 && length(direct) && length(gather))
+                print "AirDirect=" direct "\nAirGather=" gather
             if(children==1 && bsdFields==1 && length(airDevice))print "AirIf=" airDevice
         }
         exit
@@ -223,8 +237,13 @@ END {
         print "airState=" airStatus
         if(nshare==1)print "airShare=" shareMode
         if(nscan==1)print "airSurvey=" scanValue
+        if(directN==1 && gatherN==1 && length(directValue) && length(gatherValue))
+            print "airDirect=" directValue "\nairGather=" gatherValue
     }
-    if(usbR==1 && radioUSB+0==1 && nstep==1)print "btStep=" stepValue
+    if(usbR==1 && radioUSB+0==1 && nstep==1){
+        print "btStep=" stepValue
+        if(handN==1 && length(handValue))print "btHandoff=" handValue
+    }
     print "radio=" (radioN==1?radio:"?")
     print "bt=" (btN==1?bt:"?")
     print "paired=" (btN==1&&bt=="on"&&pairN==1?paired+0:"?")

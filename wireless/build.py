@@ -21,7 +21,7 @@ adapt(args.source,s)
 rt='rtw/hal_rtw89';comp=rt+'/compat';driver=rt+'/driver'
 common=['cc','-target','x86_64-macos.10.15','-c','-nostdinc','-fno-builtin','-mkernel','-mno-red-zone','-mno-sse','-mno-sse2','-mno-mmx','-msoft-float','-fno-stack-protector','-ffreestanding','-DKERNEL','-D__APPLE__','-Wno-ignored-attributes','-Wno-macro-redefined','-Wno-deprecated-declarations','-g0','-O2','-fno-common','-fno-exceptions','-IMacKernelSDK/Headers','-isystem',str(zig.parent/'lib/include'),'-include','include/AirportRTWDiagnostics.h']
 low=['-I'+comp,'-I'+comp+'/linux','-I'+rt,'-include',comp+'/rtw89_compat.h','-I'+driver,'-DRTW89_MACOS=1','-D__KERNEL__','-Wno-int-conversion','-Wno-incompatible-pointer-types']
-high=['-D__PRIVATE_SPI__','-Irtw80211/openbsd','-Irtw80211','-Irtw80211/linux','-Iinclude','-I'+rt,'-I'+comp,'-I'+driver,'-include','rtw/PrivateSPI.pch','-DIEEE80211_STA_ONLY','-DITLWM_VERSION="1.1.0"','-DGIT_COMMIT="N24Air"']
+high=['-D__PRIVATE_SPI__','-Irtw80211/openbsd','-Irtw80211','-Irtw80211/linux','-Iinclude','-I'+rt,'-I'+comp,'-I'+driver,'-include','rtw/PrivateSPI.pch','-DIEEE80211_STA_ONLY','-DITLWM_VERSION="1.2.0"','-DGIT_COMMIT="N24Air"']
 cpp=['-fapple-kext','-fno-use-cxa-atexit','-Wno-register','-std=gnu++17','-fno-rtti']
 def init():
  (s/'slot.c').write_text('''// SPDX-License-Identifier: GPL-2.0-or-later
@@ -36,7 +36,7 @@ const struct rtw88_fw_blob rtw88_fw_blobs[]={{"rtw8922a_fw-4.bin",n24_firmware_s
 // The 64-bit loader invokes the static init/term sections itself.
 static kern_return_t n24Start(kmod_info_t *k,void *data){(void)k;(void)data;return KERN_SUCCESS;}
 static kern_return_t n24Stop(kmod_info_t *k,void *data){(void)k;(void)data;return KERN_SUCCESS;}
-KMOD_EXPLICIT_DECL(org.navi24lab.N24Air,"1.1.0",n24Start,n24Stop)
+KMOD_EXPLICIT_DECL(org.navi24lab.N24Air,"1.2.0",n24Start,n24Stop)
 __private_extern__ int _kext_apple_cc=__APPLE_CC__;
 ''')
 def files():

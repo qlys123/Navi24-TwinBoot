@@ -1,4 +1,4 @@
-"""GPL-2.0-or-later. N24Air 2026-12-31 changes for AirportRTW V2.3.3.
+"""GPL-2.0-or-later. N24Air 2027-01-01 changes for AirportRTW V2.3.3.
 The verified archive is the source of truth for line-based transformations.
 No examples, user client, profile, prebuilt library or bundled password is used.
 """
@@ -17,7 +17,7 @@ def adapt(archive,target):
     def save(name,rows):
         text="\n".join(rows)+"\n"
         text=text.replace("RTWEthernetController","N24AirController").replace('"N24AirController.hpp"','"RTWEthernetController.hpp"')
-        raw=("// N24Air adaptation 2026-12-31. See wireless/patch.py for changes.\n"+text).encode()
+        raw=("// N24Air adaptation 2027-01-01. See wireless/patch.py for changes.\n"+text).encode()
         file=target/name
         if not file.exists() or file.read_bytes()!=raw:file.write_bytes(raw)
     def change(name,edits):
@@ -27,7 +27,7 @@ def adapt(archive,target):
             rows[lo-1:hi]=body.splitlines()
         save(name,rows)
     for filename in ("AirControl.inc","AirPower.inc","AirLifetime.inc","AirLink.h","AirMenu.h","AirBrowse.inc","AirClient.inc","AirTx.inc","AirResume.inc","AirTimers.inc","AirCoex.h",
-                     "AirSurvey.h","AirChannel.inc","AirScan.inc","AirRecover.inc","AirSurveyReport.inc","AirDispatch.inc"):
+                     "AirFrame.h","AirHead.hpp","AirSend.inc","AirSendReport.inc","AirSurvey.h","AirChannel.inc","AirScan.inc","AirRecover.inc","AirSurveyReport.inc","AirDispatch.inc"):
         p=target/"rtw"/filename
         data=(here/"driver"/filename).read_bytes().replace(b"\r\n",b"\n")
         if not p.exists() or p.read_bytes()!=data:p.write_bytes(data)
@@ -151,6 +151,10 @@ void n24_air_configure(void *device, unsigned requested)
     change(bridge[:-3]+"hpp",[
         (174,174,'unsigned n24Visit(Rtw89LinuxContext *,unsigned);')])
     change(bridge,[
+        (2,2,get(bridge)[1]+'\n#include "../AirFrame.h"'),
+        (922,924,'''    const size_t headerLength=n24_tx_header(frame,length);
+    if (!context || !headerLength) return false;'''),
+        (945,950,'    // Full header (including optional HT control) is checked by n24_tx_header above.'),
         (1199,1216,'#include "../AirSurvey.h"\n#include "../AirChannel.inc"'),
         (1226,1226,'    if (!hw || !vif || n24BandRule(target,channel)==N24_SKIP)'),
         (1323,1323,'        context->scanning=rtw88_is_scanning();'),
@@ -160,10 +164,22 @@ void n24_air_configure(void *device, unsigned requested)
         (15,15,'#include "../AirSurvey.h"'),
         (106,106,get(core[:-3]+"hpp")[105]+'''
     UInt64 n24AtStart {0};
-    unsigned n24Flags {0},n24Published {~0u};''')])
+    unsigned n24Flags {0},n24Published {~0u};
+    UInt64 n24Submitted[2] {},n24Previous[2] {};
+    unsigned n24Sample {0};
+    unsigned n24Sampled {0};''')])
     change(core,[
+        (17,17,get(core)[16]+'\n#include "../AirHead.hpp"'),
+        (944,944,'''        if (!n24_tx_ready(m)) {
+            ++ifp->netStat->outputErrors;
+            if (m) mbuf_freem(m);
+            if (node) ieee80211_release_node(ic,node);
+            continue;
+        }
+        bool softwareEncrypted = false;'''),
+        (964,983,'#include "../AirSend.inc"'),
         (542,542,get(core)[541]+' 144,'),
-        (619,619,'#include "../AirSurveyReport.inc"\n'+get(core)[618]),
+        (619,619,'#include "../AirSurveyReport.inc"\n#include "../AirSendReport.inc"\n'+get(core)[618]),
         (886,886,'''        owner->sc.sc_ic.ic_state != IEEE80211_S_SCAN ||
         !(owner->sc.sc_flags&RTW89_FLAG_SCANNING) || !owner->sc.sc_ic.ic_bss ||
         !owner->sc.sc_ic.ic_bss->ni_chan ||

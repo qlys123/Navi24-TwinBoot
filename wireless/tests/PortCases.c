@@ -120,7 +120,7 @@ static int SCPreferencesApplyChanges(R p){assert(p==&mockPrefs && commits==1);++
 #include "../app/AirPortSetup.h"
 static PortTicket fresh(void) {
     assert(!held && !auths);
-    device=(N24Readout){N24_API,N24_OFF,0,0,1,0,"en4",0,0,0x100000001ULL,0x200000001ULL};
+    device=(N24Readout){N24_API,N24_OFF,0,0,1,0,"en4",0,0,0x100000001ULL,0x200000001ULL,0,0,0};
     liveIndex=7;reads=changeAt=locks=commits=applies=creates=auths=0;
     missing=enabled=member=autoIP=1;clash=group=virtualPort=duplicate=0;
     noPort=noPrefs=noRead=staleID=moved=denied=fail=stage=wrote=held=0;

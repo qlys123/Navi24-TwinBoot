@@ -15,7 +15,7 @@ q.mkdir(parents=True,exist_ok=False);d.mkdir()
 extract(args.source,s)
 adapt(s)
 headers(args.lilu,args.sdk,s)
-common=['cc','-target','x86_64-macos.11.0','-c','-nostdinc','-Os','-mkernel','-fno-builtin','-fno-common','-msoft-float','-mno-red-zone','-mno-sse','-mno-sse2','-mno-mmx','-ffreestanding','-fvisibility=hidden','-fno-asynchronous-unwind-tables','-fno-stack-protector','-Wall','-Wextra','-Wno-unused-parameter','-Wno-inconsistent-missing-override','-DKERNEL','-DKERNEL_PRIVATE','-DDRIVER_PRIVATE','-DAPPLE','-DNeXT','-DPRODUCT_NAME=N24Radeon','-DMODULE_VERSION=1.1.0','-DLILU_KEXTPATCH_SUPPORT','-Isdk/Headers','-isystem','deps/Lilu','-isystem',str(zig.parent/'lib/include'),'-Ikext','-g0']
+common=['cc','-target','x86_64-macos.11.0','-c','-nostdinc','-Os','-mkernel','-fno-builtin','-fno-common','-msoft-float','-mno-red-zone','-mno-sse','-mno-sse2','-mno-mmx','-ffreestanding','-fvisibility=hidden','-fno-asynchronous-unwind-tables','-fno-stack-protector','-Wall','-Wextra','-Wno-unused-parameter','-Wno-inconsistent-missing-override','-DKERNEL','-DKERNEL_PRIVATE','-DDRIVER_PRIVATE','-DAPPLE','-DNeXT','-DPRODUCT_NAME=N24Radeon','-DMODULE_VERSION=1.2.0','-DLILU_KEXTPATCH_SUPPORT','-Isdk/Headers','-isystem','deps/Lilu','-isystem',str(zig.parent/'lib/include'),'-Ikext','-g0']
 cpp=['-std=gnu++14','-fapple-kext','-fno-exceptions','-fno-rtti','-fcheck-new','-fno-use-cxa-atexit']
 def files():
  yield 'kext/driver.cpp',cpp+['-Werror']

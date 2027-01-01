@@ -92,18 +92,22 @@ BEGIN { print "双盘引导助手    本次验收摘要"; print "" }
 /[.]HackbookRadeon / || $1=="io.github.gethackbook.radeon" { hbr=1 }
 /[.]WhateverGreen / { weg=1 }
 /[.]AirportRTW / { rtw=1 }
-/^org[.]navi24lab[.]N24Air [(]1[.]1[.]0[)]$/ { air++ }
-/^org[.]navi24lab[.]N24BT [(]1[.]1[.]0[)]$/ { newbt++ }
-/^org[.]navi24lab[.]N24Radeon [(]1[.]1[.]0[)]$/ { card++ }
+/^org[.]navi24lab[.]N24Air [(]1[.]2[.]0[)]$/ { air++ }
+/^org[.]navi24lab[.]N24BT [(]1[.]2[.]0[)]$/ { newbt++ }
+/^org[.]navi24lab[.]N24Radeon [(]1[.]2[.]0[)]$/ { card++ }
 /^AirState=([0-9]|10|11)$/ { nair++; airphase=substr($0,10)+0 }
 /^N24Verified=/ { nv++; if($0=="N24Verified=7") nvalid=1 }
+/^N24FirmwareCopies=/ { nFC++; if($0~/^N24FirmwareCopies=([0-9]|1[0-5])$/) fwMask=substr($0,19) }
 /^N24Ready=/ { nrd++; if($0=="N24Ready=7" || $0=="N24Ready=15") nready=1 }
 /^N24Regions=/ { ng++; if($0~/^N24Regions=[1-9][0-9]?[0-9]?[0-9]?$/) regions=substr($0,12)+0 }
 /^N24DisplayBuild=/ { nb++; if($0=="N24DisplayBuild=3") nsystem=1 }
 /^N24Selection=[1-5]$/ { selectN++; cardChoice=substr($0,14)+0 }
 /^N24BTResult=/ { countbt++; btVerified=($0=="N24BTResult=verified"); btResident=($0=="N24BTResult=resident"); btUnconfirmed=($0=="N24BTResult=unconfirmed") }
+/^N24BTHandoff=/ { nHandoff++; if($0~/^N24BTHandoff=[01]$/) handoff=substr($0,14) }
 /^N24BTStage=/ { steps++; if($0~/^N24BTStage=([1-9]|1[0-3])$/) stepBT=substr($0,12)+0 }
 /^BTConnected=[0-9][0-9]?$/ { connectedN++;connected=substr($0,13)+0 }
+/^AirDirect=/ { nDirect++;if($0~/^AirDirect=(0|[1-9][0-9]*)$/ && length($0)<=29) txDirect=substr($0,11) }
+/^AirGather=/ { nGather++;if($0~/^AirGather=(0|[1-9][0-9]*)$/ && length($0)<=29) txGather=substr($0,11) }
 /^AirShare=[0-5]$/ { sharedN++;shareValue=substr($0,10)+0 }
 /^AirSurvey=[0-9]+$/ && length($0)<=13 {surveyN++;scan=substr($0,11)+0}
 /[.]LucyRTL8125Ethernet / { lucy=1; legacyLan=1 }
@@ -178,8 +182,14 @@ END {
  if(card) {
     hbr=1
     if(nv || ng || nb) {
-        if(nv==1 && ng==1 && nb==1 && nrd==1 && nvalid && nsystem && nready && regions>=3 && selectN==1 && cardChoice==1 && target==1 && !hbrConflict && !weg && service==1 && hbrstatus["HBRLibrary"]=="ready" && hbrstatus["HBRDisplay"]=="ready" && hbrstatus["HBRGraphics"]=="ready")
+        if(nv==1 && ng==1 && nb==1 && nrd==1 && nvalid && nsystem && nready && regions==48 && selectN==1 && cardChoice==1 && target==1 && !hbrConflict && !weg && service==1 && hbrstatus["HBRLibrary"]=="ready" && hbrstatus["HBRDisplay"]=="ready" && hbrstatus["HBRGraphics"]=="ready") {
             print "驱动回读    24H350 三个组件共 " regions " 处写入回读一致。请继续核对实际输出。"
+            if(nFC==1 && length(fwMask)) {
+                copied=0
+                for(j=fwMask+0;j>0;j=int(j/2))copied+=j%2
+                print "固件交接    已按系统请求复制 " copied "/4 份显卡固件。" (copied==4?"还需通过下方 Metal 测试。":"请稍后复测，启动阶段可能还没有发出全部请求。")
+            } else print "固件交接    记录缺失或冲突，请核对当前引导版本。"
+        }
         else print "驱动回读    未取得 24H350 三组件的完整回读记录。"
     }
     print "N24Radeon    " (selectN==1 && cardChoice==1 && target==1 && !hbrConflict?"驱动确认单张目标卡，仍需运行 Metal。":"未确认单张目标卡，核对 X、U 或 Z 入口。")
@@ -232,6 +242,8 @@ END {
  else if(air||nair){
     split("等待连接|服务关闭|查找网络|认证中|关联中|建立安全连接|认证通过|睡眠|连接超时|设备异常|恢复连接|选网中",phases,"[|]")
     print "无线     N24Air " (nair==1?phases[airphase+1]:"未确认服务状态") "。" link("N24Air")
+    if(air==1 && nair==1 && nDirect==1 && nGather==1 && length(txDirect) && length(txGather))
+        print "无线提交    直发 " txDirect " 帧，拼接 " txGather " 帧。累计值仅代表驱动提交，按 W 测实际通路。"
     if(nair==1 && sharedN==1){
         split("按默认策略分配天线|等待蓝牙状态|蓝牙状态持续为零，保留共享天线|跟随硬件上报的蓝牙状态|蓝牙状态读取异常|检测到独立天线",sharing,"[|]")
         print "天线策略    " sharing[shareValue+1] "。"
@@ -246,12 +258,14 @@ END {
     if(nair==1 && airphase==8)print "无线提示    先核对无线名称和安全模式。可试个人级 WPA2 AES、手机热点或 Q 入口。"
  } else print "无线     " link("Wi-Fi")
  if(newbt||countbt){
-    split("USB 设备无法打开|USB 配置未就绪|未找到可用的 HCI 接口|USB 中断端点未就绪|未收到稳定的版本响应|控制器型号或版本不匹配|已运行的控制器未通过复核|ROM 信息读取失败|固件资源校验或准备失败|固件分片传输未完成|固件启动后未取得一致的版本|固件上传后连续两次回读一致|控制器原已运行，两次版本和缓冲区检查通过，未重传固件",btSteps,"[|]")
+    split("USB 设备无法打开|USB 配置未就绪|未找到可用的 HCI 接口|USB 中断端点未就绪|未收到稳定的版本响应|控制器型号或版本不匹配|已运行的控制器未通过版本或双模能力复核|ROM 信息读取失败|固件资源校验或准备失败|固件分片传输未完成|固件启动后未取得一致的版本|固件上传后连续两次回读一致|控制器原已运行，版本、缓冲区和双模能力检查通过，未重传固件",btSteps,"[|]")
     if(newbt>1 || rbt || countbt>1 || steps>1 || bt>1)print "蓝牙警告    固件驱动或设备记录不唯一。"
     else if(bt==1 && countbt==1 && steps==1 && btVerified && stepBT==12)print "N24BT    固件加载器已回读确认。请另测配对、音频和唤醒。"
     else if(bt==1 && countbt==1 && steps==1 && btResident && stepBT==13)print "N24BT    " btSteps[13] "。"
     else if(bt==1 && countbt==1 && steps==1 && btUnconfirmed && stepBT>0 && stepBT<12)print "N24BT    " btSteps[stepBT] "。可完全关机断电后复测。"
     else print "N24BT    未确认固件结果。检查内部 USB，必要时关机再上电。"
+    if(newbt==1 && !rbt && bt==1 && countbt==1 && steps==1 && ((stepBT==12 && btVerified)||(stepBT==13 && btResident)))
+        print "蓝牙交接    " (nHandoff==1 && handoff=="1"?"已回读控制器就绪标记。仍需测试实际配对。":nHandoff==1 && handoff=="0"?"控制器就绪标记未确认。请完全断电后重试。":"记录缺失或冲突，请复查启动入口。")
  }
  if(bt==1 && on==1 && !off && connectedN==1) print "蓝牙连接    系统报告当前连接 " connected " 个设备。"
  if(phone)print "手机USB  " link("PhoneUSB") " 使用个人热点可能消耗移动流量。"

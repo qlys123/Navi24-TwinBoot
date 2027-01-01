@@ -24,7 +24,7 @@ bool BtRealtek::n24Version(bool after)
         if (after) {
             if (manufacturer!=m_n24Vendor) return -1;
             if (rom(sub,rev,v.hci_ver)) return candidate ? -1 : 0;
-            if (!started(sub,rev,v.hci_ver)) return -1;
+            if (!residentCandidate(sub,rev,v.hci_ver)) return -1;
         } else if (rom(sub,rev,v.hci_ver)) {
             if (candidate || v.lmp_ver!=0x0c) { m_n24Stage=Other;return -1; }
             m_icInfo=matchIC(sub,rev,v.hci_ver,HCI_USB,0);
@@ -41,6 +41,12 @@ bool BtRealtek::n24Version(bool after)
         uint32_t len=0;
         if (!sendHCISyncCmdComplete(0x1005,nullptr,0,payload,sizeof(payload),&len,HCI_CMD_TIMEOUT) ||
             !buffers(payload,len)) return -1;
+        // The companion uses the Realtek marker to decide which USB pipes
+        // it may manage. Confirm a live dual-mode function before publishing.
+        uint8_t features[9]={};
+        len=0;
+        if (!sendHCISyncCmdComplete(0x1003,nullptr,0,features,sizeof(features),&len,HCI_CMD_TIMEOUT) ||
+            !dualMode(features,len)) return -1;
         m_n24Stage=Resident;
         return 1;
     },[](unsigned ms){ IOSleep(ms); },after);

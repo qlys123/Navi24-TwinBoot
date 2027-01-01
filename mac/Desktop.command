@@ -38,7 +38,7 @@ install_air() (
     set -eu
     umask 077
     src="$media/N24/N24Air.app/Contents"
-    dest="$HOME/Desktop/N24Air 无线助手 1.8.app"
+    dest="$HOME/Desktop/N24Air 无线助手 1.9.app"
     if [ -e "$dest" ] || [ -L "$dest" ]; then
         echo '桌面已有同名无线助手，保留现有内容。'
         exit 0
@@ -51,8 +51,8 @@ install_air() (
     air_check() (
         cd "$1" || exit 1
         /usr/bin/shasum -a 256 -c - >/dev/null <<'N24_AIR_SEAL'
-5cbeb0e34b887da40b05dbfc5e043215b2e7441595e03c190e37b51179eb82a1  Info.plist
-4d011cae064f8571f8669db5c6c4bb54a00859b8777d67fafa367d5c5bc10de7  MacOS/AirDesk
+106079a922457d4ace90777ae43a024eb5ce4b4af372b345f9e782d17c7065f7  Info.plist
+b463eae0dadbc53b857945b860730c994729b2600fb8ea15796bc27f898ef770  MacOS/AirDesk
 N24_AIR_SEAL
     )
     air_check "$src" || exit 1
@@ -62,11 +62,11 @@ N24_AIR_SEAL
     COPYFILE_DISABLE=1 /bin/cp -X "$src/MacOS/AirDesk" "$dest/Contents/MacOS/AirDesk" || exit 1
     air_check "$dest/Contents" || exit 1
     /bin/chmod 700 "$dest/Contents/MacOS/AirDesk" || exit 1
-    echo 'N24Air 无线助手 1.8 已放到桌面。使用 I、O、Q、U 或 Z 启动。网口未启用时点“检查网口”，就绪后点“刷新列表”或手填名称。'
+    echo 'N24Air 无线助手 1.9 已放到桌面。使用 I、O、Q、U 或 Z 启动。网口未启用时点“检查网口”，就绪后点“刷新列表”或手填名称。'
 )
 if { [ -f "$media/N24MENU.TXT" ] && [ ! -L "$media/N24MENU.TXT" ] &&
     /usr/bin/grep -q 'IOQ' "$media/N24MENU.TXT"; } || [ -f "$media/EFI/N24I/OpenCore.efi" ]; then
-    printf '\n可在桌面安装 N24Air 无线助手 1.8，保留旧版。安装助手无需管理员权限。输入 Y 安装，其他键跳过    '
+    printf '\n可在桌面安装 N24Air 无线助手 1.9，保留旧版。安装助手无需管理员权限。输入 Y 安装，其他键跳过    '
     IFS= read -r choice || choice=n
     case "$choice" in Y|y) install_air || echo '无线助手校验或安装失败，请保留介质并核对文件。';; esac
 fi

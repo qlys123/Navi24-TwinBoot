@@ -15,7 +15,7 @@
 <main class="frame">
  <noscript>本地脚本不可用。可用同版的实机验收表手动记录，无需更改系统安全设置。</noscript>
  <div class="intro">
- <div><p class="kicker">TWINBOOT　/　1.8.0</p><h1>对照每次启动的结果</h1>
+ <div><p class="kicker">TWINBOOT　/　1.9.0</p><h1>对照每次启动的结果</h1>
  <p class="lead">先选本次启动的字母，再打开桌面体检生成的 <b>Summary.txt</b>。没有报告也能手动记录。</p></div>
  <div class="tools"><button id="load">载入进度</button><button class="primary" id="save">保存进度</button>
  <input hidden id="restore" type="file" accept=".json,application/json"></div>
@@ -45,7 +45,7 @@
  <details id="stuck"><summary>黑屏、没有网络或进不了桌面</summary>
  <div class="help">
  <p><b>开机没有显示</b>　先直连一台显示器。重启按 F12 选择 870 EVO，试 A 基础显示。可从 Windows 的启动管理把默认项改回 A。若 A 也不亮，按顺序试 S、M 并核对 BIOS 和显示接口。不要重建分区。</p>
- <p><b>无线没有入口</b>　先接网线，核实 PCI 型号和主板天线。用 I 进桌面，在 N24Air 无线助手 1.8 中检查网口。只在确认没有服务时按提示创建 DHCP。保留原网络设置。先试自有 5 GHz 或 2.4 GHz WPA2 个人网络。</p>
+ <p><b>无线没有入口</b>　先接网线，核实 PCI 型号和主板天线。用 I 进桌面，在 N24Air 无线助手 1.9 中检查网口。只在确认没有服务时按提示创建 DHCP。保留原网络设置。先试自有 5 GHz 或 2.4 GHz WPA2 个人网络。</p>
  <p><b>蓝牙没有控制器</b>　用有线键鼠。先检查内部 USB 映射和实际 USB ID。正常关机、断电后用 J 冷启，再从 Windows 用重新启动测试 J 热启动。分别记录设备、配对、声音、唤醒。</p>
  <p><b>确认能回 Windows</b>　用 F12 直接选原 Windows Boot Manager，保持它是第一启动项。发现 Windows 盘出现在安装目标中时，停止并复核盘号。不要格式化或写入 PM9A1。</p>
  </div></details>

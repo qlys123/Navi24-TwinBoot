@@ -9,7 +9,7 @@ namespace TwinBoot {
  // These choices never specify a disk, device path, firmware variable, command
  // line or driver location. The worker resolves all IDs again on the target.
  internal sealed class BoardFit {
-    public const string Settings="Board-18.txt";
+    public const string Settings="Board-19.txt";
     public int AudioId;
     public bool Bt,Wifi,Map,VirtualMap,Debug,Rebar,InternalLan;
     public bool Locked;
@@ -82,10 +82,10 @@ namespace TwinBoot {
             (x.StartsWith("USB ")&&Hardware.IsRadio(x.Substring(4)))).OrderBy(x=>x,StringComparer.Ordinal);
         string fingerprint=Util.Sha(Util.Utf8.GetBytes(h.Board+"\n"+h.Revision+"\n"+h.Cpu+"\n"+h.Cards[0].Id+"\n"+
             String.Join("\n",ids)+"\n"+Bit(h.WifiAmbiguous)+Bit(h.BluetoothAmbiguous)+"\n"+(Map?survey.Fingerprint():"no-map")+"\n"+(InternalLan?h.BuiltInPath:"no-lan-tag")));
-        return "B18/"+AudioId.ToString(CultureInfo.InvariantCulture)+"/"+Bit(Bt)+Bit(Wifi)+Bit(Map)+Bit(VirtualMap)+Bit(Debug)+Bit(Rebar)+Bit(InternalLan)+"/"+fingerprint;
+        return "B19/"+AudioId.ToString(CultureInfo.InvariantCulture)+"/"+Bit(Bt)+Bit(Wifi)+Bit(Map)+Bit(VirtualMap)+Bit(Debug)+Bit(Rebar)+Bit(InternalLan)+"/"+fingerprint;
     }
     public static BoardFit Decode(string input,Hardware h,PortSurvey survey){
-        var m=Regex.Match(input??"",@"\AB18/([0-9]{1,2})/([01]{7})/([a-f0-9]{64})\z");
+        var m=Regex.Match(input??"",@"\AB19/([0-9]{1,2})/([01]{7})/([a-f0-9]{64})\z");
         Util.Require(m.Success,"硬件选项格式不符合本版要求。");
         var q=m.Groups[2].Value;
         var v=new BoardFit{AudioId=Int32.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture),Bt=q[0]=='1',Wifi=q[1]=='1',
@@ -96,7 +96,7 @@ namespace TwinBoot {
     public static BoardFit Load(string kit,Hardware h,PortSurvey survey){
         Util.CheckDir(kit);string path=Path.Combine(kit,Settings);Util.NoLink(path);
         // A previous task may contain a different USB topology or radio selection.
-        for(int version=13;version<18;version++){
+        for(int version=13;version<19;version++){
             string prior=Path.Combine(kit,"Board-"+version.ToString(CultureInfo.InvariantCulture)+".txt");
             Util.NoLink(prior);
             Util.Require(!File.Exists(prior)&&!Directory.Exists(prior),

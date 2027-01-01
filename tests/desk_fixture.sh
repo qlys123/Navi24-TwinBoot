@@ -27,13 +27,13 @@ grep -Fq '/bin/chmod 700 "$dest/Audio" "$dest/Panel.command"' "$src/Install.comm
 sed -e 's@-x "$dest/Audio"@-s "$dest/Audio"@g' -e 's@-x "$dest/N24Probe"@-s "$dest/N24Probe"@g' -e 's@/usr/bin/id -u@echo 501@g' -e 's@/usr/bin/sw_vers -productVersion@echo 15.8.5@g' \
  -e 's@/usr/bin/uname -m@echo x86_64@g' -e 's@/usr/bin/shasum -a 256@/usr/bin/sha256sum@g' \
  "$src/Install.command" > "$m/Install.command"
-entry="$HOME/Desktop/Navi24 设备助手 1.8.command"
-finish="$HOME/Applications/Navi24-Desk-1.8.0"
+entry="$HOME/Desktop/Navi24 设备助手 1.9.command"
+finish="$HOME/Applications/Navi24-Desk-1.9.0"
 mkdir "$HOME/Media" "$HOME/Media/Desk" "$HOME/MacUser" "$HOME/MacUser/Desktop"
 cp "$m"/{Install.command,Panel.command,Audio,Report.awk,Observe.awk} "$HOME/Media/Desk/"
 cp "$m"/{N24Probe,Player.command} "$HOME/Media/"
 printf 'Y\n' | HOME="$HOME/MacUser" /bin/bash "$HOME/Media/Desk/Install.command" > "$HOME/embedded"
-(cd "$HOME/MacUser/Applications/Navi24-Desk-1.8.0";sha256sum -c "$HOME/last" >/dev/null)
+(cd "$HOME/MacUser/Applications/Navi24-Desk-1.9.0";sha256sum -c "$HOME/last" >/dev/null)
 printf '\n' | /bin/bash "$m/Install.command" > "$HOME/skip"
 [ ! -e "$entry" ] && [ ! -d "$HOME/Applications" ]
 printf 'changed' >> "$m/Panel.command"
@@ -185,7 +185,7 @@ desk_ios(){
     *N24AirController*)
         case "$SIM" in
             aironly|airmulti)
-                printf '<class N24AirController, id 0x11>\n "N24API" = 1\n "N24State" = 6\n "N24Survey" = 7\n "N24SharePolicy" = 2\n "PRIVATE_NAME" = "PRIVATE_AIR"\n'
+                printf '<class N24AirController, id 0x11>\n "N24API" = 1\n "N24State" = 6\n "N24Survey" = 7\n "N24TxDirect" = 4294967333\n "N24TxGather" = 0\n "N24SharePolicy" = 2\n "PRIVATE_NAME" = "PRIVATE_AIR"\n'
                 printf '+-o en0  <class IOEthernetInterface, id 0x12>\n "BSD Name" = "en0"\n'
                 if [ "$SIM" = airmulti ];then printf '<class N24AirController, registered>\n';fi;;
         esac;;
@@ -201,7 +201,7 @@ desk_ios(){
            *)echo ' "IOBuiltin" = Yes';;
         esac
         printf '+-o en7  <class IOEthernetInterface, id 0x125>\n "IOBuiltin" = Yes\n "BSD Name" = "en7"\n';;
-    *IOUSBHostDevice*)printf '<class IOUSBHostDevice\n "idVendor" = 3034\n "idProduct" = 35106\n "N24BTStage" = 13\n "N24BTResult" = "resident"\n<class IOUSBHostDevice\n "idVendor" = 5\n "idProduct" = 4\n';;
+    *IOUSBHostDevice*)printf '<class IOUSBHostDevice\n "idVendor" = 3034\n "idProduct" = 35106\n "N24BTStage" = 13\n "N24BTHandoff" = 1\n "N24BTResult" = "resident"\n<class IOUSBHostDevice\n "idVendor" = 5\n "idProduct" = 4\n';;
     *)exit 99;;
     esac
 }
@@ -231,10 +231,10 @@ desk_km(){
     if [ "$SIM" = aironly ] || [ "$SIM" = malformedpower ] || [ "$SIM" = outpower ];then
         echo '7 0 org.navi24lab.N24ALC (1.0.0) PRIVATE_EXT'
         echo '8 0 org.navi24lab.N24Zen (1.0.0) PRIVATE_EXT'
-        echo '1 0 org.navi24lab.N24Air (1.1.0) PRIVATE_EXT'
-        echo '2 0 org.navi24lab.N24BT (1.1.0) PRIVATE_EXT'
+        echo '1 0 org.navi24lab.N24Air (1.2.0) PRIVATE_EXT'
+        echo '2 0 org.navi24lab.N24BT (1.2.0) PRIVATE_EXT'
         echo '6 0 org.navi24lab.N24Ether (1.0.0) PRIVATE_EXT'
-        echo '3 0 org.navi24lab.N24Radeon (1.1.0) PRIVATE_EXT'
+        echo '3 0 org.navi24lab.N24Radeon (1.2.0) PRIVATE_EXT'
         echo '4 0 com.realtek.RealtekBTPatcher (1.0.3) PRIVATE_EXT'
         echo '5 0 as.acidanthera.BlueToolFixup (2.7.2) PRIVATE_EXT'
         return 0
@@ -324,7 +324,9 @@ grep -q 'N24Air    认证通过' "$HOME/aironly.txt"
 grep -q 'IPv4 Wi-Fi' "$HOME/aironly.txt"
 grep -q 'N24Radeon 已加载' "$HOME/aironly.txt"
 grep -q '蓝牙状态持续为零，保留共享天线' "$HOME/aironly.txt"
-grep -q '控制器原已运行，两次版本和缓冲区检查通过，未重传固件' "$HOME/aironly.txt"
+grep -q '直发 4294967333 帧，拼接 0 帧' "$HOME/aironly.txt"
+grep -q '蓝牙交接    已回读控制器就绪标记' "$HOME/aironly.txt"
+grep -q '控制器原已运行，版本、缓冲区和双模能力检查通过，未重传固件' "$HOME/aironly.txt"
 grep -q 'N24BT 已加载' "$HOME/aironly.txt"
 grep -q 'N24Ether 已加载' "$HOME/aironly.txt"
 grep -q 'N24ALC 已加载' "$HOME/aironly.txt"

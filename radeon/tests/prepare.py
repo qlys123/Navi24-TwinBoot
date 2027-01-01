@@ -40,8 +40,8 @@ s=repl(s,'        service=nullptr;++done;', '''        require(repeats==order.si
             out.properties.at("N24Ready")==std::to_string(id=="system"?7:4) &&
             out.properties.at("N24Revision")==std::to_string(revision) && out.properties.at("N24Selection")=="1","progress bits");
         unbindN24(&out);drain();require(!holds && !out.refs,"retains");++done;''')
-s=repl(s,'out.properties.size()==6','out.properties.size()==14')
-s=repl(s,'six properties agree','fourteen properties and duplicate callbacks agree')
+s=repl(s,'out.properties.size()==6','out.properties.size()==15')
+s=repl(s,'six properties agree','fifteen properties and duplicate callbacks agree')
 s=repl(s,'  require(argc>=2,','  if(argc==2 && std::string(argv[1])=="lifetime")return lifetime();\n  require(initN24(),"init");\n  require(argc>=2,')
 s=repl(s,'require(mode=="orders"||','require(mode=="topology"||mode=="orders"||')
 # Use the initial kmod address and length as Lilu sees them, instead of
@@ -56,7 +56,8 @@ s=repl(s,'  printf("pointer relocations', '''  for (auto &kv:ranges) {
       kv.second=Interval{address,address+length};
   }
   printf("pointer relocations''')
-s=repl(s,'        require(repeats==order.size()', '''        require(out.properties.at("N24Verified")==std::to_string(id=="system"?7:4) &&
+s=repl(s,'        require(repeats==order.size()', '''        require(out.properties.at("N24FirmwareCopies")=="0","copies not requested");
+        require(out.properties.at("N24Verified")==std::to_string(id=="system"?7:4) &&
             out.properties.at("N24DisplayBuild")==std::to_string(id=="system"?3:4),"readback mask");
         require(repeats==order.size()''')
 s=repl(s,'// Mock registration timing', '#include "EngineChecks.inc"\n// Mock registration timing')

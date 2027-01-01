@@ -10,6 +10,8 @@ typedef struct {
     char interfaceName[16];
     unsigned survey,share;
     unsigned long long owner,child;
+    unsigned long long direct,gather;
+    int counted;
 } N24Readout;
 static inline const char *air_share(unsigned n) {
     switch(n) {

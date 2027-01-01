@@ -236,7 +236,7 @@ static void press(R self,R selector,R sender) {
         deleteWindow=0; clearPending(); tell("正在删除 N24Air 的钥匙串记录…"); break;
     case ROUTE: w.snapshot=readAir();
         if(!air_online(&w.snapshot)) { tell("请等待无线认证成功并取得地址。"); return; }
-        tell("测试只在无线接口上连接 www.apple.com 的 443 端口。"); break;
+        tell("用系统 DNS 解析域名，再仅从无线接口连接 www.apple.com 的 443 端口。"); break;
     default:return;
     }
     if(!beginWork(&w)) tell("暂时无法开始操作，请稍后重试。");
@@ -271,9 +271,13 @@ static void finishWork(const N24Readout *a) {
     case SAVE:tell(rc?"无线已经认证，但钥匙串未能保存。下次可手动连接。":"认证成功，已存入本机钥匙串。下次点“连接已存网络”。");break;
     case DELETE_SAVED:tell(rc==-25300?"钥匙串里没有 N24Air 记录。":rc?"系统未允许删除，记录可能仍在。":"已移除 N24Air 的钥匙串记录。"); break;
     case ROUTE:
-        if(!air_current(a,&job.snapshot)) tell("测试时无线连接有变化，结果已作废。");
-        else if(!rc) tell("无线通路通过。已从该无线接口连接 www.apple.com 的 443 端口。");
+        if(rc==1 || !air_current(a,&job.snapshot) ||
+           (rc==0 && !(a->address&1)) || (rc==6 && !(a->address&2)))
+            tell("测试时无线连接有变化，结果已作废。");
+        else if(!rc) tell("无线通路通过。已从该无线接口通过 IPv4 连接 www.apple.com 的 443 端口。");
+        else if(rc==6) tell("无线通路通过。已从该无线接口通过 IPv6 连接 www.apple.com 的 443 端口。");
         else if(rc==3) tell("系统未能解析测试域名，请检查 DNS 或更换网络后再试。");
+        else if(rc==5) tell("域名结果与无线网口的地址类型不匹配。请检查 IPv4 或 IPv6 配置。");
         else if(rc==2) tell("无法绑定到该无线网卡，已停止测试。不会借用其他网卡。");
         else tell("无线已有地址，但未连通测试站点。请检查路由器、认证页面或网络限制。");
         break;
@@ -316,7 +320,10 @@ static void update(R self,R action,R timer) {
         snprintf(text,sizeof(text),"点“检查网口”查看服务和 DHCP。如已停用，请到网络设置启用。%s",a.interfaceName);
     else snprintf(text,sizeof(text),"Realtek RTL8922AE   ·   %s   ·   2.4 / 5 GHz   ·   以太网接口",a.interfaceName);
     title(detailLabel,text);
-    if(a.service && a.api==N24_API)
+    if(a.service && a.api==N24_API && a.state==N24_UP && a.counted &&
+       a.direct<1000000000000ULL && a.gather<1000000000000ULL)
+        snprintf(text,sizeof(text),"%s   ·   累计提交帧  直发 %llu  /  拼接 %llu",air_share(a.share),a.direct,a.gather);
+    else if(a.service && a.api==N24_API)
         snprintf(text,sizeof(text),"%s    ·    %s",air_survey(&a),air_share(a.share));
     else text[0]=0;
     title(surveyLabel,text);

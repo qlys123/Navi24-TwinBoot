@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id), make=(tag,cls,value)=>{
 const {list,topics,empty}=flow;
 const stateLabel=["未测","通过","异常"];
 const active=d=>d.report!==null||d.manual.some(Boolean);
-const issue=d=>d.manual.includes(2)||!!(d.report&&(d.report.disk||d.report.driver===3||d.report.air===7||d.report.bt===6));
+const issue=d=>d.manual.includes(2)||!!(d.report&&(d.report.disk||d.report.driver===3||d.report.handoff>=2||d.report.air===7||d.report.bt===6));
 const meterLabel=["显卡 · Metal","板载无线","蓝牙控制器"];
 const hasGPU=x=>"XUZ".includes(x.key), hasAir=x=>"IOQUZ".includes(x.key), hasBT=x=>"JUZ".includes(x.key);
 let data=empty(),slot=0,serial=0,dirty=false,action=null;
@@ -36,9 +36,10 @@ const describe=(r)=>{
  ][r.metal].slice();
  if(r.driver===1)gpu[1]+="。驱动回读不全";
  if(r.driver===2)gpu[1]+="。三个组件已回读";
+ if(r.firmware)gpu[1]+=r.firmware===6?"。固件记录不全":"。已复制 "+(r.firmware-1)+"/4 份固件";
  const air=[
   ["无有效读数","未确认 N24Air 连接",""],
-  ["尚未连接","在无线助手 1.8 查看网口和状态",""],
+  ["尚未连接","在无线助手 1.9 查看网口和状态",""],
   ["连接中","检查天线，等待认证完成",""],
   ["已认证","接口未确认活动，核对 DHCP","caution"],
   ["认证并活动","仍须核对获址和实际联网","signal"],
@@ -50,6 +51,7 @@ const describe=(r)=>{
   ["其他接口活动","不能确认 N24Air",""]
  ][r.air].slice();
  if(r.share>=3)air[1]+=r.share===3?"。保留共享天线":"。天线状态异常";
+ if(r.tx)air[1]+=["","。两项计数均为零","。已有直发帧","。已有拼接帧","。已有直发与拼接帧"][r.tx];
  const blue=[
   ["未确认 USB","核对内置 USB 端口和硬件 ID",""],
   ["仅见 USB","系统未报告蓝牙已开启",""],
@@ -59,6 +61,8 @@ const describe=(r)=>{
   ["固件未确认","核对 J 冷启与热启记录","caution"],
   ["记录有冲突","核对驱动和 USB 控制器","caution"]
  ][r.bt].slice();
+ if(r.handoff===1)blue[1]+="。就绪标记已回读";
+ if(r.handoff>=2)blue=["交接待复查",r.handoff===2?"控制器未报告就绪标记":"交接记录缺失或冲突","caution"];
  if(r.power===2)blue[1]+="。系统报告有设备连接";
  else if(r.power===1)blue[1]+="。另测配对";
  else if([3,4].includes(r.bt))blue[1]+="。未确认开关";
@@ -69,6 +73,9 @@ function cue(x,d){
  let warn=false;
  if(r){
   if(r.disk){lines.push("存储警告　先停下并核实系统盘是否可见，勿写入 PM9A1。");warn=true}
+  if(r.handoff>=2){lines.push("先完全关机断电，再进入 J。对照冷启动和从 Windows 重启后的控制器状态。");warn=true}
+  if(r.firmware&&r.firmware!==5)lines.push("确认桌面稳定后再做一次完整体检，区分固件请求未齐和实际 Metal 运行结果。");
+  if(r.tx&&hasAir(x))lines.push("提交记录为本次启动的累计值，不能单凭帧数判断无线能够上网。用无线助手单独测试通路。");
   if(r.driver===3||r.metal===2){lines.push("显卡证据有冲突。保留记录，回 A 核对独显、扩展和单屏。");warn=true}
   if(hasGPU(x)&&r.driver!==2&&r.driver!==3)lines.push("本次未确认新版显卡驱动的三组件回读。核对首层字母、24H350 构建号和 X 的驱动状态。");
   if(hasGPU(x)||x.key==="B"){
@@ -206,7 +213,7 @@ async function read(files,restore){
   }
  }catch(_){
   if(id!==serial)return;
-  note(restore?"未载入。请选用本工具保存的同版 JSON 进度文件，当前记录未变。":"未导入。请单独选择 1.8 的完整中文 Summary.txt，大小不超过 48 KB。原始结果、截图和不完整的摘要无法识别，当前记录未变。",true);
+  note(restore?"未载入。请选用本工具保存的 1.8 或 1.9 JSON 进度文件，当前记录未变。":"未导入。请单独选择 1.8 或 1.9 的完整中文 Summary.txt，大小不超过 48 KB。原始结果、截图和不完整的摘要无法识别，当前记录未变。",true);
   $("notice").focus();
  }
 }
@@ -227,7 +234,7 @@ $("clear").onclick=()=>ask("清空本轮全部记录？","此操作会清空页�
 });
 const codec=["未证实或未测","样本软解","样本硬解","样本硬解及软解"];
 function textReport(){
- const out=["NAVI 24    1.8.0    实机对照记录","入口及上机观察由用户选择。摘要读数来自本地文件，未做真实性认证。"];
+ const out=["NAVI 24    1.9.0    实机对照记录","入口及上机观察由用户选择。摘要读数来自本地文件，未做真实性认证。"];
  data.forEach((d,i)=>{
   if(!active(d))return;
   const x=list[i];out.push("",x.key+"    "+x.name);

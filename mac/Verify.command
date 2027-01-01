@@ -70,6 +70,7 @@ runprobe() {
         }
         /<class (HackbookRadeon|N24Radeon)[, >]/{found++}
         /"N24Verified" = ([0-9]|1[0-5])[[:space:]]*$/ {nx++;verified=$NF}
+        /"N24FirmwareCopies"[[:space:]]*=/ {nfwr++;if($0~/"N24FirmwareCopies" = ([0-9]|1[0-5])[[:space:]]*$/)copies=$NF}
         /"N24Regions" = [0-9]+[[:space:]]*$/ {ny++;if(length($NF)<=4)regions=$NF}
         /"N24DisplayBuild" = [0-4][[:space:]]*$/ {nz++;displayBuild=$NF}
         /"N24Selection" = [1-5][[:space:]]*$/ {ns++;selection=$NF}
@@ -86,6 +87,7 @@ runprobe() {
             print "HBRService=" (found==1?"present":(found?"multiple":"unconfirmed"))
             if(found!=1)exit
             if(nx==1)print "N24Verified=" verified
+            if(nfwr==1 && length(copies))print "N24FirmwareCopies=" copies
             if(ny==1 && length(regions))print "N24Regions=" regions
             if(nz==1)print "N24DisplayBuild=" displayBuild
             if(ns==1)print "N24Selection=" selection
@@ -136,7 +138,7 @@ runprobe() {
         air=$(set -o pipefail; /usr/sbin/ioreg -r -c N24AirController -l -d 2 -w 0 2>/dev/null |
             /usr/bin/awk -v mode=air -f "$home/N24/Desk/Observe.awk") || air=""
     fi
-    printf '%s\n' "$air" | /usr/bin/awk '/^AirState=([0-9]|10|11)$/ || /^AirShare=[0-5]$/ || /^AirSurvey=[0-9]+$/{print}'
+    printf '%s\n' "$air" | /usr/bin/awk '/^AirState=([0-9]|10|11)$/ || /^AirShare=[0-5]$/ || /^AirSurvey=[0-9]+$/ || /^Air(Direct|Gather)=[0-9]+$/{print}'
     airname=$(printf '%s\n' "$air" | /usr/bin/awk -F= '/^AirIf=en[0-9]+$/&&length($0)<=12{print $2}')
     /usr/sbin/networksetup -listallhardwareports 2>/dev/null | /usr/bin/awk -v air="$airname" '
       /^Hardware Port:/ {kind=($0~/Wi-Fi/?"Wi-Fi":($0~/Ethernet/?"Ethernet":"other"))

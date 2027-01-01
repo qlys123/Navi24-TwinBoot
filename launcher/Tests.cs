@@ -74,11 +74,35 @@ namespace TwinBoot {
         Util.Require(matches==1,"volume count");
         Console.WriteLine("PASS disk identity, partition count, provider metadata, single volume association and mount identity. No provider changes.");
     }
+    // Test-only. Read the synthetic layouts, never launch an older binary.
+    static int VersionMatrix(string folder){
+        int ok=0,refused=0;
+        for(int version=11;version<=19;++version){
+            for(int switcher=11;switcher<=19;++switcher){
+                string root=Path.Combine(folder,"s"+version+"x"+switcher);
+                string menu=Support.ReadAllowed(root);
+                int result;
+                try { result=Support.VerifyTools(root,menu); }
+                catch(InvalidDataException) {
+                    if(version==switcher)throw;
+                    refused++;
+                    continue;
+                }
+                Util.Require(version==switcher&&result==version,"Incorrect installer and switcher pair.");
+                ok++;
+                if(version==19)Support.ConfirmCurrent(root,menu);
+            }
+        }
+        Util.Require(ok==9&&refused==72,"Incomplete matrix.");
+        Console.WriteLine("PASS 9 matched installer and switcher versions, rejected all 72 different-version pairs. File checks only.");
+        return 0;
+    }
     [STAThread] public static int Main(string[] args){
         try {
             if(args.Length!=2)throw new Exception("Specify a test directory and render, install, or negative");
             string path=Path.GetFullPath(args[0]);
             if(LabChecks.Handles(args[1]))return LabChecks.Run(path,args[1]);
+            if(args[1]=="versions")return VersionMatrix(path);
             if(args[1]=="inventory"){ReadOnlyStorage();return 0;}
             if(args[1]=="render"){
                 new Application();var gui=new Launcher();

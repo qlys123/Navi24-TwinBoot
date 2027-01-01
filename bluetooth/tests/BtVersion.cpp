@@ -21,7 +21,9 @@ struct BtRealtek {
     uint16_t m_n24Vendor=0;
     bool m_n24Stop=false,m_icInfo=false,match=true;
     uint8_t buf[8]={0,64,0,0,4,0,0,0};
-    unsigned size=8;
+    unsigned size=8,featureSize=9,featuresRead=0;
+    uint8_t featurePage[9]={0,0,0,0,0,0x40,0,0,0};
+    bool response=true;
     bool n24Version(bool after);
     bool readLocalVersion(HciRpReadLocalVersion *v){
         assert(read<4 && !m_n24Stop);
@@ -36,7 +38,13 @@ struct BtRealtek {
     }
     bool sendHCISyncCmdComplete(unsigned op,const void *in,unsigned bytes,uint8_t *out,
                                 unsigned capacity,uint32_t *actual,unsigned timeout){
-        assert(op==0x1005 && !in && !bytes && capacity==8 && timeout==HCI_CMD_TIMEOUT);
+        assert(!in && !bytes && timeout==HCI_CMD_TIMEOUT && !m_n24Stop);
+        if(op==0x1003){
+            assert(check==1 && capacity==9 && !featuresRead++ && !lookups);
+            memcpy(out,featurePage,9);*actual=featureSize;
+            return response;
+        }
+        assert(op==0x1005 && capacity==8 && !featuresRead);
         assert(!check++ && !lookups && read>=2);
         memcpy(out,buf,8);*actual=size;
         return size!=0;
@@ -48,7 +56,7 @@ struct BtRealtek {
         slept=0;
         assert(n24Version(false)==ok);
         assert((ok && m_n24Stage!=N24BT::Resident && m_icInfo)==upload);
-        if(ok && !upload)assert(m_n24Stage==N24BT::Resident && check==1 && !lookups && !m_icInfo);
+        if(ok && !upload)assert(m_n24Stage==N24BT::Resident && check==1 && featuresRead==1 && !lookups && !m_icInfo);
         if(upload)assert(m_n24Vendor==0x005d && lookups==1 && !check && m_n24Stage==N24BT::Version);
     }
     void after(bool ok){
@@ -95,5 +103,15 @@ int main(){
     BtRealtek reverted;reverted.warm();reverted.row[1]={};reverted.after(false);
     BtRealtek rom;rom.after(false);assert(rom.read==4);
     BtRealtek unrelated;unrelated.warm();unrelated.row[0].lmp_subver=0x8852;unrelated.before(false);
+    for(unsigned t=0;t<256;t++){
+        BtRealtek f;f.warm();f.featurePage[5]=(uint8_t)t;f.before((t&0x60)==0x40);
+        BtRealtek e;e.warm();e.featurePage[0]=(uint8_t)t;e.before(t==0);
+        BtRealtek tr;tr.warm();tr.featureSize=t;tr.before(t==9);
+        assert(f.featuresRead==1 && e.featuresRead==1 && tr.featuresRead==1);
+    }
+    BtRealtek missing;missing.warm();missing.response=false;missing.before(false);
+    BtRealtek wrong;wrong.warm();wrong.row[0].lmp_subver=0x8852;wrong.after(false);
+    assert(!wrong.featuresRead && !N24BT::dualMode(nullptr,9));
+    puts("PASS 768 dual-mode feature masks, response sizes and status values. No upload on a missing read.");
     puts("PASS actual version gate, 65536 manufacturers x 2, lengths and status, 16 delayed sequences x 2, no warm upload, detach, unstable version, ROM fallback and post-download confirmation. Simulated USB replies.");
 }

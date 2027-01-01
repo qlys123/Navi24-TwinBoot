@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause
- * Navi24 v1.8.0, a local worksheet for a human observer.
+ * Navi24 v1.9.0, a local worksheet for a human observer.
  * Read only fixed, public labels. Never display imported text or file names.
  */
 "use strict";
@@ -14,7 +14,7 @@ const topics={
 const gpu=["screen","bars","motion"], wlan=["address","web","file"], bluetooth=["pair","sound","input"];
 const list=[
  ["X","显卡","N24Radeon","RX 6500 XT 显卡","单屏直连，先做快速体检。保存工作后选完整体检 3，保持小窗口可见。把结果与同一接口的 B 对照。",gpu],
- ["I","无线","N24Air","板载无线","用基础显示减少干扰。接好天线，打开 N24Air 无线助手 1.8，先检查网口，再扫描、连接、测试无线通路。",wlan],
+ ["I","无线","N24Air","板载无线","用基础显示减少干扰。接好天线，打开 N24Air 无线助手 1.9，先检查网口，再扫描、连接、测试无线通路。",wlan],
  ["J0","蓝牙冷启","断电后开机","蓝牙 · 冷启动","正常关机并彻底断电后用 J 启动。先确认内部 USB 和控制器，再配对。准备有线键鼠备用。",bluetooth],
  ["J1","蓝牙热启","从 Windows 重启","蓝牙 · 热重启","从 Windows 选择重新启动，再选 J。分别比较两次控制器状态。控制器已有可用固件时可能直接复用。",bluetooth],
  ["U","三项合测","显卡、无线、蓝牙","三项同时使用","各单项稳定后才选 U。分别用 2.4 和 5 GHz 传文件，同时听蓝牙音频并操作键鼠。先留好单项结果。",[...gpu,...wlan,...bluetooth,"mix"]],
@@ -36,7 +36,7 @@ const decode=v=>{
  need(+loop[1]<=60&&+loop[3]<=60 && (+loop[1]===60)===(loop[2]==="通过") && (+loop[3]===60)===(loop[4]==="通过"));
  return (loop[2]==="通过"?2:0)+(loop[4]==="通过"?1:0);
 };
-const limits={metal:6,driver:3,air:10,bt:6,power:2,disk:1,h264:3,hevc:3,share:4};
+const limits={metal:6,driver:3,air:10,bt:6,power:2,disk:1,h264:3,hevc:3,share:4,firmware:6,tx:4,handoff:3};
 function readings(v){
  need(v && typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===Object.keys(limits).length);
  const clean={};
@@ -48,6 +48,9 @@ function readings(v){
  need(!(clean.metal===2&&(clean.h264||clean.hevc)&&clean.driver!==3));
  need(!(clean.power&&clean.bt===0));
  need(!clean.share||(clean.air!==0&&clean.air!==7&&clean.air!==10));
+ need(!clean.handoff||[3,4].includes(clean.bt));
+ need(!clean.tx||![0,7,10].includes(clean.air));
+ need(!clean.firmware||(clean.firmware===6?[1,2].includes(clean.driver):clean.driver===2));
  return clean;
 }
 function parse(input){
@@ -63,7 +66,7 @@ function parse(input){
   "未确认三个组件同时就绪。可在桌面稳定后再测，黑屏请先试 A 或 S。",
   "轮数为连续通过的独立解码会话数。使用同一 720p 合成样本，不能代表连播、吞吐量或编解码器全部规格。"
  ];
- const labels="存储 存储警告 驱动回读 N24Radeon 显卡 显卡警告 驱动阶段 Metal 绘制 显存传输 屏幕呈现 H.264 HEVC 网卡警告 网卡扩展 音频分支 传感器 有线 无线 无线警告 天线策略 搜索状态 无线提示 N24BT 蓝牙警告 蓝牙连接 手机USB 蓝牙 音频".split(" ");
+ const labels="存储 存储警告 驱动回读 固件交接 N24Radeon 显卡 显卡警告 驱动阶段 Metal 绘制 显存传输 屏幕呈现 H.264 HEVC 网卡警告 网卡扩展 音频分支 传感器 有线 无线 无线警告 无线提交 天线策略 搜索状态 无线提示 N24BT 蓝牙警告 蓝牙交接 蓝牙连接 手机USB 蓝牙 音频".split(" ");
  let pos=-1,info=-1,loop=false;
  for(const line of lines){
   const tag=notes.indexOf(line);
@@ -120,20 +123,47 @@ function parse(input){
  if(r("蓝牙警告"))bt=6;
  else if(r("N24BT")){
     bt=bt&&r("N24BT")==="固件加载器已回读确认。请另测配对、音频和唤醒。"?3:
-       bt&&r("N24BT")==="控制器原已运行，两次版本和缓冲区检查通过，未重传固件。"?4:5;
+       bt&&["控制器原已运行，两次版本和缓冲区检查通过，未重传固件。","控制器原已运行，版本、缓冲区和双模能力检查通过，未重传固件。"].includes(r("N24BT"))?4:5;
  }
- return readings({metal,driver,air,bt,power,disk:r("存储警告")?1:0,h264:decode(r("H.264")),hevc:decode(r("HEVC")),share});
+ // Keep the three observations separate from functional results. Discard
+ // counts after classifying traffic. Never retain the original strings.
+ let firmware=0,tx=0,handoff=0;
+ if(r("固件交接")){
+   if(r("固件交接")==="记录缺失或冲突，请核对当前引导版本。")firmware=6;
+   else {
+     const copy=/^已按系统请求复制 ([0-4])\/4 份显卡固件。(.+)$/.exec(r("固件交接"));
+     need(copy&&r("驱动回读").startsWith("24H350 三个组件共 48 处")&&
+         copy[2]===(copy[1]==="4"?"还需通过下方 Metal 测试。":"请稍后复测，启动阶段可能还没有发出全部请求。"));
+     firmware=Number(copy[1])+1;
+   }
+ }
+ if(r("无线提交")){
+   const frames=/^直发 (0|[1-9][0-9]{0,18}) 帧，拼接 (0|[1-9][0-9]{0,18}) 帧。累计值仅代表驱动提交，按 W 测实际通路。$/.exec(r("无线提交"));
+   need(frames&&wifi.startsWith("N24Air "));
+   tx=1+(frames[1]!=="0"?1:0)+(frames[2]!=="0"?2:0);
+ }
+ if(r("蓝牙交接")){
+   handoff=["已回读控制器就绪标记。仍需测试实际配对。","控制器就绪标记未确认。请完全断电后重试。","记录缺失或冲突，请复查启动入口。"].indexOf(r("蓝牙交接"))+1;
+   need(handoff!==0);
+ }
+ return readings({metal,driver,air,bt,power,firmware,tx,handoff,disk:r("存储警告")?1:0,h264:decode(r("H.264")),hevc:decode(r("HEVC")),share});
 }
 const empty=()=>list.map(x=>({report:null,manual:x.checks.map(()=>0)}));
-function pack(data){return JSON.stringify({format:"N24-Compare-1.8.0",rows:data.map((d,i)=>[list[i].id,d.report,d.manual])},null,2)}
+function pack(data){return JSON.stringify({format:"N24-Compare-1.9.0",rows:data.map((d,i)=>[list[i].id,d.report,d.manual])},null,2)}
 function unpack(text){
  need(typeof text==="string"&&text.length<16000);
  const item=JSON.parse(text);
- need(item&&item.format==="N24-Compare-1.8.0"&&Object.keys(item).length===2&&Array.isArray(item.rows)&&item.rows.length===list.length);
+ const old=item&&item.format==="N24-Compare-1.8.0";
+ need(item&&(old||item.format==="N24-Compare-1.9.0")&&Object.keys(item).length===2&&Array.isArray(item.rows)&&item.rows.length===list.length);
  return item.rows.map((row,i)=>{
     need(Array.isArray(row)&&row.length===3&&row[0]===list[i].id);
     const [_,v,m]=row;
     need(Array.isArray(m)&&m.length===list[i].checks.length&&m.every(n=>[0,1,2].includes(n)));
+    if(old&&v!==null){
+       need(v&&typeof v==="object"&&!Array.isArray(v)&&
+            ["firmware","tx","handoff"].every(k=>!Object.prototype.hasOwnProperty.call(v,k)));
+       return {report:readings({...v,firmware:0,tx:0,handoff:0}),manual:m.slice()};
+    }
     return {report:v===null?null:readings(v),manual:m.slice()};
  });
 }

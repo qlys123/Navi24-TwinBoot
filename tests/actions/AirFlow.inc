@@ -171,12 +171,20 @@ int main(void){
   if(k==3)stateNow.address=0;if(k==4)stateNow.service=0;
   tick();clean();
   if(k==0)status(messageLabel,"无线通路通过");
-  else if(k<=4)status(messageLabel,"结果已作废");
-  else if(k==5)status(messageLabel,"未连通");
+  else if(k<=5)status(messageLabel,"结果已作废");
   else if(k==6)status(messageLabel,"无法绑定");
   else status(messageLabel,"解析");
  }
- CHECK(routes==8);defaultRadio();tick();
+ CHECK(routes==8);
+ for(int k=0;k<5;++k){
+  defaultRadio();stateNow.state=N24_UP;stateNow.address=3;stateNow.counted=1;
+  stateNow.direct=4294967297ULL;stateNow.gather=319;
+  testRC=k<3?6:(k==3?4:5);
+  act(routeButton);arrive();if(k==1)stateNow.address=1;if(k==2)stateNow.owner++;
+  tick();clean();status(surveyLabel,"4294967297");
+  status(messageLabel,k==0?"IPv6":k<3?"结果已作废":k==3?"未连通":"地址类型");
+ }
+ CHECK(routes==13);defaultRadio();tick();
  // A port scan must never create a service on the initial click.
  for(checkRC=PORT_ERROR;checkRC<=PORT_DONE;checkRC++){
   act(portButton);CHECK(job.task==CHECK_PORT);complete();CHECK(!added);
@@ -197,6 +205,6 @@ int main(void){
  defaultRadio();act(refresh);complete();CHECK(choices==2);
  title(pass,"discard");pending.session=123;waiting=20;awaitAccess=32;
  CHECK(onClose(NULL,NULL,NULL)==1&&!choices&&!expiry&&!awaitAccess&&!ui(pass)->content[0]);clean();
- printf("PASS %d UI states; permission denial, revoke and expiry, two kinds of personal network and mixed mode, duplicate, cancellation, invalid reply, pending-save lifecycle, eight route outcomes, shared command completion, closing. Synthetic I/O only.\n",runs);
+ printf("PASS %d UI states; permission denial, revoke and expiry, two kinds of personal network and mixed mode, duplicate, cancellation, invalid reply, pending-save lifecycle, thirteen route outcomes, shared command completion, closing. Synthetic I/O only.\n",runs);
  return 0;
 }

@@ -58,17 +58,17 @@ fake_id(){ echo 501; }
 fake_empty(){ :; }
 fake_kmutil(){
     if [ -e "$HOME/n24combo" ];then
-        printf '99 0 org.navi24lab.N24Radeon (1.1.0)\n98 0 org.navi24lab.N24Air (1.1.0)\n97 0 org.navi24lab.N24BT (1.1.0)\n96 0 org.navi24lab.N24Ether (1.0.0)\n'
+        printf '99 0 org.navi24lab.N24Radeon (1.2.0)\n98 0 org.navi24lab.N24Air (1.2.0)\n97 0 org.navi24lab.N24BT (1.2.0)\n96 0 org.navi24lab.N24Ether (1.0.0)\n'
         return 0
     fi
     printf '99 0 io.github.gethackbook.radeon (0.2.2) 0xdeadbeef\n98 0 com.insanelymac.RTL812xLucy (1.1.402) 0xdeadbeef\n97 0 as.vit9696.AppleALC PRIVATE_LABEL\n'; }
 fake_ioreg(){
     if [ -e "$HOME/n24combo" ];then
         case "$*" in
-            *N24AirController*) printf '<class N24AirController, registered>\n "N24API" = 1\n "N24State" = 6\n "N24SharePolicy" = 2\n "N24Survey" = 7\n "N24Epoch" = 98764510\n <class IOEthernetInterface, registered>\n "BSD Name" = "en2"\n "Key" = "PRIVATE_LABEL"\n';return;;
+            *N24AirController*) printf '<class N24AirController, registered>\n "N24API" = 1\n "N24State" = 6\n "N24SharePolicy" = 2\n "N24Survey" = 7\n "N24TxDirect" = 4294967333\n "N24TxGather" = 0\n "N24Epoch" = 98764510\n <class IOEthernetInterface, registered>\n "BSD Name" = "en2"\n "Key" = "PRIVATE_LABEL"\n';return;;
             *HackbookRadeon*)return 0;;
-            *N24Radeon*) printf '<class N24Radeon, registered>\n "Card number" = 29759\n "Library" = "ready"\n "Graphics" = "ready"\n "Display" = "ready"\n "N24Selection" = 1\n "N24Ready" = 7\n "N24Callbacks" = 15\n "N24Repeated" = 2\n "N24Regions" = 28\n "N24Verified" = 7\n "N24DisplayBuild" = 3\n "N24Revision" = 0\n';return;;
-            *IOUSBHostDevice*) printf '<class IOUSBHostDevice, registered>\n "idVendor" = 3034\n "idProduct" = 55586\n "N24BTResult" = "verified"\n "N24BTStage" = 12\n';return;;
+            *N24Radeon*) printf '<class N24Radeon, registered>\n "Card number" = 29759\n "Library" = "ready"\n "Graphics" = "ready"\n "Display" = "ready"\n "N24Selection" = 1\n "N24Ready" = 7\n "N24Callbacks" = 15\n "N24Repeated" = 2\n "N24Regions" = 48\n "N24FirmwareCopies" = 15\n "N24Verified" = 7\n "N24DisplayBuild" = 3\n "N24Revision" = 0\n';return;;
+            *IOUSBHostDevice*) printf '<class IOUSBHostDevice, registered>\n "idVendor" = 3034\n "idProduct" = 55586\n "N24BTResult" = "verified"\n "N24BTStage" = 12\n "N24BTHandoff" = 1\n';return;;
         esac
     fi
     case "$*" in
@@ -180,13 +180,16 @@ grep -q '请接好原始' "$HOME/rejected.txt"
 echo 'PASS previous entry preserved, changed media refused. Synthetic fixtures only.'
 touch "$HOME/n24combo"
 (cd "$media" && /bin/bash ./Verify.command > "$HOME/combo.txt")
-grep -q '24H350 三个组件共 28 处写入回读一致' "$HOME/combo.txt"
+grep -q '24H350 三个组件共 48 处写入回读一致' "$HOME/combo.txt"
 grep -q 'N24Radeon    驱动确认单张目标卡' "$HOME/combo.txt"
 grep -q 'N24Air 认证通过。接口活动' "$HOME/combo.txt"
 grep -q 'N24Ether 已加载' "$HOME/combo.txt"
 grep -q '天线策略    蓝牙状态持续为零，保留共享天线' "$HOME/combo.txt"
 grep -q '搜索状态    收到热点广播或响应' "$HOME/combo.txt"
 grep -q '蓝牙连接    系统报告当前连接 2 个设备' "$HOME/combo.txt"
+grep -q '复制 4/4 份显卡固件' "$HOME/combo.txt"
+grep -q '直发 4294967333 帧，拼接 0 帧' "$HOME/combo.txt"
+grep -q '蓝牙交接    已回读控制器就绪标记' "$HOME/combo.txt"
 grep -q 'N24BT    固件加载器已回读确认' "$HOME/combo.txt"
 if grep -q '有线     观察到活动链路' "$HOME/combo.txt";then exit 68;fi
 grep -Fxq 'N24Revision=0' "$HOME"/Desktop/Navi24-Check-*/Result.txt

@@ -30,7 +30,7 @@ const fixture=rows=>[
 ].join("\n");
 const positive=fixture(gpu);
 const summary=api.parse(positive);
-strict.deepEqual({...summary},{metal:6,driver:0,air:4,bt:3,power:2,disk:0,h264:1,hevc:0,share:3});
+strict.deepEqual({...summary},{metal:6,driver:0,air:4,bt:3,power:2,disk:0,h264:1,hevc:0,share:3,firmware:0,tx:0,handoff:0});
 strict.deepEqual(api.parse("\ufeff"+positive.replaceAll("\n","\r\n")),summary);
 strict.equal(api.parse(positive.replace("固件加载器已回读确认。请另测配对、音频和唤醒。","控制器原已运行，两次版本和缓冲区检查通过，未重传固件。")).bt,4);
 strict.equal(api.parse(positive.replace("接口活动。","接口尚未确认活动，核对服务与 DHCP。")).air,3);
@@ -59,6 +59,24 @@ for(const malformed of ["",positive.slice(1),positive.slice(0,-1),positive+"\not
  strict.throws(()=>api.parse(malformed));
 }
 const controls=api.empty();
+const current=(n,tx,hand)=>positive.replace("显卡    ",[
+ "驱动回读    24H350 三个组件共 48 处写入回读一致。请继续核对实际输出。",
+ "固件交接    已按系统请求复制 "+n+"/4 份显卡固件。"+(n===4?"还需通过下方 Metal 测试。":"请稍后复测，启动阶段可能还没有发出全部请求。"),
+ "N24Radeon    驱动确认单张目标卡，仍需运行 Metal。","显卡    "].join("\n"))
+ .replace("天线策略    ","无线提交    直发 "+(tx&1?"4294967350":"0")+" 帧，拼接 "+(tx&2?"251":"0")+" 帧。累计值仅代表驱动提交，按 W 测实际通路。\n天线策略    ")
+ .replace("蓝牙连接    ","蓝牙交接    "+["已回读控制器就绪标记。仍需测试实际配对。","控制器就绪标记未确认。请完全断电后重试。","记录缺失或冲突，请复查启动入口。"][hand]+"\n蓝牙连接    ");
+for(let n=0;n<5;n++)for(let tx=0;tx<4;tx++)for(let h=0;h<3;h++){
+ const r=api.parse(current(n,tx,h));
+ strict.equal(r.metal,6);strict.equal(r.driver,2);strict.equal(r.firmware,n+1);
+ strict.equal(r.tx,tx+1);strict.equal(r.handoff,h+1);
+ strict.ok(!JSON.stringify(r).includes("4294967350"));
+}
+const now=current(4,3,0);
+for(const bad of ["4/4","4294967350","已回读控制器就绪标记","48 处","无线提交","蓝牙交接","固件交接"]){
+ strict.throws(()=>api.parse(now.replace(bad,"PRIVATE")));
+}
+strict.equal(api.parse(now.replace("固件加载器已回读确认。请另测配对、音频和唤醒。","控制器原已运行，版本、缓冲区和双模能力检查通过，未重传固件。")).bt,4);
+strict.equal(api.parse(now.replace(gpu.join("\n"),"Metal    本次未运行计算。")).metal,0);
 const exercise=()=>{
  const body=api.pack(controls);
  strict.equal(api.pack(api.unpack(body)),body);
@@ -68,11 +86,16 @@ for(const row of controls){
  row.report=summary;
  for(const state of [0,1,2]){row.manual.fill(state);exercise()}
 }
+const prior=JSON.parse(api.pack(controls));prior.format="N24-Compare-1.8.0";
+for(const [,r] of prior.rows){delete r.firmware;delete r.handoff;delete r.tx}
+strict.equal(api.pack(api.unpack(JSON.stringify(prior))),api.pack(controls));
+prior.rows[0][1].handoff=1;strict.throws(()=>api.unpack(JSON.stringify(prior)));
 for(const update of [
+ j=>j.rows[0][1].tx=5,j=>j.rows[0][1].handoff=4,j=>j.rows[0][1].firmware=5,
  j=>j.format="other",j=>j.rows.pop(),j=>j.rows[0][0]="Z",j=>j.rows[0][1].metal=7,
  j=>j.rows[0][1].air=-1,j=>j.rows[0][1].bt="4",j=>j.rows[1][2].push(1),
  j=>j.rows[0][1].privateValue=42,j=>j.rows[1][2][0]=3,j=>j.rows.reverse()
 ]){
  const j=JSON.parse(api.pack(controls));update(j);strict.throws(()=>api.unpack(JSON.stringify(j)));
 }
-console.log("PASS",refused,"non-complete or reordered graphics cases, 11 entries, fixed progress schema, synthetic data only");
+console.log("PASS",refused,"non-complete or reordered graphics cases, 11 entries, 60 driver states, 1.8 migration and 1.9 progress schema, synthetic data only");

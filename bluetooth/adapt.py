@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""N24BT 1.1.0. Adapt the pinned GPL Bluetooth transport, never the firmware."""
+"""N24BT 1.2.0. Adapt the pinned GPL Bluetooth transport, never the firmware."""
 from pathlib import Path
 import hashlib,zipfile,shutil
 here=Path(__file__).resolve().parent
@@ -15,7 +15,7 @@ def extract(archive,s):
       'USBDeviceController.cpp','USBDeviceController.hpp','linux.h','zutil.c','zutil.h'):
    n='RealtekBluetoothFirmware-1.0.3/'+('' if name.startswith('LIC') else 'RealtekBluetoothFirmware/')+name
    (s/name).write_bytes(z.read(n))
- for name in ('BtPolicy.hpp','BtVersion.inc','BtInterface.inc','BtRequest.inc','BtEvents.inc','BtSlot.cpp','info.c'):shutil.copyfile(here/name,s/name)
+ for name in ('BtPolicy.hpp','BtHandoff.inc','BtVersion.inc','BtInterface.inc','BtRequest.inc','BtEvents.inc','BtSlot.cpp','info.c'):shutil.copyfile(here/name,s/name)
 def cut(s,start,end,body):
  assert s.count(start)==1 and s.count(end)==1,(start,end)
  i=s.index(start);j=s.index(end,i)
@@ -26,7 +26,7 @@ def one(s,old,new):
 def adapt(s):
  def get(n):return (s/n).read_text(encoding='utf-8-sig')
  def put(n,x):
-  (s/n).write_text('// N24BT 1.1.0, modified by Navi24-TwinBoot on 2026-12-31\n'+x,encoding='utf8',newline='\n')
+  (s/n).write_text('// N24BT 1.2.0, modified by Navi24-TwinBoot on 2027-01-01\n'+x,encoding='utf8',newline='\n')
  h=get('USBDeviceController.hpp')
  h=one(h,'    IOReturn interruptPipeRead(', '    bool n24ClearInterruptStall();\n    IOReturn interruptPipeRead(')
  h=one(h,'    static bool interfaceHas','    static const StandardUSB::ConfigurationDescriptor *selectHCI(IOUSBHostDevice *);\n    static bool interfaceHas')
@@ -138,15 +138,9 @@ bool USBDeviceController::findPipes()
  for msg in ['Failed to open IOUSBHostDevice','Failed to initialize BtRealtek USB transport']:
     where='        RTLog("'+msg+'\\n");'
     c=one(c,where,where+'\n        publishReg(false,"","unknown",0);')
- c=one(c,'    m_pDevice->setProperty("FirmwareLoaded", isSucceed);',
-   '''    unsigned stage=m_pBtRealtek ? m_pBtRealtek->n24Stage() : unsigned(N24BT::Open);
-    m_pDevice->setProperty("N24BTStage",uint64_t(stage),32);
-    if (isSucceed && stage==N24BT::Resident) {
-        m_pDevice->setProperty("N24BTResult","resident");
-        return;
-    }
-    m_pDevice->setProperty("N24BTResult",isSucceed ? "verified" : "unconfirmed");
-    if (!isSucceed) return;
-    m_pDevice->setProperty("FirmwareLoaded", isSucceed);''')
+ c=cut(c,'    m_pDevice->setProperty("FirmwareLoaded", isSucceed);',
+    '    if (isSucceed) {\n        if (fwName)', '#include "BtHandoff.inc"\n')
+ c=cut(c,'    // Set IORegistry entry name on macOS 12+',
+    'void RealtekBluetoothFirmware::cleanUp()', '}\n\n')
  put('RealtekBluetoothFirmware.cpp',c)
  put('Log.h',get('Log.h').replace('RealtekBluetoothFirmware: ','N24BT: '))

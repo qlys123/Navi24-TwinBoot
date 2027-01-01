@@ -3,12 +3,21 @@
 // before commit, and require a readback for every changed region.
 #pragma once
 class Changes {
-    static constexpr size_t Most=96, Longest=80;
+    // One private bounded slot per component. The loader can call back
+    // with interrupts disabled. It must not allocate, sleep or take a lock
+    // waiting for another plan. Policy has no changes on this target.
+    static constexpr size_t Longest=80;
     struct Change {
         uint8_t *at;
         uint8_t length;
         uint8_t bytes[Longest], original[Longest];
     };
+    static constexpr size_t MaxLibrary=32,MaxGraphics=4,MaxDisplay=24;
+    static constexpr size_t Slots=MaxLibrary+MaxGraphics+MaxDisplay;
+    static Change pool[Slots];
+    static unsigned busy[3];
+    unsigned *claim {};
+    size_t capacity {};
     Change *list {};
     size_t count {};
     KernelPatcher &patcher;
@@ -25,10 +34,27 @@ public:
     const char *fault {};
     Changes(KernelPatcher &p,size_t i,const N24Image &layout)
         : patcher(p),index(i),area(layout) {
-        list=Buffer::create<Change>(Most);
-        if (!list) fail("no memory");
+        if (area.identity<1 || area.identity>4) {fail("invalid plan slot");return;}
+        const unsigned slot=area.identity==4?static_cast<unsigned>(Display):area.identity-1;
+        static_assert(Library==0 && Graphics==1 && Display==2,"component order");
+        unsigned idle=0;
+        if (!__atomic_compare_exchange_n(&busy[slot],&idle,1u,false,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED))
+            {fail("active plan");return;}
+        claim=&busy[slot];
+        capacity=slot==Library?MaxLibrary:slot==Graphics?MaxGraphics:MaxDisplay;
+        list=pool+(slot==Library?0:slot==Graphics?MaxLibrary:MaxLibrary+MaxGraphics);
     }
-    ~Changes(){if (list) Buffer::deleter(list);}
+    Changes(const Changes &)=delete;
+    Changes &operator=(const Changes &)=delete;
+    void release() {
+        if (claim) {
+            list=nullptr;
+            capacity=count=0;
+            __atomic_store_n(claim,0u,__ATOMIC_RELEASE);
+            claim=nullptr;
+        }
+    }
+    ~Changes(){release();}
     bool good() const {return !fault;}
     void fail(const char *why){if (!fault) fault=why;}
     bool span(const void *p,size_t size,bool code=false) const {return area.has(p,size,code);}
@@ -45,7 +71,7 @@ public:
     }
     void write(void *where,const void *bytes,size_t length) {
         if (!good()) return;
-        if (!bytes || length>Longest || count>=Most || !span(where,length))
+        if (!bytes || length>Longest || count>=capacity || !span(where,length))
             return fail("change outside component");
         auto p=reinterpret_cast<uintptr_t>(where);
         for (size_t i=0;i<count;i++) {
@@ -118,6 +144,8 @@ public:
     static bool simulateReadbackFailure;
 #endif
 };
+Changes::Change Changes::pool[Slots];
+unsigned Changes::busy[3];
 #ifdef N24_TEST
 bool Changes::simulateReadbackFailure=false;
 #endif

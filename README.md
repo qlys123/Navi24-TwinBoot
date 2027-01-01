@@ -1,27 +1,29 @@
 # Navi 24 双盘引导助手
 
-**1.8.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
+**1.9.0 硬件试验版** 可在 Windows 上选中一块空白的三星 870 EVO 1 TB SATA，自动准备独立 EFI、安装资料和 macOS 预留分区。Windows 仍从 PM9A1 启动。首次下载只需下方一个小型 EXE。
 
-[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.8.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.8.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.8.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md) · [RX 6500 XT 验收与加载顺序](docs/Radeon-Loading.md)
+[下载 Windows 启动器](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.9.0/Navi24-Launcher.exe) · [下载校验值](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.9.0/SHA256SUMS.txt) · [发行页](https://github.com/qlys123/Navi24-TwinBoot/releases/tag/v1.9.0) · [中文指南与回退](docs/Guide.txt) · [构建](BUILD.md) · [测试记录](docs/Validation.md) · [双盘共存测试](docs/DualDisk.md) · [RX 6500 XT 验收与加载顺序](docs/Radeon-Loading.md)
 
-已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.8.0/Navi24-Desk-1.8.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command` 添加设备助手。另可将包内键鼠和无线两个应用原样复制到桌面。无线助手需要同版 N24Air 驱动。[查看桌面说明](docs/Desk.txt)
+已有可用的 macOS 桌面，可以直接[下载独立设备助手](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.9.0/Navi24-Desk-1.9.0.zip)。支持 x86_64 Sequoia 15。解压后运行 `Install.command` 添加设备助手。另可将包内键鼠和无线两个应用原样复制到桌面。无线助手需要同版 N24Air 驱动。[查看桌面说明](docs/Desk.txt)
 
-**1.8 的重点是 RX 6500 XT 和板载无线、蓝牙。** 本版重编了 N24Radeon、N24Air 和 N24BT。安装先用网线和有线键鼠。进桌面运行 POST 安装助手，再按下表区分故障。[查看实测范围](docs/Validation.md) · [查看驱动改动、来源和构建](docs/Drivers.md) · [下载对应驱动源码](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.8.0/Navi24-Driver-Sources-1.8.0.zip)
+**1.9 改进了显卡加载、无线分段发送和蓝牙热启动。** 显卡驱动一次扫描六处显示配置，无线助手能分别检查 IPv4 和 IPv6，蓝牙驱动会核对正在运行的控制器并回读就绪标记。安装先用网线和有线键鼠。进桌面运行 POST 安装助手，再按下表区分故障。[查看实测范围](docs/Validation.md) · [查看驱动改动、来源和构建](docs/Drivers.md) · [下载对应驱动源码](https://github.com/qlys123/Navi24-TwinBoot/releases/download/v1.9.0/Navi24-Driver-Sources-1.9.0.zip)
 
 | 想确认的功能 | 先选哪个入口 | 到桌面以后 |
 | --- | --- | --- |
 | 显卡 | **X**，与 **B** 对照 | 单屏直连，先做快速体检。保存工作后用设备助手 G，观察 8 根色条，逐项核对计算、绘制、显存传输和屏幕呈现。 |
-| 无线 | **I** 保留基础显示。**O** 使用上游试验显卡。**Q** 关闭 AX 协商 | 接好主板天线。打开 N24Air 无线助手 1.8，点“检查网口”。连接后另点“测试无线通路”。 |
+| 无线 | **I** 保留基础显示。**O** 使用上游试验显卡。**Q** 关闭 AX 协商 | 接好主板天线。打开 N24Air 无线助手 1.9，点“检查网口”。连接后点“测试无线通路”。请在禁用其他网络通路后实际打开网页和传输文件。 |
 | 蓝牙 | **J**，与 **R** 对照 | 分开测关机冷启和从 Windows 重启。核对 USB、控制器、配对、耳机播放和睡眠重连。 |
 | 同时使用 | **U** 启用三个新版驱动 | 无线传输文件时试蓝牙耳机和键鼠。稳定后可在 POST 或 Windows 启动管理中把 U 保存为默认。**Z** 再加入适配的其他组件。 |
 
+**怎样读新报告**　固件交接 4/4 只说明四份资源已按请求复制。显卡仍要单独通过 Metal 四项检查。无线累计提交只说明驱动已接收帧。蓝牙就绪标记回读成功后仍需在系统里配对。当前驱动未启用 VCN，无法保证硬解、无线 7 或睡眠唤醒。
+
 只有检测到对应硬件并选择启用后，才会出现相关入口。**A** 是基础显示回退，Windows 仍可通过固件的 Windows Boot Manager 独立启动。
 
-**多次启动对照**　[下载离线对照工具 ZIP](https://raw.githubusercontent.com/qlys123/Navi24-TwinBoot/main/extras/compare/Navi24-Compare.zip) · [读取说明](extras/compare/README.md) · [核对摘要](extras/compare/SHA256SUMS.txt)。解压后打开 HTML，按实际入口选择 1.8 版中文体检的 `Summary.txt`，也可以手动记录。分别比较 X、I、J 冷启动和热重启，再看 U 合测。重启前保存 JSON 进度。仅在本地处理，无需更改 EFI。该工具在 v1.8.0 发布后单独提供。
+**多次启动对照**　[下载离线对照工具 ZIP](https://raw.githubusercontent.com/qlys123/Navi24-TwinBoot/main/extras/compare/Navi24-Compare.zip) · [读取说明](extras/compare/README.md) · [核对摘要](extras/compare/SHA256SUMS.txt)。解压后打开 HTML，按实际入口选择 1.8 或 1.9 版中文体检的 `Summary.txt`，也可以手动记录。分别比较 X、I、J 冷启动和热重启，再看 U 合测。重启前保存 JSON 进度。仅在本地处理，无需更改 EFI。支持导入 1.8 的进度。新的报告把固件交接、无线发送和蓝牙就绪状态分开记录。
 
 **键鼠实测**　[下载独立测试 ZIP](https://raw.githubusercontent.com/qlys123/Navi24-TwinBoot/main/extras/Navi24-Input-Check.zip) · [说明](extras/README.md) · [核对摘要](extras/SHA256SUMS.txt)。解压后打开 HTML，可在 Windows 和 macOS 分别测试 8 个键位与 7 个鼠标操作。只显示当前浏览器收到的结果，不改系统设置。另附[键鼠与无线助手的模拟测试](tests/actions/README.md)。
 
-**已装用户**　只更新桌面助手不会更改当前 EFI，旧版启动器不会自动获得新的启动选项。1.4 至 1.7 的设备助手可与 1.8 共存。已有系统请勿按新盘流程重装。未完成的安装继续使用原版。
+**已装用户**　只更新桌面助手不会更改当前 EFI，旧版启动器不会自动获得新的启动选项。1.4 至 1.8 的设备助手可与 1.9 共存。已有系统请勿按新盘流程重装。未完成的安装继续使用原版。
 
 ![中文启动器首页](screens/launcher.png)
 
@@ -42,7 +44,7 @@
 2. 先看体检中标为“阻止”的项目。展开 **主板与驱动选项** 复核声卡布局、内部 USB、内置有线标记、蓝牙、无线和 ReBAR。条件通过后，程序在普通用户进程核验运行包、驱动与 Apple 来源，离线模式会读完整包。再到管理员窗口核对 PM9A1 和 870 EVO，按界面输入当次盘号确认。程序自动建分区，按实测硬件选取驱动，从 GitHub 和 Apple 获取并校验文件。完整准备约下载 16.6 GB。需要时可从同一入口继续。已完整分区并核验本地标记后，重试不再执行格式化。
 3. 校验完成后批准把新建的 512 MiB 引导区标记为 EFI。保存工作，重启按 F12 选 870 EVO 的 UEFI 项。先试 B，黑屏回 A，仍卡住再试 S 和 M。OpenCore 中选 **NAVI24 (dmg)**，未显示时按空格。
 4. 从有权使用的恢复环境“实用工具 → 终端”执行下方第一条命令。按提示核对专用分区，再确认 APFS。Apple 安装器中亲自选 **MacLab**。每次重启用 F12 回到 870 EVO，优先选 macOS Installer，完成后选 MacLab。
-5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按需添加 **N24Air 无线助手 1.8**、**N24Input 键鼠助手**，后续提示可分别创建 **Navi24 体检.command**、**Navi24 兼容播放.command** 和 **Navi24 设备助手 1.8.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
+5. 到达 macOS 桌面后，在终端执行下方第二条命令，按 Y 添加 **进入Windows.app**。按需添加 **N24Air 无线助手 1.9**、**N24Input 键鼠助手**，后续提示可分别创建 **Navi24 体检.command**、**Navi24 兼容播放.command** 和 **Navi24 设备助手 1.9.command**。体检默认快速检查，运行视频或 Metal 测试前先保存工作。
 
 ```bash
 # 恢复环境，首次安装
@@ -71,7 +73,7 @@ bash /Volumes/NAVI24/Verify.command quick
 
 仅下载启动器即可联网准备。启动器固定运行包版本、大小、SHA-256 和 GitHub 资产 ID。驱动从[固定上游](dependencies.json)获取，核对[存档及文件摘要](data/Pinned.tsv)。完整 Apple 包分成四段直接写到安装区。
 
-在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.8.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
+在另一台电脑点击 **制作或检查离线包**，选择独立的 NTFS 或 exFAT 工作盘。程序新建 `Navi24-1.9.0-Offline`，支持在原位置继续。带走整个文件夹，在目标机双击里面的启动器。也可只点 **仅检查来源**，无需选择硬盘。 [查看离线包窗口](screens/portable.png)。
 
 安装前预检会实际读取两个 Apple 文件的样本。若只收到开头而后续一直为空，程序分阶段延长等待，支持取消。遇到限流、拒绝访问、签名不匹配、目标变化或错误区间会停止。网络不稳定时可优先在另一台电脑准备好整包。
 
@@ -79,7 +81,7 @@ bash /Volumes/NAVI24/Verify.command quick
 
 ## 黑屏排查和安装资料复核
 
-从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0、1.3.0、1.4.0、1.5.0、1.6.0、1.7.0 和 1.8.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
+从 Windows 双击启动器，点 **启动管理与资料复核**。可将下次首层菜单改为 A、B 或本盘已生成的其他入口。无需挂载隐藏 EFI，既不更改固件默认顺序也不触发重启。校验可复核本项目的 1.1.0、1.2.0、1.3.0、1.4.0、1.5.0、1.6.0、1.7.0、1.8.0 和 1.9.0 发行版安装资料、恢复镜像、切换工具、四段完整包与脚本。已安装的 macOS、隐藏 EFI 和 APFS 内文件不在此次检查范围。未完成的老版本请使用原版续传。旧盘管理只显示已有入口，不会替换 EFI 或重建机器身份。
 
 管理页的 **只读检查切换条件** 单独请求管理员权限，复查现有 UEFI 记录和两盘关系。**定位进入macos.exe** 只选中文件。两项都不执行重启。切换仍须双击安装资料区根目录下的工具并确认。
 
@@ -160,7 +162,7 @@ bash /Volumes/NAVI24/Verify.command quick
 ## 实际限制与系统切换
 
 - 目标系统为 Sequoia 15.8.5（24H350），引导恢复环境为 15.6.1（24G90）。两者同属 Darwin 24。完整模式也可能需要联网验证。恢复模式安装时必须联网。
-- B、O 等入口使用 [HackbookRadeon 0.2.2](https://github.com/aalmamunsikder/hackbook-radeon/releases/tag/v0.2.2)，与 WhateverGreen 分开。X、U、Z 使用派生驱动 N24Radeon 1.1.0。该路径没有新增 VCN 编解码能力。必须用实卡确认亮屏、Metal、视频及唤醒。
+- B、O 等入口使用 [HackbookRadeon 0.2.2](https://github.com/aalmamunsikder/hackbook-radeon/releases/tag/v0.2.2)，与 WhateverGreen 分开。X、U、Z 使用派生驱动 N24Radeon 1.2.0。该路径没有新增 VCN 编解码能力。必须用实卡确认亮屏、Metal、视频及唤醒。
 - Windows 侧的 **进入macos.exe** 位于 NAVI24 根目录或镜像工作目录，会复核当前 Windows 固件项与目标 SATA 盘，确认后仅设置一次 BootNext。macOS 侧应用请求正常重启，依赖 Windows Boot Manager 保持固件首位。若找不到唯一固件入口，请使用 F12。
 - 仓库及 Release 不包含 macOS、预制个人 EFI、第三方原始驱动发行包或真实硬件报告。工具从 [上游清单](dependencies.json) 指定来源拉取文件，并检查 [固定摘要](data/Pinned.tsv)。用户报告仅保存在本机。请勿在 Issue 中粘贴整份 EFI、机器身份或个人日志。
 

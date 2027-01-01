@@ -25,7 +25,7 @@ see_open(){ printf '%s\n' "$1" >> "$HOME/opens"; }
 input_window > "$HOME/missing"
 grep -q 'POST 安装键鼠助手' "$HOME/missing"
 [ ! -e "$HOME/opens" ]
-air="$HOME/Desktop/N24Air 无线助手 1.8.app"
+air="$HOME/Desktop/N24Air 无线助手 1.9.app"
 key="$HOME/Desktop/N24Input 键鼠助手.app"
 old="$HOME/Desktop/N24Air 无线助手.app"
 mkdir "$old"; printf 'keep\n' > "$old/original"

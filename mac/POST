@@ -24,28 +24,28 @@ while IFS=' ' read -r expected rel;do
     else halt '缺少校验工具。';fi
     [ "$actual" = "$expected" ] || halt "$rel"
 done <<'N24_FILES'
-f9ec57cf4aaa1027387256a682a511a00f5a39c093d43c12265c5c4705f1d7fd  Desktop.command
-15574661d815c956894ffae6c59c6a67272887fd3cb898f75e9a24c4dc63af59  Verify.command
+5dd9c9e56b7fab5793b8a927486272e4cce17d64894191334b139a3905882038  Desktop.command
+0425068335e7fdfc8f96944828760fd7f1e3ec6335586431b802e68740ecfc03  Verify.command
 bdac1daf737bd2548e627dc8a409562f0cf32b1fefee545a674bdc5931979a41  Independent.command
 5046daf6c58d06e2797e18f43a858ae36728e2cde5d0afe88a8d4b79fde7cb2c  N24/guard.sh
 6a8d3c6b0986cb8532e8d5a4bd496aca34ad8ce8eb5f650c6c7dc6adfa0afb04  N24/profile.sh
 3c39628ab73c107d29ab355c5fe8723c6630a8820198f9710317d3da3badfc86  N24/N24Input.app/Contents/Info.plist
 af63e3d6afd5ea4d9b03d01b39c1ab9d481d7e8577bfded3a3453e1f0d202c36  N24/N24Input.app/Contents/MacOS/InputDesk
-5cbeb0e34b887da40b05dbfc5e043215b2e7441595e03c190e37b51179eb82a1  N24/N24Air.app/Contents/Info.plist
-4d011cae064f8571f8669db5c6c4bb54a00859b8777d67fafa367d5c5bc10de7  N24/N24Air.app/Contents/MacOS/AirDesk
+106079a922457d4ace90777ae43a024eb5ce4b4af372b345f9e782d17c7065f7  N24/N24Air.app/Contents/Info.plist
+b463eae0dadbc53b857945b860730c994729b2600fb8ea15796bc27f898ef770  N24/N24Air.app/Contents/MacOS/AirDesk
 ba0ba7481937dd0a199b8245ba9988c09ef9255c10e1863dc476742d926e751a  N24/Windows.app/Contents/Info.plist
 5e03273b1e1671ba1330cf550c5b7a05b311ed3a037c2ba2828bce52036aaf86  N24/Windows.app/Contents/MacOS/ToWindows
-56295769060d42e92d17239b34be1d9cc9c5bdaaab08a0eb68c35dccc994e8f9  N24/Checklist.txt
+167682794d3e214e195043f82b8096fea32f6822822b9ac5c22002cbe139f8f0  N24/Checklist.txt
 6184a12d652df38192ab9045bf58390081d2b4afd08f8aacccdc6456f6982e85  N24/N24Probe
-baa9cfd326975209ec50e80b56c9df168bed8613b843430cb9c5ada642d2c3c4  N24/Summary.awk
+dea1d72d7060bd81c8bd57b799d468290808d4ada455c1078cf39ddee3e9dd7a  N24/Summary.awk
 da3f20bd87e5d56f4f96dc246280b5b38986a0e16d7ba86e0214e85da2c890d9  N24/Devices.awk
 05b863299aed2e01510e56cbfd0b265526c0622bbd688e0ada170f1c479c36df  N24/devices.sh
 0b4405fa349718a8b8b2d91ddd00bfc98b5c61023bab0051e4fa73403f092a6a  N24/Player.command
-11480d4bbd7e31f4f8b0986569b95100177dc4ee117a491780cf092977d27aa8  N24/Desk/Install.command
-238ab0c1fd90874aebbf5af8e15f7b9a10e404f6bf17e57649027ab9714399cb  N24/Desk/Panel.command
+e14fc4f0160e64813a22c2a1fc5f5b9edbfcaa599ee8500e1f1d8383e6c05fe3  N24/Desk/Install.command
+b562d6589b5c92960683c3f30dc6f482d5cd1736af5cbe664c8051f5122d913f  N24/Desk/Panel.command
 d97d0e3bc4a980e44fbfe39e1b379bf30920c7e80e9ad35b632fd42caad78cd2  N24/Desk/Audio
-ca4aabc64ddbc9b46dbbfae143959b22e8b1860373b8b505cbde8fbd9624e518  N24/Desk/Observe.awk
-a02a28b207a40ff96ed031bea6d4437a1b5294ba01b0c6687ab77001c5fd9290  N24/Desk/Report.awk
+a49455722d88c53eda3d528d742fef25c5458b604fb5683f4276a640f93047bd  N24/Desk/Observe.awk
+ec738b555a0eb386b511abf177d8233f3e72ed73e4a6ba4f95358a8a7b39fea6  N24/Desk/Report.awk
 N24_FILES
 [ "$#" = 0 ] || exit 1
 exec /bin/bash ./Desktop.command

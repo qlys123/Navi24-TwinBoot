@@ -24,7 +24,7 @@
   <Border Background="#112739" Padding="24,15">
    <StackPanel>
     <DockPanel>
-     <TextBlock Text="NAVI 24   /   1.8.0" DockPanel.Dock="Right" Foreground="#92DFC9" VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="SemiBold"/>
+     <TextBlock Text="NAVI 24   /   1.9.0" DockPanel.Dock="Right" Foreground="#92DFC9" VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="SemiBold"/>
      <TextBlock Name="Title" Foreground="White" FontSize="22" FontWeight="Bold"/>
     </DockPanel>
     <TextBlock Name="Lead" Style="{StaticResource Sub}" Foreground="#CCE0EF" Margin="0,6,0,0"/>

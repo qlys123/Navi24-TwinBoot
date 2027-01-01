@@ -11,8 +11,8 @@ namespace TwinBoot {
     // The aggregate ships a source-built, empty firmware slot. Use only the
     // intact, hash-pinned firmware from the same upstream AirportRTW archive.
     internal static byte[] AssembleAir(byte[] template,byte[] vendor){
-        const int offset=1042432,source=21770272,size=789572;
-        Util.Require(template!=null&&template.Length==2199752&&Util.Sha(template)=="2984e5c9b03c09f23fdbac6a94b342961cd236006ea931f95664210c5e611d9d",
+        const int offset=1046496,source=21770272,size=789572;
+        Util.Require(template!=null&&template.Length==2204008&&Util.Sha(template)=="bb3dc72813aebb2b741989b4b28cb5fda7998d1cddcafbdd960a3175cda2d86e",
             "无线模板校验未通过。");
         Util.Require(vendor!=null&&vendor.Length==24127368&&Util.Sha(vendor)=="a7a9a938ce6be98ec7a7e0c7eb1d54f3411464a81ad1e5f8f954ab482135a549",
             "无线固件来源与核验的上游版本不同。");
@@ -45,7 +45,7 @@ namespace TwinBoot {
         Buffer.BlockCopy(bytes,0,output,target,size);
     }
     internal static byte[] AssembleBt(byte[] template,byte[] vendor){
-        Util.Require(template!=null&&template.Length==128800&&Util.Sha(template)=="77fd76c1184309cee793c9c328611fa89e7f89d07b7a75e6003dfd8709f4c96a","蓝牙模板校验失败。");
+        Util.Require(template!=null&&template.Length==128864&&Util.Sha(template)=="889f351c0980a7664220201f402bfefe146224e435ee5eeba3c2b753a9697541","蓝牙模板校验失败。");
         Util.Require(vendor!=null&&vendor.Length==863648&&Util.Sha(vendor)=="d97ffc0b38fae3a44e4c2a906e229f5effb9a236206a920371696a31f8653d78","原版蓝牙组件校验失败。");
         var output=(byte[])template.Clone();
         BtPart(output,35872,vendor,749248,51158,"07882f2c9e1bac8993362df0562660ef08087291235b31d65cec1ccbb0bfcfb9");
@@ -69,7 +69,7 @@ namespace TwinBoot {
         }
     }
     internal static byte[] AssembleCard(byte[] template,byte[] vendor){
-        Util.Require(template!=null&&template.Length==1764712&&Util.Sha(template)=="8aa286a8906f2906ce50f510992c1c83c297aad28b6438180d64182bff92e13c","显卡模板校验失败。");
+        Util.Require(template!=null&&template.Length==1764680&&Util.Sha(template)=="a2d2474fa7e95f80edf04b4c5f2b4176994976e2c0201f7189cd36461278bf0e","显卡模板校验失败。");
         Util.Require(vendor!=null&&vendor.Length==3466360&&Util.Sha(vendor)=="f629656beae2e4cd555edbb6fa6a1010b0d35772651763f47488d65c05edc58d","显卡原始组件版本不同。");
         const int size=1688400;
         var bytes=new byte[size];Buffer.BlockCopy(vendor,1744896,bytes,0,size);
