@@ -30,8 +30,9 @@ data/ocvalidate.exe
 *.part
 *.blob
 *.zip
-# Only the reviewed, stand-alone HTML test archive is versioned.
+# Only the reviewed, stand-alone HTML test archives are versioned.
 !extras/Navi24-Input-Check.zip
+!extras/compare/Navi24-Compare.zip
 *.pdb
 *.tmp
 *.pyc

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; style-src 'sha256-__CSSHASH__'; script-src 'sha256-__JSHASH__'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navi 24 · 实机对照</title>
+<style>__CSS__</style>
+</head>
+<body>
+<header><div class="frame top">
+<div class="logo"><svg viewBox="0 0 42 42" width="40" height="40" fill="none" aria-hidden="true"><rect x="1" y="1" width="40" height="40" rx="12" fill="#39dec1"/><path d="M10 28 18 13h4l-8 15zm10 0 8-15h4l-8 15z" fill="#0b3544"/><path d="M13 22h14" stroke="#0b3544" stroke-width="3"/></svg>NAVI 24<span>实机对照</span></div>
+<div class="local"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"/><path d="M6 8V6a4 4 0 0 1 8 0v2m-4 3v3"/></svg>离线运行　不上传</div>
+</div></header>
+<main class="frame">
+ <noscript>本地脚本不可用。可用同版的实机验收表手动记录，无需更改系统安全设置。</noscript>
+ <div class="intro">
+ <div><p class="kicker">TWINBOOT　/　1.8.0</p><h1>对照每次启动的结果</h1>
+ <p class="lead">先选本次启动的字母，再打开桌面体检生成的 <b>Summary.txt</b>。没有报告也能手动记录。</p></div>
+ <div class="tools"><button id="load">载入进度</button><button class="primary" id="save">保存进度</button>
+ <input hidden id="restore" type="file" accept=".json,application/json"></div>
+ </div>
+ <aside class="tip" id="restoreTip">切换系统或关闭页面前，先把进度存到自己的工作目录。页面不会自动保存。</aside>
+ <div class="flow">
+ <nav aria-label="选择第一层菜单入口">
+ <div class="navtitle">启动入口<span id="done"></span></div>
+ <div id="choices"></div>
+ <details id="more"><summary>更多对照入口</summary><div id="others"></div></details>
+ <p id="navnote">这里的字母只标记本次测试，不修改固件和启动顺序。</p>
+ </nav>
+ <section class="work" aria-labelledby="current">
+ <div class="how"><div><p class="kicker" id="which"></p><h2 id="current" tabindex="-1"></h2></div><button id="reset" class="subtle">清除此项</button></div>
+ <p id="method"></p>
+ <div id="drop">
+ <div class="fileIcon" aria-hidden="true"><svg width="24" height="28" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 2h10l6 6v18H4zM14 2v7h6M8 14h8M8 19h6"/></svg></div>
+ <div class="desc"><strong id="importTitle">导入本次体检摘要</strong><p id="importHelp">选择或拖入一份 Summary.txt</p></div>
+ <button id="open">选择摘要</button><input type="file" hidden id="file" accept=".txt,text/plain">
+ </div>
+ <div id="notice" role="status" aria-live="polite" tabindex="-1"></div>
+ <div class="labels"><h3>摘要读数</h3><span>只反映这一份记录</span></div>
+ <div class="instruments" id="meters"></div>
+ <div id="advice"></div>
+ <div class="labels"><h3>上机观察</h3><span id="observed"></span></div>
+ <div id="checks"></div>
+ <details id="stuck"><summary>黑屏、没有网络或进不了桌面</summary>
+ <div class="help">
+ <p><b>开机没有显示</b>　先直连一台显示器。重启按 F12 选择 870 EVO，试 A 基础显示。可从 Windows 的启动管理把默认项改回 A。若 A 也不亮，按顺序试 S、M 并核对 BIOS 和显示接口。不要重建分区。</p>
+ <p><b>无线没有入口</b>　先接网线，核实 PCI 型号和主板天线。用 I 进桌面，在 N24Air 无线助手 1.8 中检查网口。只在确认没有服务时按提示创建 DHCP。保留原网络设置。先试自有 5 GHz 或 2.4 GHz WPA2 个人网络。</p>
+ <p><b>蓝牙没有控制器</b>　用有线键鼠。先检查内部 USB 映射和实际 USB ID。正常关机、断电后用 J 冷启，再从 Windows 用重新启动测试 J 热启动。分别记录设备、配对、声音、唤醒。</p>
+ <p><b>确认能回 Windows</b>　用 F12 直接选原 Windows Boot Manager，保持它是第一启动项。发现 Windows 盘出现在安装目标中时，停止并复核盘号。不要格式化或写入 PM9A1。</p>
+ </div></details>
+ </section>
+ </div>
+ <section class="summary">
+ <div class="how"><div><p class="kicker">本轮记录</p><h2>各入口对照</h2></div><button id="text">导出文字记录</button></div>
+ <p class="lead">点入口切换记录。摘要列与手动观察分开统计，不能据此认定整机已经稳定。</p>
+ <div class="tablebox" tabindex="0" role="region" aria-label="可左右滚动的对照表"><table><thead><tr><th>入口</th><th>显卡检查</th><th>无线</th><th>蓝牙</th><th>手动记录</th></tr></thead><tbody id="table"></tbody></table></div>
+ <div class="endnote"><p>同一入口重复测试前请先导出上一轮。载入进度仅用于继续记录，摘要和进度文件都没有实机认证。</p><button class="subtle" id="clear">清空本轮</button></div>
+ </section>
+ <footer>本地工具　/　不会下载驱动、测试硬件、写入分区或更改系统设置。入口以实际生成的菜单为准。</footer>
+ </main>
+ <dialog id="confirm" aria-labelledby="question"><h3 id="question">确认替换</h3><p id="detail"></p><div class="tools"><button id="no" autofocus>取消</button><button class="primary" id="yes">确认</button></div></dialog>
+ <script>__JS__</script>
+</body></html>

@@ -17,6 +17,8 @@
 
 只有检测到对应硬件并选择启用后，才会出现相关入口。**A** 是基础显示回退，Windows 仍可通过固件的 Windows Boot Manager 独立启动。
 
+**多次启动对照**　[下载离线对照工具 ZIP](https://raw.githubusercontent.com/qlys123/Navi24-TwinBoot/main/extras/compare/Navi24-Compare.zip) · [读取说明](extras/compare/README.md) · [核对摘要](extras/compare/SHA256SUMS.txt)。解压后打开 HTML，按实际入口选择 1.8 版中文体检的 `Summary.txt`，也可以手动记录。分别比较 X、I、J 冷启动和热重启，再看 U 合测。重启前保存 JSON 进度。仅在本地处理，无需更改 EFI。该工具在 v1.8.0 发布后单独提供。
+
 **键鼠实测**　[下载独立测试 ZIP](https://raw.githubusercontent.com/qlys123/Navi24-TwinBoot/main/extras/Navi24-Input-Check.zip) · [说明](extras/README.md) · [核对摘要](extras/SHA256SUMS.txt)。解压后打开 HTML，可在 Windows 和 macOS 分别测试 8 个键位与 7 个鼠标操作。只显示当前浏览器收到的结果，不改系统设置。另附[键鼠与无线助手的模拟测试](tests/actions/README.md)。
 
 **已装用户**　只更新桌面助手不会更改当前 EFI，旧版启动器不会自动获得新的启动选项。1.4 至 1.7 的设备助手可与 1.8 共存。已有系统请勿按新盘流程重装。未完成的安装继续使用原版。
